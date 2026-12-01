@@ -264,6 +264,7 @@ mod tests {
             name: "V1".into(),
             kind: TrackKind::Video,
             muted: false,
+            solo: false,
             locked: false,
             clips: vec![],
         }

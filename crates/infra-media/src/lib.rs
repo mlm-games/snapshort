@@ -254,7 +254,7 @@ impl MediaEngine {
                         height: out_h,
                         data: scaled,
                         pts_us: frame.pts_us,
-                        color_info: Default::default(),
+                        color_info: frame.color_info,
                     };
                     match encoder
                         .encode_frame(&proxy_frame)
@@ -285,6 +285,7 @@ impl MediaEngine {
                                     None,
                                     None,
                                     VideoTrackCodecOut::H264,
+                                    proxy_frame.color_info.matrix,
                                 )
                                 .map_err(|e| tool_err(e.to_string()))?;
                                 muxer = Some(m);
@@ -509,6 +510,7 @@ mod tests {
                                 None,
                                 None,
                                 VideoTrackCodecOut::H264,
+                                frame.color_info.matrix,
                             )
                             .unwrap(),
                         );

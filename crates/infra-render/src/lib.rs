@@ -215,8 +215,11 @@ impl RenderService {
         track_volumes: &HashMap<TrackId, f32>,
         master_volume: f32,
     ) -> Result<Project, RenderError> {
-        use miniter_domain::export::{ExportProfile, ExportResolution, SubtitleMode};
+        use miniter_domain::export::{
+            ExportProfile, ExportRange, ExportResolution, LoudnessNormalization, SubtitleMode,
+        };
         use miniter_domain::project::{Project, ProjectId, ProjectMeta};
+        use miniter_domain::time::Timestamp;
         use web_time::SystemTime;
 
         let export_format = settings.format.export_format();
@@ -266,7 +269,18 @@ impl RenderService {
                 output_path: settings.output_path.to_string_lossy().into(),
                 subtitle_mode: SubtitleMode::Hard,
                 hardware_acceleration: settings.use_hardware_accel,
+                loudness_normalization: LoudnessNormalization::Off,
+                limiter_ceiling_db: -1.0,
             },
+            markers: Vec::new(),
+            export_range: settings.frame_range.map(|(start, end)| ExportRange {
+                start: Some(Timestamp::from_micros(
+                    (start as f64 * 1_000_000.0 / settings.fps.max(1.0)) as i64,
+                )),
+                end: Some(Timestamp::from_micros(
+                    (end as f64 * 1_000_000.0 / settings.fps.max(1.0)) as i64,
+                )),
+            }),
         })
     }
 

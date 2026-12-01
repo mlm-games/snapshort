@@ -1,5 +1,5 @@
 //! The master audio chain: browse effects, build the chain, measure the mix
-//! (R128) and render the processed audio to a WAV.
+//! (R128) and render the processed audio to a WAV or an MP3.
 //!
 //! The chain is project state: it saves with the project and is applied to the
 //! mix exactly as an export's audio is. Normalization leaves the true-peak
@@ -73,7 +73,7 @@ pub fn specs() -> Vec<crate::commands::CommandSpec> {
             "Render Audio",
             [],
             None::<&'static str>,
-            "{\"path\": string}",
+            "{\"path\": string, \"bitrateKbps\"?: int}",
             has_project,
             run_render
         ),
@@ -229,6 +229,8 @@ fn run_measure<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
 fn run_render<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
     Box::pin(async move {
         let path = params::require_file(p, "path", "audio.render")?;
+        let format = snapshort_infra_audio::AudioFileFormat::from_path(&path)
+            .map_err(EngineError::from)?;
         let Some(timeline) = s.services().project.current_timeline().await else {
             return Err(EngineError::bad(
                 "audio.render",
@@ -238,9 +240,28 @@ fn run_render<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
         let data = s.services().project.audio_chain().await;
         let chain = snapshort_infra_audio::AudioDspService::chain(&data)?;
         let (volumes, master) = volumes_of(s, p).await;
-        s.services()
-            .audio
-            .render_wav(&timeline, &volumes, master, &chain, &path)
-            .map_err(EngineError::from)
+        let report = match format {
+            snapshort_infra_audio::AudioFileFormat::Wav => s
+                .services()
+                .audio
+                .render_wav(&timeline, &volumes, master, &chain, &path),
+            snapshort_infra_audio::AudioFileFormat::Mp3 => s
+                .services()
+                .audio
+                .render_mp3(
+                    &timeline,
+                    &volumes,
+                    master,
+                    &chain,
+                    &path,
+                    params::u32_p(p, "bitrateKbps").unwrap_or(MP3_BITRATE_KBPS),
+                ),
+        }
+        .map_err(EngineError::from)?;
+        Ok(report)
     })
 }
+
+/// The MP3 delivery bitrate: 192 kbps, the usual floor for a music or podcast
+/// master where a lossy codec is the final format.
+const MP3_BITRATE_KBPS: u32 = 192;

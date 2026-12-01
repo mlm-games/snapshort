@@ -30,6 +30,7 @@ fn style(font_size: f32, color: &str, alignment: TextAlignment, bold: bool) -> T
         shadow: false,
         bold,
         italic: false,
+        curve_radius: 0.0,
     }
 }
 

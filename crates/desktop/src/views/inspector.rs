@@ -1,9 +1,9 @@
 use crate::state::Store;
 use miniter_domain::{
-    filter::AudioFilter, filter::VideoEffect, filter::VideoFilter, AudioClip, BlendMode, Clip,
-    ClipId, ClipKind, Easing, Keyframe, KeyframeCurve, MaskComposition, MaskEffect, MaskOperation,
-    MaskShape, MaskSource, MaskTransform, MediaDuration, SubtitleClip, TextAlignment, TextOverlay,
-    TextStyle, Timestamp, Track, Transition, TransitionKind, VideoClip,
+    filter::AudioFilter, filter::VideoEffect, filter::VideoFilter, AudioClip, BlendMode, BlurKind,
+    Clip, ClipId, ClipKind, Easing, Keyframe, KeyframeCurve, MaskComposition, MaskEffect, MaskMode,
+    MaskOperation, MaskShape, MaskSource, MaskTransform, MediaDuration, SubtitleClip, TextAlignment,
+    TextOverlay, TextStyle, Timestamp, Track, Transition, TransitionKind, VideoClip,
 };
 use miniter_usecases::EditCommand;
 use repose_core::{
@@ -278,13 +278,25 @@ fn filter_param_sliders(filter: &VideoFilter) -> Vec<ParamSliderDef> {
             step: Some(0.01),
         }],
         VideoFilter::Grayscale => vec![],
-        VideoFilter::Blur { radius } => vec![ParamSliderDef {
-            label: "Radius",
-            value: *radius,
-            min: 0.0,
-            max: 50.0,
-            step: Some(0.5),
-        }],
+        VideoFilter::Blur { radius, kind, angle } => {
+            let mut defs = vec![ParamSliderDef {
+                label: "Radius",
+                value: *radius,
+                min: 0.0,
+                max: 50.0,
+                step: Some(0.5),
+            }];
+            if matches!(kind, BlurKind::Motion) {
+                defs.push(ParamSliderDef {
+                    label: "Angle",
+                    value: *angle,
+                    min: 0.0,
+                    max: 360.0,
+                    step: Some(1.0),
+                });
+            }
+            defs
+        }
         VideoFilter::Sharpen { amount } => vec![ParamSliderDef {
             label: "Amount",
             value: *amount,
@@ -397,7 +409,9 @@ fn filter_apply_value(filter: &VideoFilter, idx: usize, new_val: f32) -> VideoFi
         VideoFilter::Contrast { .. } => VideoFilter::Contrast { value: new_val },
         VideoFilter::Saturation { .. } => VideoFilter::Saturation { value: new_val },
         VideoFilter::Grayscale => VideoFilter::Grayscale,
-        VideoFilter::Blur { .. } => VideoFilter::Blur { radius: new_val },
+        VideoFilter::Blur { kind, angle, .. } => {
+            VideoFilter::Blur { radius: new_val, kind: *kind, angle: *angle }
+        }
         VideoFilter::Sharpen { .. } => VideoFilter::Sharpen { amount: new_val },
         VideoFilter::Sepia => VideoFilter::Sepia,
         VideoFilter::Hue { .. } => VideoFilter::Hue { degrees: new_val },
@@ -1263,7 +1277,7 @@ fn add_filter_dropdown(
         ("Contrast", || VideoFilter::Contrast { value: 1.0 }),
         ("Saturation", || VideoFilter::Saturation { value: 1.0 }),
         ("Grayscale", || VideoFilter::Grayscale),
-        ("Blur", || VideoFilter::Blur { radius: 0.0 }),
+        ("Blur", || VideoFilter::Blur { radius: 0.0, kind: BlurKind::Stack, angle: 0.0 }),
         ("Sharpen", || VideoFilter::Sharpen { amount: 0.0 }),
         ("Sepia", || VideoFilter::Sepia),
         ("Hue", || VideoFilter::Hue { degrees: 0.0 }),
@@ -1453,6 +1467,9 @@ fn mask_editor(
                             operation: MaskOperation::Alpha,
                             composition: MaskComposition::Replace,
                             transform: MaskTransform::default(),
+                            mode: None,
+                            expansion: 0.0,
+                            opacity: 1.0,
                         };
                         store.dispatch_edit(EditCommand::UpdateMask {
                             clip_id: cid,
@@ -1476,6 +1493,9 @@ fn mask_editor(
                             operation: MaskOperation::Alpha,
                             composition: MaskComposition::Replace,
                             transform: MaskTransform::default(),
+                            mode: None,
+                            expansion: 0.0,
+                            opacity: 1.0,
                         };
                         store.dispatch_edit(EditCommand::UpdateMask {
                             clip_id: cid,

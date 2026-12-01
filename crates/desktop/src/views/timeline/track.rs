@@ -914,6 +914,7 @@ mod tests {
             name: "V1".into(),
             kind: TrackKind::Video,
             muted: false,
+            solo: false,
             locked: false,
             clips: vec![video_clip(clip_id, 5_000_000, 2_000_000)],
         });
@@ -922,6 +923,7 @@ mod tests {
             name: "V2".into(),
             kind: TrackKind::Video,
             muted: false,
+            solo: false,
             locked: false,
             clips: vec![],
         });

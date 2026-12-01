@@ -1,5 +1,5 @@
 //! The master audio chain: the effect catalogue, validation, the timeline mix,
-//! R128 measurement and the WAV render.
+//! R128 measurement and the WAV / MP3 render.
 //!
 //! The mix itself belongs to miniter (`mix_project_audio` / `write_pcm16_wav`);
 //! this service only adds the chain, the catalogue and the numbers around it, so
@@ -303,6 +303,44 @@ impl AudioDspService {
         chain: &Chain,
         path: &Path,
     ) -> AppResult<Value> {
+        self.render_audio(timeline, track_volumes, master_volume, chain, path, write_wav)
+    }
+
+    /// Mix, apply the chain and write an MP3; returns the path and the
+    /// measurement of what was written.
+    pub fn render_mp3(
+        &self,
+        timeline: &Timeline,
+        track_volumes: &HashMap<TrackId, f32>,
+        master_volume: f32,
+        chain: &Chain,
+        path: &Path,
+        bitrate_kbps: u32,
+    ) -> AppResult<Value> {
+        self.render_audio(
+            timeline,
+            track_volumes,
+            master_volume,
+            chain,
+            path,
+            |path, sample_rate, channels, samples| {
+                write_mp3(path, sample_rate, channels, samples, bitrate_kbps)
+            },
+        )
+    }
+
+    /// Mix, apply the chain and write the audio with `write`; returns the path
+    /// and the measurement of what was written. One implementation, so every
+    /// format reports the same numbers for the same mix.
+    fn render_audio(
+        &self,
+        timeline: &Timeline,
+        track_volumes: &HashMap<TrackId, f32>,
+        master_volume: f32,
+        chain: &Chain,
+        path: &Path,
+        write: impl FnOnce(&Path, u32, u16, &[f32]) -> AppResult<()>,
+    ) -> AppResult<Value> {
         let mixed = self.mix(timeline, track_volumes, master_volume)?;
         if mixed.samples.is_empty() {
             return Err(AppError::InvalidInput(
@@ -314,7 +352,7 @@ impl AudioDspService {
             .apply(&mut samples, mixed.channels, mixed.sample_rate)
             .map_err(|why| AppError::InvalidInput(why))?;
 
-        write_wav(path, mixed.sample_rate, mixed.channels, &samples)?;
+        write(path, mixed.sample_rate, mixed.channels, &samples)?;
 
         let output = measure(&samples, mixed.channels, mixed.sample_rate);
         let bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
@@ -343,13 +381,57 @@ struct Normalized {
     samples: Vec<f32>,
 }
 
-fn write_wav(path: &Path, sample_rate: u32, channels: u16, samples: &[f32]) -> AppResult<()> {
+fn create_parent(path: &Path) -> AppResult<()> {
     let parent = path.parent().filter(|dir| !dir.as_os_str().is_empty());
     if let Some(dir) = parent {
         std::fs::create_dir_all(dir)
             .map_err(|why| AppError::InvalidInput(format!("create {}: {why}", dir.display())))?;
     }
+    Ok(())
+}
+
+fn write_wav(path: &Path, sample_rate: u32, channels: u16, samples: &[f32]) -> AppResult<()> {
+    create_parent(path)?;
     miniter_audio::wav::write_pcm16_wav(path, sample_rate, channels, samples)
+        .map_err(|why| AppError::InvalidInput(why.to_string()))
+}
+
+/// The file format an audio render writes, decided by the path's extension.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AudioFileFormat {
+    Wav,
+    Mp3,
+}
+
+impl AudioFileFormat {
+    /// `.mp3` is an MP3, `.wav` (or no extension) is a 16-bit WAV; anything else
+    /// is a refusal rather than a file written under the wrong label.
+    pub fn from_path(path: &Path) -> AppResult<Self> {
+        match path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .map(str::to_ascii_lowercase)
+            .as_deref()
+        {
+            Some("mp3") => Ok(Self::Mp3),
+            Some("wav") | None => Ok(Self::Wav),
+            Some(other) => Err(AppError::InvalidInput(format!(
+                "audio renders a .wav or an .mp3, not `.{other}`"
+            ))),
+        }
+    }
+}
+
+/// Layer III, CBR, with the LAME-style Info tag that keeps the decode gapless.
+fn write_mp3(
+    path: &Path,
+    sample_rate: u32,
+    channels: u16,
+    samples: &[f32],
+    bitrate_kbps: u32,
+) -> AppResult<()> {
+    create_parent(path)?;
+    miniter_audio::write_mp3(path, sample_rate, channels, samples, bitrate_kbps)
         .map_err(|why| AppError::InvalidInput(why.to_string()))
 }
 
@@ -505,4 +587,107 @@ fn measure(samples: &[f32], channels: u16, sample_rate: u32) -> Value {
 
 fn finite(value: f64) -> Option<f64> {
     value.is_finite().then_some(value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The reference signal of the chain tests: a 997 Hz sine at -6 dBFS.
+    fn tone(sample_rate: u32, channels: u16, seconds: f64) -> Vec<f32> {
+        let frames = (sample_rate as f64 * seconds) as usize;
+        (0..frames * channels as usize)
+            .map(|i| {
+                let t = (i / channels as usize) as f32 / sample_rate as f32;
+                (t * 997.0 * std::f32::consts::TAU).sin() * 0.5
+            })
+            .collect()
+    }
+
+    /// Correlation of `written` against `decoded`, allowing for the codec delay
+    /// the decoder may leave in front of the audio. Measured on a window in the
+    /// middle of the signal so the delay search stays cheap.
+    fn best_correlation(written: &[f32], decoded: &[f32]) -> f64 {
+        let window = 2048usize;
+        let probe = written.len() / 2;
+        let source = &written[probe.min(written.len().saturating_sub(window))
+            ..(probe + window).min(written.len())];
+        let mut best = -1.0f64;
+        for lag in -1400isize..=1400 {
+            let start = probe as isize + lag;
+            if start < 0 || start as usize + source.len() > decoded.len() {
+                continue;
+            }
+            let other = &decoded[start as usize..start as usize + source.len()];
+            let mean_s = source.iter().map(|&x| x as f64).sum::<f64>() / source.len() as f64;
+            let mean_o = other.iter().map(|&x| x as f64).sum::<f64>() / other.len() as f64;
+            let mut dot = 0.0;
+            let mut energy_s = 0.0;
+            let mut energy_o = 0.0;
+            for (x, y) in source.iter().zip(other) {
+                let x = *x as f64 - mean_s;
+                let y = *y as f64 - mean_o;
+                dot += x * y;
+                energy_s += x * x;
+                energy_o += y * y;
+            }
+            if energy_s > 0.0 && energy_o > 0.0 {
+                best = best.max(dot / (energy_s.sqrt() * energy_o.sqrt()));
+            }
+        }
+        best
+    }
+
+    fn rms(samples: &[f32]) -> f64 {
+        (samples.iter().map(|&x| (x as f64) * (x as f64)).sum::<f64>() / samples.len() as f64).sqrt()
+    }
+
+    /// The whole point of the MP3 render: the bytes come back as the mix that
+    /// went in. A file that merely exists proves nothing.
+    #[test]
+    fn an_mp3_render_decodes_back_to_the_tone() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("tone.mp3");
+        let sample_rate = 48_000;
+        let channels = 1u16;
+        let written = tone(sample_rate, channels, 2.0);
+        write_mp3(&path, sample_rate, channels, &written, 192).expect("write mp3");
+
+        let decoded = miniter_audio::decode::decode_audio_f32(&path).expect("decode mp3");
+        assert_eq!(decoded.sample_rate, sample_rate, "mp3 kept the sample rate");
+        assert_eq!(decoded.channels, channels, "mp3 kept the channel count");
+
+        let correlation = best_correlation(&written, &decoded.samples);
+        assert!(
+            correlation > 0.999,
+            "the 997 Hz tone survived the mp3 round trip, measured correlation {correlation:.4}"
+        );
+        let level = rms(&decoded.samples) / rms(&written);
+        assert!(
+            (level - 1.0).abs() < 0.01,
+            "mp3 level matches the mix, measured {level:.4}"
+        );
+    }
+
+    #[test]
+    fn the_audio_format_comes_from_the_extension() {
+        assert_eq!(
+            AudioFileFormat::from_path(Path::new("out.mp3")).expect("mp3"),
+            AudioFileFormat::Mp3
+        );
+        assert_eq!(
+            AudioFileFormat::from_path(Path::new("out.WAV")).expect("wav"),
+            AudioFileFormat::Wav
+        );
+        assert_eq!(
+            AudioFileFormat::from_path(Path::new("out")).expect("no extension"),
+            AudioFileFormat::Wav
+        );
+        let refusal = AudioFileFormat::from_path(Path::new("out.flac"))
+            .expect_err("flac is not an audio render format");
+        assert!(
+            refusal.to_string().contains(".wav or an .mp3"),
+            "the refusal names the formats, got {refusal}"
+        );
+    }
 }

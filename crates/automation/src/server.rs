@@ -1146,7 +1146,7 @@ impl SnapshortMcp {
 
     #[tool(
         title = "Render audio",
-        description = "Mix the timeline with the audio chain applied and write a 16-bit WAV to `path`. Reports the path, size, duration and the measurements of what was written.",
+        description = "Mix the timeline with the audio chain applied and write a 16-bit WAV to `path`, or an MP3 when the path ends in `.mp3`. Reports the path, size, duration and the measurements of what was written.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,
