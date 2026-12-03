@@ -216,10 +216,9 @@ impl RenderService {
         master_volume: f32,
     ) -> Result<Project, RenderError> {
         use miniter_domain::export::{
-            ExportProfile, ExportRange, ExportResolution, LoudnessNormalization, SubtitleMode,
+            ExportProfile, ExportResolution, LoudnessNormalization, SubtitleMode,
         };
         use miniter_domain::project::{Project, ProjectId, ProjectMeta};
-        use miniter_domain::time::Timestamp;
         use web_time::SystemTime;
 
         let export_format = settings.format.export_format();
@@ -273,14 +272,7 @@ impl RenderService {
                 limiter_ceiling_db: -1.0,
             },
             markers: Vec::new(),
-            export_range: settings.frame_range.map(|(start, end)| ExportRange {
-                start: Some(Timestamp::from_micros(
-                    (start as f64 * 1_000_000.0 / settings.fps.max(1.0)) as i64,
-                )),
-                end: Some(Timestamp::from_micros(
-                    (end as f64 * 1_000_000.0 / settings.fps.max(1.0)) as i64,
-                )),
-            }),
+            export_range: None,
         })
     }
 

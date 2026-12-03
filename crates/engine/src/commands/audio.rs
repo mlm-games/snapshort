@@ -245,17 +245,18 @@ fn run_render<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
                 .services()
                 .audio
                 .render_wav(&timeline, &volumes, master, &chain, &path),
-            snapshort_infra_audio::AudioFileFormat::Mp3 => s
-                .services()
-                .audio
-                .render_mp3(
-                    &timeline,
-                    &volumes,
-                    master,
-                    &chain,
-                    &path,
-                    params::u32_p(p, "bitrateKbps").unwrap_or(MP3_BITRATE_KBPS),
-                ),
+            snapshort_infra_audio::AudioFileFormat::Mp3 => {
+                let bitrate = params::u32_p(p, "bitrateKbps").unwrap_or(MP3_BITRATE_KBPS);
+                if bitrate == 0 {
+                    return Err(EngineError::bad(
+                        "audio.render",
+                        "bitrateKbps must be a positive bitrate".to_string(),
+                    ));
+                }
+                s.services()
+                    .audio
+                    .render_mp3(&timeline, &volumes, master, &chain, &path, bitrate)
+            }
         }
         .map_err(EngineError::from)?;
         Ok(report)

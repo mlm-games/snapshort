@@ -381,6 +381,16 @@ struct Normalized {
     samples: Vec<f32>,
 }
 
+/// The nine sample rates MPEG Layer III carries. A mix at any other rate has no
+/// MP3 to be written to, so it is refused by name instead of dying inside the
+/// encoder.
+fn mp3_rejects_sample_rate(sample_rate: u32) -> bool {
+    !matches!(
+        sample_rate,
+        32000 | 44100 | 48000 | 16000 | 22050 | 24000 | 8000 | 11025 | 12000
+    )
+}
+
 fn create_parent(path: &Path) -> AppResult<()> {
     let parent = path.parent().filter(|dir| !dir.as_os_str().is_empty());
     if let Some(dir) = parent {
@@ -430,6 +440,12 @@ fn write_mp3(
     samples: &[f32],
     bitrate_kbps: u32,
 ) -> AppResult<()> {
+    if mp3_rejects_sample_rate(sample_rate) {
+        return Err(AppError::InvalidInput(format!(
+            "mp3 carries 8, 11.025, 12, 16, 22.05, 24, 32, 44.1 or 48 kHz, not {} Hz",
+            sample_rate
+        )));
+    }
     create_parent(path)?;
     miniter_audio::write_mp3(path, sample_rate, channels, samples, bitrate_kbps)
         .map_err(|why| AppError::InvalidInput(why.to_string()))
@@ -667,6 +683,19 @@ mod tests {
             (level - 1.0).abs() < 0.01,
             "mp3 level matches the mix, measured {level:.4}"
         );
+    }
+
+    #[test]
+    fn an_mp3_render_refuses_a_sample_rate_mp3_cannot_carry() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("tone.mp3");
+        let refusal = write_mp3(&path, 96000, 1, &tone(96000, 1, 1.0), 192)
+            .expect_err("mp3 has no 96 kHz mode");
+        assert!(
+            refusal.to_string().contains("96000 Hz"),
+            "the refusal names the rate, got {refusal}"
+        );
+        assert!(!path.exists(), "no file was written");
     }
 
     #[test]
