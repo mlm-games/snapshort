@@ -512,7 +512,31 @@ impl WasmBackend {
                 .set(format!("Unsupported file type: {name}"));
             return;
         };
-        let asset = Asset::new(std::path::PathBuf::from(name.clone()), asset_type);
+        let mut asset = Asset::new(std::path::PathBuf::from(name.clone()), asset_type);
+        // Cheap header probe gives the duration the Source Monitor and
+        // insert-to-timeline need; picture stays desktop-only regardless.
+        let ext = name.rsplit('.').next().unwrap_or("").to_string();
+        if let Ok(meta) = miniter_audio::probe::probe_audio_bytes(&data, Some(&ext))
+            && let Some(duration_us) = meta.duration_us
+            && duration_us > 0
+        {
+            asset.media_info = Some(snapshort_infra_media::MediaInfo {
+                container: ext.clone(),
+                duration_ms: (duration_us / 1000) as u64,
+                file_size: data.len() as u64,
+                video_streams: Vec::new(),
+                audio_streams: vec![snapshort_infra_media::AudioStream {
+                    codec_name: meta.codec,
+                    codec_profile: String::new(),
+                    bit_depth: None,
+                    channels: meta.channels,
+                    sample_rate: meta.sample_rate,
+                    duration_samples: (duration_us as u64 * meta.sample_rate as u64)
+                        / 1_000_000,
+                }],
+                waveform: None,
+            });
+        }
         let id = asset.id;
         self.assets.insert(id, asset.clone());
         self.media_bytes.insert(name.clone(), data);
