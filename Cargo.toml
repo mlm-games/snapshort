@@ -61,6 +61,8 @@ pollster = "0.4"
 symphonia = { version = "0.5", features = ["all"] }
 rubato = "1"
 cpal = "0.17"
+web-sys = { version = "0.3", features = ["Window", "AudioContext", "AudioBuffer", "AudioBufferSourceNode", "AudioDestinationNode", "AudioNode"] }
+js-sys = "0.3"
 
 # Image processing
 image = { version = "0.25", default-features = false, features = [
@@ -111,11 +113,11 @@ snapshort-infra-media = { path = "crates/infra-media", version = "0.1.2" }
 snapshort-infra-ai = { path = "crates/infra-ai", version = "0.1.2" }
 snapshort-audio-dsp = { path = "crates/audio-dsp", version = "0.1.2" }
 
-miniter-domain = "0.1.13"
-miniter-usecases = "0.1.13"
-miniter-render-plan = "0.1.13"
-miniter-media-native = { version = "0.1.13", default-features = false, features = ["videoson", "av1"] }
-miniter-audio = "0.1.13"
+miniter-domain = "0.1.14"
+miniter-usecases = "0.1.14"
+miniter-render-plan = "0.1.14"
+miniter-media-native = { version = "0.1.14", default-features = false, features = ["videoson", "av1"] }
+miniter-audio = "0.1.14"
 web-time = "1"
 
 [patch.crates-io]

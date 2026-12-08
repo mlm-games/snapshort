@@ -182,6 +182,7 @@ impl RenderService {
         let project = Self::project_for_export(timeline, settings, track_volumes, master_volume)?;
 
         let start = web_time::Instant::now();
+        #[cfg(not(target_arch = "wasm32"))]
         miniter_media_native::export::export_project(
             &project,
             &settings.output_path,
@@ -192,6 +193,10 @@ impl RenderService {
             miniter_media_native::export::ExportError::Cancelled => RenderError::Cancelled,
             other => RenderError::EncodingError(other.to_string()),
         })?;
+        #[cfg(target_arch = "wasm32")]
+        return Err(RenderError::EncodingError(
+            "export needs the desktop backend".to_string(),
+        ));
 
         let render_time = start.elapsed().as_secs_f64();
         let file_size = std::fs::metadata(&settings.output_path)

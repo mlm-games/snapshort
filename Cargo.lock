@@ -3395,9 +3395,9 @@ checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
 
 [[package]]
 name = "miniter-audio"
-version = "0.1.13"
+version = "0.1.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b1fbe8a6f5f602c76935508668b2f5396c6a787c211f5d497d39c7d6c451e1e9"
+checksum = "a5a4dca4962e4bb85be357dd89ede9f5cfa45dd744faaa94cfac0581ae75668b"
 dependencies = [
  "log",
  "miniter-domain",
@@ -3409,9 +3409,9 @@ dependencies = [
 
 [[package]]
 name = "miniter-domain"
-version = "0.1.13"
+version = "0.1.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e0942cd98c85978d94dcd1375d97b553ede30ea15ab920c475fe4ac947bdbcf5"
+checksum = "257cfad014be937616b3f6f23766c9cefb9702fc8085677d565c14a34234781b"
 dependencies = [
  "serde",
  "serde_json",
@@ -3422,9 +3422,9 @@ dependencies = [
 
 [[package]]
 name = "miniter-media-native"
-version = "0.1.13"
+version = "0.1.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "036058b643f7a03ee3837a4518b813c130d7b193af2002f5d3c7d4ca5fa50548"
+checksum = "d95d2847b7c431457b8e1a4c3f60c5d6a46a674a58e4dfb598a609155c13bff8"
 dependencies = [
  "av-ivf",
  "bytemuck",
@@ -3464,9 +3464,9 @@ dependencies = [
 
 [[package]]
 name = "miniter-render-plan"
-version = "0.1.13"
+version = "0.1.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a42d74da42f596134d1e151a2103e41dbf58fec4e7f45716838b60a639908c9c"
+checksum = "f9e4a02737f9a7c7117c5d212a05d8c7f4d220d6f804d9cead91bd7dbf3b59d7"
 dependencies = [
  "log",
  "miniter-domain",
@@ -3476,9 +3476,9 @@ dependencies = [
 
 [[package]]
 name = "miniter-usecases"
-version = "0.1.13"
+version = "0.1.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3569f3645adcce1aef39b59a44f9ce67278d40ea2bed64a8d291615b4f98e48d"
+checksum = "a7d66613f4e4e70150593bfd7d66d32d93e61251714fb0a6d8824286d069abd7"
 dependencies = [
  "log",
  "miniter-domain",
@@ -6367,6 +6367,7 @@ dependencies = [
  "serde_json",
  "snapshort-automation",
  "snapshort-engine",
+ "snapshort-infra-audio",
  "snapshort-infra-store",
  "snapshort-ui-core",
  "snapshort-usecases",
@@ -6427,6 +6428,7 @@ name = "snapshort-infra-audio"
 version = "0.1.2"
 dependencies = [
  "cpal",
+ "js-sys",
  "miniter-audio",
  "miniter-domain",
  "serde_json",
@@ -6435,6 +6437,8 @@ dependencies = [
  "snapshort-infra-render",
  "snapshort-usecases",
  "tempfile",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]

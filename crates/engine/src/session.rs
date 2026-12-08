@@ -61,7 +61,6 @@ pub struct Session {
     /// Realtime audio engine (desktop): built lazily from the current
     /// project on first Play and dropped on any timeline edit, since its
     /// decoded mix would be stale. None on wasm (wall-clock playback).
-    #[cfg(not(target_arch = "wasm32"))]
     audio_engine: Arc<Mutex<Option<Arc<snapshort_infra_audio::realtime::AudioEngine>>>>,
 }
 impl Session {
@@ -106,7 +105,6 @@ impl Session {
             transcript: Arc::new(Mutex::new(Vec::new())),
             fps: Arc::new(AtomicI64::new(24)),
             started: AtomicBool::new(false),
-            #[cfg(not(target_arch = "wasm32"))]
             audio_engine: Arc::new(Mutex::new(None)),
         }
     }
@@ -115,7 +113,6 @@ impl Session {
     /// project and register it as playback's master clock. Any failure
     /// (no device, undecodable source) leaves wall-clock playback in
     /// place — silent preview beats no preview.
-    #[cfg(not(target_arch = "wasm32"))]
     async fn ensure_audio_engine(&self) {
         let existing = self
             .audio_engine
@@ -158,7 +155,6 @@ impl Session {
         engine.play();
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     async fn invalidate_audio_engine(&self) {
         let taken = self
             .audio_engine
@@ -511,19 +507,16 @@ impl Session {
             }
             SessionCommand::Edit { cmd, label } => {
                 s.project.dispatch_timeline_command(*cmd, label).await?;
-                #[cfg(not(target_arch = "wasm32"))]
                 self.invalidate_audio_engine().await;
                 Ok(inspect::timeline_json(self).await)
             }
             SessionCommand::Undo => {
                 s.project.undo_timeline().await?;
-                #[cfg(not(target_arch = "wasm32"))]
                 self.invalidate_audio_engine().await;
                 Ok(self.undo_state_json().await)
             }
             SessionCommand::Redo => {
                 s.project.redo_timeline().await?;
-                #[cfg(not(target_arch = "wasm32"))]
                 self.invalidate_audio_engine().await;
                 Ok(self.undo_state_json().await)
             }
@@ -575,7 +568,6 @@ impl Session {
             }
             SessionCommand::Playback(c) => match c {
                 PlaybackCommand::Play => {
-                    #[cfg(not(target_arch = "wasm32"))]
                     self.ensure_audio_engine().await;
                     s.playback.play().await;
                     Ok(
@@ -583,7 +575,6 @@ impl Session {
                     )
                 }
                 PlaybackCommand::Pause => {
-                    #[cfg(not(target_arch = "wasm32"))]
                     if let Some(engine) = self
                         .audio_engine
                         .lock()
@@ -596,7 +587,6 @@ impl Session {
                     Ok(serde_json::json!({"ok": true}))
                 }
                 PlaybackCommand::Stop => {
-                    #[cfg(not(target_arch = "wasm32"))]
                     if let Some(engine) = self
                         .audio_engine
                         .lock()

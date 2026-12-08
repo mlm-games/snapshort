@@ -32,6 +32,7 @@ repose-material.workspace = true
 
 # Async & Utils (portable)
 flume.workspace = true
+snapshort-infra-audio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 anyhow.workspace = true

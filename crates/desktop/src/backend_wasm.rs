@@ -5,8 +5,9 @@
 //! else is pure Rust: timeline edits apply the miniter reducer directly,
 //! projects persist as JSON snapshots in OPFS (`wasm_persist`, yadaw model)
 //! — the same snapshot schema the native backend writes as `.snap` files —
-//! download/upload for file interchange, and playback advances by wall clock
-//! in the UI pump. Semantics mirror `project_service`, reusing the same
+//! download/upload for file interchange, and playback is clocked by the
+//! WebAudio output engine (the shared realtime mixer over uploaded bytes)
+//! when one can be built, falling back to a wall-clock stepper otherwise. Semantics mirror `project_service`, reusing the same
 //! `AppEvent`s so the UI layer can't tell the difference.
 //!
 //! All spawned work communicates back over flume channels (Send-safe on every
@@ -45,6 +46,11 @@ fn image_ext(name: &str) -> bool {
 pub struct WasmBackend {
     editor: Option<EditorState>,
     assets: HashMap<AssetId, Asset>,
+    /// Uploaded media bytes keyed by registered file name — the mixer
+    /// source map (clip paths on web are these names, not disk paths).
+    media_bytes: HashMap<String, Vec<u8>>,
+    audio: Option<snapshort_infra_audio::AudioEngine>,
+    audio_dirty: bool,
     playing: bool,
     last_tick: Option<web_time::Instant>,
     tick_acc_us: i64,
@@ -60,6 +66,9 @@ impl WasmBackend {
         Self {
             editor: None,
             assets: HashMap::new(),
+            media_bytes: HashMap::new(),
+            audio: None,
+            audio_dirty: true,
             playing: false,
             last_tick: None,
             tick_acc_us: 0,
@@ -89,7 +98,38 @@ impl WasmBackend {
         self.maybe_autosave(store);
     }
 
-    fn emit_timeline(&self, store: &Store) {
+    fn ensure_audio(&mut self) {
+        if !self.audio_dirty && self.audio.is_some() {
+            return;
+        }
+        self.audio_dirty = false;
+        let Some(editor) = self.editor.as_ref() else {
+            self.audio = None;
+            return;
+        };
+        let project = editor.project.clone();
+        self.audio = snapshort_infra_audio::AudioEngine::new_with_source_map(
+            &project,
+            Some(&self.media_bytes),
+        )
+        .ok();
+    }
+
+    /// Timeline changed under the engine: rebuild the mix at the playhead
+    /// and keep sounding when playback is running.
+    fn invalidate_audio(&mut self) {
+        self.audio_dirty = true;
+        if self.playing {
+            let playhead = self.editor.as_ref().map(|e| e.playhead);
+            self.ensure_audio();
+            if let (Some(engine), Some(playhead)) = (&self.audio, playhead) {
+                engine.seek(playhead);
+                engine.play();
+            }
+        }
+    }
+
+    fn emit_timeline(&mut self, store: &Store) {
         if let Some(editor) = self.editor.as_ref() {
             store.handle_event(AppEvent::TimelineUpdated {
                 timeline: editor.project.timeline.clone(),
@@ -110,6 +150,7 @@ impl WasmBackend {
             });
             store.state.project_dirty.set(true);
         }
+        self.invalidate_audio();
     }
 
     fn apply(&mut self, store: &Store, cmd: BackendCommand) {
@@ -178,6 +219,9 @@ impl WasmBackend {
                 let timeline = project.timeline.clone();
                 self.editor = Some(EditorState::new(project.clone()));
                 self.assets.clear();
+                self.media_bytes.clear();
+                self.audio = None;
+                self.audio_dirty = true;
                 self.stop_playback(store);
                 store.handle_event(AppEvent::ProjectCreated { project });
                 store.handle_event(AppEvent::TimelineUpdated { timeline });
@@ -204,6 +248,9 @@ impl WasmBackend {
             ProjectCommand::Close => {
                 self.editor = None;
                 self.assets.clear();
+                self.media_bytes.clear();
+                self.audio = None;
+                self.audio_dirty = true;
                 self.stop_playback(store);
                 store.handle_event(AppEvent::ProjectClosed);
             }
@@ -257,11 +304,21 @@ impl WasmBackend {
                     store.state.status_msg.set("No project open".into());
                     return;
                 }
+                self.ensure_audio();
+                if let Some(engine) = &self.audio {
+                    if let Some(editor) = self.editor.as_ref() {
+                        engine.seek(editor.playhead);
+                    }
+                    engine.play();
+                }
                 self.playing = true;
                 self.last_tick = Some(web_time::Instant::now());
                 store.handle_event(AppEvent::PlaybackStarted);
             }
             PlaybackCommand::Pause => {
+                if let Some(engine) = &self.audio {
+                    engine.pause();
+                }
                 self.playing = false;
                 store.handle_event(AppEvent::PlaybackPaused);
             }
@@ -280,6 +337,9 @@ impl WasmBackend {
                 if let Some(editor) = self.editor.as_mut() {
                     editor.playhead = clamped;
                 }
+                if let Some(engine) = &self.audio {
+                    engine.seek(clamped);
+                }
                 store.handle_event(AppEvent::PlayheadMoved {
                     timestamp: clamped,
                     dropped_total: 0,
@@ -292,6 +352,9 @@ impl WasmBackend {
     }
 
     fn stop_playback(&mut self, store: &Store) {
+        if let Some(engine) = &self.audio {
+            engine.stop();
+        }
         self.playing = false;
         self.last_tick = None;
         self.tick_acc_us = 0;
@@ -300,6 +363,41 @@ impl WasmBackend {
 
     fn advance_playback(&mut self, store: &Store) {
         if !self.playing {
+            return;
+        }
+        // Audio-master clock: the output device position is the playhead.
+        if let Some(engine) = &self.audio {
+            let pos = engine.position();
+            let mut changed = false;
+            let mut ended = false;
+            if let Some(editor) = self.editor.as_mut() {
+                let end_us = editor.project.timeline.duration_end().as_micros();
+                let clamped = pos.0.min(end_us.max(0));
+                if clamped != editor.playhead.0 {
+                    editor.playhead = Timestamp(clamped);
+                    changed = true;
+                }
+                ended = end_us > 0 && clamped >= end_us;
+            }
+            if ended {
+                self.stop_playback(store);
+                if let Some(editor) = self.editor.as_ref() {
+                    store.handle_event(AppEvent::PlayheadMoved {
+                        timestamp: editor.playhead,
+                        dropped_total: 0,
+                    });
+                }
+                return;
+            }
+            if changed {
+                if let Some(editor) = self.editor.as_ref() {
+                    store.handle_event(AppEvent::PlayheadMoved {
+                        timestamp: editor.playhead,
+                        dropped_total: 0,
+                    });
+                }
+            }
+            repose_core::request_frame();
             return;
         }
         let now = web_time::Instant::now();
@@ -397,8 +495,9 @@ impl WasmBackend {
         }
     }
 
-    /// Register uploaded media without decoding (no decoders on web).
-    pub fn ingest_media_bytes(&mut self, store: &Store, name: String, _data: Vec<u8>) {
+    /// Register uploaded media bytes. Audio (and video soundtracks) preview
+    /// through the shared realtime mixer; picture decoding stays desktop-only.
+    pub fn ingest_media_bytes(&mut self, store: &Store, name: String, data: Vec<u8>) {
         let lower = name.to_lowercase();
         let asset_type = if video_ext(&lower) {
             AssetType::Video
@@ -416,9 +515,11 @@ impl WasmBackend {
         let asset = Asset::new(std::path::PathBuf::from(name.clone()), asset_type);
         let id = asset.id;
         self.assets.insert(id, asset.clone());
+        self.media_bytes.insert(name.clone(), data);
+        self.audio_dirty = true;
         store.handle_event(AppEvent::AssetImported { asset });
         store.state.status_msg.set(
-            format!("{name} registered — decoding previews needs the desktop backend.").into(),
+            format!("{name} registered — audio previews play here; video previews need the desktop backend.").into(),
         );
     }
 
