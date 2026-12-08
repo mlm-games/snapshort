@@ -240,6 +240,9 @@ mod wasm_engine {
             if let Ok(window) = web_sys::window().ok_or(()) {
                 let _ = window.clear_interval_with_handle(self.interval_id);
             }
+            self.shared.playing.store(false, Ordering::Relaxed);
+            stop_sources(&self.shared);
+            let _ = self.shared.ctx.close();
         }
     }
 
@@ -271,9 +274,29 @@ mod wasm_engine {
             return;
         }
         prune_sources(shared);
-        let horizon = shared.ctx.current_time() + SCHEDULE_AHEAD_SECS;
+        let now = shared.ctx.current_time();
+        let horizon = now + SCHEDULE_AHEAD_SECS;
         loop {
-            let next_time = bits_f64(shared.next_time.load(Ordering::Relaxed));
+            let mut next_time = bits_f64(shared.next_time.load(Ordering::Relaxed));
+            if next_time < now {
+                // Stalled (hidden tab, long task): skip the silent gap
+                // instead of bursting every missed chunk at once.
+                next_time = now + 0.05;
+                let anchor = shared.anchor_frame.load(Ordering::Relaxed);
+                let anchor_time = bits_f64(shared.anchor_time.load(Ordering::Relaxed));
+                let frame_next = anchor
+                    + ((next_time - anchor_time) * shared.rate as f64) as i64;
+                shared.anchor_frame.store(frame_next, Ordering::Relaxed);
+                shared
+                    .anchor_time
+                    .store(f64_bits(next_time), Ordering::Relaxed);
+                shared
+                    .next_frame
+                    .store(frame_next.max(0) as u64, Ordering::Relaxed);
+                shared
+                    .next_time
+                    .store(f64_bits(next_time), Ordering::Relaxed);
+            }
             if next_time >= horizon {
                 break;
             }
@@ -327,15 +350,20 @@ mod wasm_engine {
         ) -> Result<Self, String> {
             let ctx = AudioContext::new().map_err(|e| format!("AudioContext: {}", js_err(&e)))?;
             let rate = ctx.sample_rate() as u32;
-            let mixer = RealtimeMixer::new_with_source_map(
+            let mixer = match RealtimeMixer::new_with_source_map(
                 project,
                 MixConfig {
                     sample_rate: rate,
                     channels: 2,
                 },
                 source_map,
-            )
-            .map_err(|e| format!("realtime mix build: {e}"))?;
+            ) {
+                Ok(mixer) => mixer,
+                Err(e) => {
+                    let _ = ctx.close();
+                    return Err(format!("realtime mix build: {e}"));
+                }
+            };
 
             let shared = Arc::new(Shared {
                 ctx,

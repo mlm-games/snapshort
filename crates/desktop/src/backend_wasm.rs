@@ -98,35 +98,39 @@ impl WasmBackend {
         self.maybe_autosave(store);
     }
 
-    fn ensure_audio(&mut self) {
+    fn ensure_audio(&mut self, store: &Store) {
         if !self.audio_dirty && self.audio.is_some() {
             return;
         }
-        self.audio_dirty = false;
         let Some(editor) = self.editor.as_ref() else {
             self.audio = None;
+            self.audio_dirty = false;
             return;
         };
         let project = editor.project.clone();
-        self.audio = snapshort_infra_audio::AudioEngine::new_with_source_map(
+        match snapshort_infra_audio::AudioEngine::new_with_source_map(
             &project,
             Some(&self.media_bytes),
-        )
-        .ok();
-    }
-
-    /// Timeline changed under the engine: rebuild the mix at the playhead
-    /// and keep sounding when playback is running.
-    fn invalidate_audio(&mut self) {
-        self.audio_dirty = true;
-        if self.playing {
-            let playhead = self.editor.as_ref().map(|e| e.playhead);
-            self.ensure_audio();
-            if let (Some(engine), Some(playhead)) = (&self.audio, playhead) {
-                engine.seek(playhead);
-                engine.play();
+        ) {
+            Ok(engine) => {
+                self.audio = Some(engine);
+                self.audio_dirty = false;
+            }
+            Err(e) => {
+                self.audio = None;
+                store
+                    .state
+                    .status_msg
+                    .set(format!("Audio preview unavailable: {e}"));
             }
         }
+    }
+
+    /// Timeline changed under the engine. Only marks the mix stale;
+    /// the rebuild runs once per pump in `advance_playback` (or at the
+    /// next Play), never synchronously inside an edit.
+    fn invalidate_audio(&mut self) {
+        self.audio_dirty = true;
     }
 
     fn emit_timeline(&mut self, store: &Store) {
@@ -273,7 +277,13 @@ impl WasmBackend {
                 );
             }
             AssetCommand::Delete { asset_id } => {
-                self.assets.remove(&asset_id);
+                if let Some(asset) = self.assets.remove(&asset_id) {
+                    self.media_bytes.remove(&asset.name);
+                    if let Some(file_name) = asset.path.file_name().and_then(|n| n.to_str()) {
+                        self.media_bytes.remove(file_name);
+                    }
+                    self.invalidate_audio();
+                }
                 store.handle_event(AppEvent::AssetDeleted { asset_id });
             }
             AssetCommand::GenerateProxy { .. } | AssetCommand::Analyze { .. } => {
@@ -304,7 +314,13 @@ impl WasmBackend {
                     store.state.status_msg.set("No project open".into());
                     return;
                 }
-                self.ensure_audio();
+                if let Some(editor) = self.editor.as_mut() {
+                    let end_us = editor.project.timeline.duration_end().as_micros();
+                    if end_us > 0 && editor.playhead.0 >= end_us {
+                        editor.playhead = Timestamp::ZERO;
+                    }
+                }
+                self.ensure_audio(store);
                 if let Some(engine) = &self.audio {
                     if let Some(editor) = self.editor.as_ref() {
                         engine.seek(editor.playhead);
@@ -365,9 +381,18 @@ impl WasmBackend {
         if !self.playing {
             return;
         }
+        if self.audio_dirty {
+            let playhead = self.editor.as_ref().map(|e| e.playhead);
+            self.ensure_audio(store);
+            if let (Some(engine), Some(playhead)) = (&self.audio, playhead) {
+                engine.seek(playhead);
+                engine.play();
+            }
+        }
         // Audio-master clock: the output device position is the playhead.
         if let Some(engine) = &self.audio {
             let pos = engine.position();
+            self.last_tick = Some(web_time::Instant::now());
             let mut changed = false;
             let mut ended = false;
             if let Some(editor) = self.editor.as_mut() {
@@ -377,7 +402,7 @@ impl WasmBackend {
                     editor.playhead = Timestamp(clamped);
                     changed = true;
                 }
-                ended = end_us > 0 && clamped >= end_us;
+                ended = end_us <= 0 || clamped >= end_us;
             }
             if ended {
                 self.stop_playback(store);
@@ -407,7 +432,7 @@ impl WasmBackend {
             .unwrap_or(0)
             .max(0);
         self.last_tick = Some(now);
-        self.tick_acc_us += dt_us;
+        self.tick_acc_us += dt_us.min(100_000);
 
         let mut advanced = false;
         if let Some(editor) = self.editor.as_mut() {
@@ -477,6 +502,9 @@ impl WasmBackend {
         self.assets = assets;
         let timeline = snapshot.project.timeline.clone();
         self.editor = Some(EditorState::new(snapshot.project.clone()));
+        self.media_bytes.clear();
+        self.audio = None;
+        self.audio_dirty = true;
         self.stop_playback(store);
         store.handle_event(AppEvent::ProjectOpened {
             project: snapshot.project,
@@ -539,8 +567,10 @@ impl WasmBackend {
         }
         let id = asset.id;
         self.assets.insert(id, asset.clone());
-        self.media_bytes.insert(name.clone(), data);
-        self.audio_dirty = true;
+        if asset_type != AssetType::Image {
+            self.media_bytes.insert(name.clone(), data);
+        }
+        self.invalidate_audio();
         store.handle_event(AppEvent::AssetImported { asset });
         store.state.status_msg.set(
             format!("{name} registered — audio previews play here; video previews need the desktop backend.").into(),
