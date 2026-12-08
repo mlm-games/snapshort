@@ -9,6 +9,11 @@ use repose_material::Icon;
 use repose_material::material3;
 use repose_ui::scroll::{ScrollArea, remember_scroll_state};
 use repose_ui::{Box, Column, FlowRow, Image, ImageExt, Row, Text, TextStyle, ViewExt};
+use miniter_domain::filter::{VideoEffect, VideoFilter};
+use miniter_domain::{
+    AudioClip, BlurKind, Clip, ClipId, ClipKind, MediaDuration, Timestamp, VideoClip,
+};
+use miniter_usecases::EditCommand;
 use snapshort_usecases::{OutputFormat, QualityPreset};
 use snapshort_ui_core::Icons;
 
@@ -50,12 +55,18 @@ pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
         DockPanel {
             id: PANEL_MEDIA_BROWSER,
             title: "Media Browser".into(),
-            content: Rc::new(|| media_browser_content()),
+            content: {
+                let store = store.clone();
+                Rc::new(move || media_browser_content(store.clone()))
+            },
         },
         DockPanel {
             id: PANEL_EFFECTS,
             title: "Effects".into(),
-            content: Rc::new(|| effects_content()),
+            content: {
+                let store = store.clone();
+                Rc::new(move || effects_content(store.clone()))
+            },
         },
         DockPanel {
             id: PANEL_PROGRAM_MONITOR,
@@ -68,7 +79,10 @@ pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
         DockPanel {
             id: PANEL_SOURCE_MONITOR,
             title: "Source".into(),
-            content: Rc::new(|| source_monitor_content()),
+            content: {
+                let store = store.clone();
+                Rc::new(move || source_monitor_content(store.clone()))
+            },
         },
         DockPanel {
             id: PANEL_TIMELINE,
@@ -378,11 +392,195 @@ fn program_monitor_content(store: Rc<Store>) -> View {
     PanelSurface(Column(Modifier::new().fill_max_size()).child((toolbar, preview, controls)))
 }
 
-fn source_monitor_content() -> View {
-    placeholder_panel(
-        "Source Monitor",
-        "Select an asset in the Project panel to preview it.",
-        Icons::visibility,
+fn clip_from_asset(asset: &snapshort_usecases::Asset, start_us: i64) -> Option<Clip> {
+    let duration_us = (asset.media_info.as_ref()?.duration_ms as i64).saturating_mul(1000);
+    if duration_us <= 0 {
+        return None;
+    }
+    let source_path = asset.path.to_string_lossy().into_owned();
+    let (width, height, fps) = asset
+        .media_info
+        .as_ref()
+        .and_then(|m| m.primary_video().map(|v| (v.width, v.height, v.fps)))
+        .unwrap_or((1920, 1080, 30.0));
+    let kind = if matches!(asset.asset_type, snapshort_usecases::AssetType::Audio) {
+        ClipKind::Audio(AudioClip {
+            source_path,
+            sample_rate: 48000,
+            channels: 2,
+            filters: vec![],
+        })
+    } else {
+        ClipKind::Video(VideoClip {
+            source_path,
+            width,
+            height,
+            fps,
+            filters: vec![],
+            audio_filters: vec![],
+            masks: vec![],
+        })
+    };
+    Some(Clip {
+        id: ClipId::new(),
+        timeline_start: Timestamp(start_us),
+        timeline_duration: MediaDuration::from_micros(duration_us),
+        source_start: MediaDuration::ZERO,
+        source_end: MediaDuration::from_micros(duration_us),
+        source_total_duration: MediaDuration::from_micros(duration_us),
+        speed: 1.0,
+        volume: 1.0,
+        opacity: 1.0,
+        muted: false,
+        transition_in: None,
+        transition_out: None,
+        kind,
+        keyframes: Default::default(),
+        blend_mode: Default::default(),
+    })
+}
+
+fn request_asset_thumb(store: &Store, asset_id: snapshort_usecases::AssetId, source_time: i64) {
+    let key = (asset_id, source_time);
+    let failed = store
+        .timeline_thumb_failed
+        .lock()
+        .map(|failed| failed.contains(&key))
+        .unwrap_or(false);
+    let requested = store
+        .timeline_thumb_pending
+        .lock()
+        .map(|pending| pending.contains(&key))
+        .unwrap_or(false);
+    if !failed && !requested {
+        store
+            .timeline_thumb_pending
+            .lock()
+            .map(|mut pending| {
+                pending.insert(key);
+            })
+            .ok();
+        store.dispatch_preview(PreviewCommand::RequestTimelineThumbnail {
+            asset_id,
+            source_time,
+        });
+    }
+}
+
+fn source_monitor_content(store: Rc<Store>) -> View {
+    let th = theme();
+    let assets = store.state.assets.get();
+    let selected_id = store.state.selected_asset_id.get();
+    let Some(asset) = assets.iter().find(|a| Some(a.id) == selected_id).cloned() else {
+        return placeholder_panel(
+            "Source Monitor",
+            "Select an asset in the Project panel to preview it.",
+            Icons::visibility,
+        );
+    };
+
+    let duration_us = asset
+        .media_info
+        .as_ref()
+        .map(|m| m.duration_ms as i64 * 1000)
+        .unwrap_or(0);
+    let pos_us = store
+        .state
+        .source_position_us
+        .get()
+        .clamp(0, duration_us.max(0));
+    let quantized = (pos_us / 250_000) * 250_000;
+    if store.state.source_requested_asset.get() != Some(asset.id)
+        || store.state.source_requested_us.get() != quantized
+    {
+        store.state.source_requested_asset.set(Some(asset.id));
+        store.state.source_requested_us.set(quantized);
+        request_asset_thumb(&store, asset.id, quantized);
+    }
+    let handle = store
+        .timeline_thumb_cache
+        .lock()
+        .ok()
+        .and_then(|cache| cache.get(&(asset.id, quantized)).copied())
+        .unwrap_or(0);
+
+    let store_for_scrub = store.clone();
+    let store_for_add = store.clone();
+    let asset_for_add = asset.clone();
+    let dur_sec = (duration_us.max(0) as f32) / 1_000_000.0;
+    let pos_sec = (pos_us as f32) / 1_000_000.0;
+
+    PanelSurface(
+        Column(Modifier::new().fill_max_size().padding(Dp(10.0))).child((
+            super::chrome::PanelHeader(Icons::visibility, "Source", vec![]),
+            Box(Modifier::new()
+                .fill_max_width()
+                .flex_grow(1.0)
+                .background(Color::BLACK))
+            .child(
+                Box(Modifier::new()
+                    .fill_max_width()
+                    .flex_grow(1.0)
+                    .background(th.surface_container_lowest)
+                    .border(Dp(1.0), th.outline_variant, Dp(12.0))
+                    .clip_rounded(Dp(12.0))
+                    .align_items(repose_core::AlignItems::CENTER)
+                    .justify_content(repose_core::AlignContent::CENTER))
+                .child(
+                    Image(
+                        Modifier::new()
+                            .fill_max_width()
+                            .flex_grow(1.0)
+                            .aspect_ratio(16.0 / 9.0),
+                        handle,
+                    )
+                    .image_fit(repose_core::ImageFit::Contain),
+                ),
+            ),
+            v_spacer(8.0),
+            Text(asset.name.clone())
+                .size(th.typography.body_medium)
+                .color(th.on_surface)
+                .single_line(),
+            Row(Modifier::new()
+                .fill_max_width()
+                .align_items(repose_core::AlignItems::CENTER))
+            .child((
+                Text(format!("{} / {}", format_us(pos_us), format_us(duration_us)))
+                    .size(th.typography.label_small)
+                    .color(th.on_surface_variant),
+                material3::Slider(
+                    pos_sec,
+                    (0.0, dur_sec.max(0.01)),
+                    None,
+                    move |v: f32| {
+                        store_for_scrub
+                            .state
+                            .source_position_us
+                            .set((v * 1_000_000.0) as i64);
+                    },
+                    Default::default(),
+                )
+                .modifier(Modifier::new().flex_grow(1.0)),
+            )),
+            Row(Modifier::new().fill_max_width().justify_content(repose_core::AlignContent::END)).child((
+                material3::TextButton(
+                    Modifier::new(),
+                    move || {
+                        let playhead = store_for_add.state.playhead.get().0;
+                        match clip_from_asset(&asset_for_add, playhead) {
+                            Some(clip) => store_for_add.add_clip_to_preferred_track(clip),
+                            None => store_for_add
+                                .state
+                                .status_msg
+                                .set("Asset has no duration to add".into()),
+                        }
+                    },
+                    Default::default(),
+                    || Text("Add to timeline").size(th.typography.label_large),
+                ),
+            )),
+        )),
     )
 }
 
@@ -455,11 +653,110 @@ fn history_content(store: Rc<Store>) -> View {
     )
 }
 
-fn media_browser_content() -> View {
-    placeholder_panel(
-        "Media Browser",
-        "Media browsing lives in the Project panel.",
-        Icons::search,
+fn media_browser_content(store: Rc<Store>) -> View {
+    let th = theme();
+    let assets = store.state.assets.get();
+    if assets.is_empty() {
+        return placeholder_panel(
+            "Media Browser",
+            "No assets yet. Import media from the Project panel.",
+            Icons::search,
+        );
+    }
+    let selected_id = store.state.selected_asset_id.get();
+    let mut rows: Vec<View> = Vec::with_capacity(assets.len());
+    for asset in &assets {
+        let duration_us = asset
+            .media_info
+            .as_ref()
+            .map(|m| m.duration_ms as i64 * 1000)
+            .unwrap_or(0);
+        let mid = ((duration_us / 2) / 250_000) * 250_000;
+        request_asset_thumb(&store, asset.id, mid);
+        let handle = store
+            .timeline_thumb_cache
+            .lock()
+            .ok()
+            .and_then(|cache| cache.get(&(asset.id, mid)).copied())
+            .unwrap_or(0);
+        let is_selected = selected_id == Some(asset.id);
+        let kind_label = match asset.asset_type {
+            snapshort_usecases::AssetType::Video => "Video",
+            snapshort_usecases::AssetType::Audio => "Audio",
+            snapshort_usecases::AssetType::Image => "Image",
+            snapshort_usecases::AssetType::Sequence => "Sequence",
+        };
+        let store_pick = store.clone();
+        let pick_id = asset.id;
+        let store_add = store.clone();
+        let asset_for_add = asset.clone();
+        rows.push(
+            Row(Modifier::new()
+                .fill_max_width()
+                .height(Dp(52.0))
+                .background(if is_selected {
+                    th.primary_container.with_alpha(160)
+                } else {
+                    Color(0, 0, 0, 0)
+                })
+                .padding(Dp(6.0))
+                .align_items(repose_core::AlignItems::CENTER)
+                .clickable()
+                .on_pointer_down(move |_| {
+                    store_pick.state.selected_asset_id.set(Some(pick_id));
+                    store_pick.state.source_position_us.set(0);
+                    store_pick.state.source_requested_us.set(-1);
+                }))
+            .child((
+                Box(Modifier::new()
+                    .width(Dp(72.0))
+                    .height(Dp(40.0))
+                    .clip_rounded(Dp(6.0))
+                    .background(th.surface_container_high))
+                .child(
+                    Image(
+                        Modifier::new().fill_max_width().fill_max_height(),
+                        handle,
+                    )
+                    .image_fit(repose_core::ImageFit::Cover),
+                ),
+                h_spacer(10.0),
+                Column(Modifier::new().flex_grow(1.0)).child((
+                    Text(asset.name.clone())
+                        .size(th.typography.body_medium)
+                        .color(th.on_surface)
+                        .single_line(),
+                    Text(format!("{} / {}", kind_label, format_us(duration_us)))
+                        .size(th.typography.label_small)
+                        .color(th.on_surface_variant),
+                )),
+                material3::IconButton(
+                    Icon(Icons::add).size(Sp(18.0)),
+                    move || {
+                        let playhead = store_add.state.playhead.get().0;
+                        match clip_from_asset(&asset_for_add, playhead) {
+                            Some(clip) => store_add.add_clip_to_preferred_track(clip),
+                            None => store_add
+                                .state
+                                .status_msg
+                                .set("Asset has no duration to add".into()),
+                        }
+                    },
+                    material3::IconButtonConfig {
+                        container_size: Some(Dp(36.0)),
+                        shape_radius: Some(Dp(10.0)),
+                        ..Default::default()
+                    },
+                ),
+            )),
+        );
+    }
+    PanelSurface(
+        ScrollArea(
+            Modifier::new().fill_max_size(),
+            remember_scroll_state("media-browser"),
+            Column(Modifier::new().fill_max_width().padding(Dp(8.0))).child(rows),
+        ),
     )
 }
 
@@ -661,8 +958,47 @@ static EFFECTS: &[EffectCategory] = &[
     },
 ];
 
-fn effect_row(effect: &EffectEntry, th: &repose_core::Theme) -> View {
-    Row(Modifier::new()
+/// Catalog names that map to a real `VideoFilter` (the inspector's list is
+/// the ground truth); everything else stays listed but disabled.
+fn effect_filter(name: &str) -> Option<VideoFilter> {
+    Some(match name {
+        "Brightness / Contrast" => VideoFilter::Brightness { value: 0.0 },
+        "Hue / Saturation" => VideoFilter::Hue { degrees: 0.0 },
+        "Gaussian Blur" => VideoFilter::Blur {
+            radius: 0.0,
+            kind: BlurKind::Stack,
+            angle: 0.0,
+        },
+        "Sharpen" => VideoFilter::Sharpen { amount: 0.0 },
+        "Sepia" => VideoFilter::Sepia,
+        "Position & Scale" => VideoFilter::Transform {
+            scale: 1.0,
+            translate_x: 0.0,
+            translate_y: 0.0,
+            rotate: 0.0,
+        },
+        "Rotate" => VideoFilter::Rotate { degrees: 0.0 },
+        "Crop" => VideoFilter::Crop {
+            left: 0.0,
+            top: 0.0,
+            right: 1.0,
+            bottom: 1.0,
+        },
+        "Flip (Horizontal)" => VideoFilter::Flip {
+            horizontal: true,
+            vertical: false,
+        },
+        "Flip (Vertical)" => VideoFilter::Flip {
+            horizontal: false,
+            vertical: true,
+        },
+        _ => return None,
+    })
+}
+
+fn effect_row(store: &Rc<Store>, effect: &EffectEntry, th: &repose_core::Theme) -> View {
+    let filter = effect_filter(effect.name);
+    let mut modifier = Modifier::new()
         .fill_max_width()
         .height(Dp(28.0))
         .padding_values(repose_core::PaddingValues {
@@ -671,20 +1007,56 @@ fn effect_row(effect: &EffectEntry, th: &repose_core::Theme) -> View {
             top: Dp(2.0),
             bottom: Dp(2.0),
         })
-        .align_items(repose_core::AlignItems::CENTER)
-        .cursor(repose_core::CursorIcon::Pointer))
-    .child(vec![
+        .align_items(repose_core::AlignItems::CENTER);
+    let enabled = filter.is_some();
+    if enabled {
+        let store_c = store.clone();
+        let filter = filter.clone().expect("checked above");
+        modifier = modifier
+            .cursor(repose_core::CursorIcon::Pointer)
+            .clickable()
+            .on_pointer_down(move |_| {
+                match store_c.state.selected_clip_id.get() {
+                    Some(clip_id) => {
+                        store_c.dispatch_edit_labeled(
+                            "Add effect",
+                            EditCommand::AddVideoFilter {
+                                clip_id,
+                                filter: VideoEffect::new(filter.clone()),
+                                index: None,
+                            },
+                        );
+                    }
+                    None => {
+                        store_c
+                            .state
+                            .status_msg
+                            .set("Select a clip to add effects".into());
+                    }
+                }
+            });
+    }
+    let row = Row(modifier);
+    row.child(vec![
         Icon(effect.icon)
             .size(Sp(16.0))
             .color(th.on_surface_variant),
         h_spacer(8.0),
         Text(effect.name)
             .size(th.typography.body_medium)
-            .color(th.on_surface),
+            .color(if filter.is_some() {
+                th.on_surface
+            } else {
+                th.on_surface_variant.with_alpha(120)
+            }),
     ])
 }
 
-fn category_section(category: &EffectCategory, th: &repose_core::Theme) -> View {
+fn category_section(
+    store: &Rc<Store>,
+    category: &EffectCategory,
+    th: &repose_core::Theme,
+) -> View {
     let mut children: Vec<View> = Vec::new();
     children.push(
         Row(Modifier::new()
@@ -706,13 +1078,13 @@ fn category_section(category: &EffectCategory, th: &repose_core::Theme) -> View 
         ]),
     );
     for effect in category.effects {
-        children.push(effect_row(effect, th));
+        children.push(effect_row(store, effect, th));
     }
     children.push(v_spacer(4.0));
     Column(Modifier::new().fill_max_width()).child(children)
 }
 
-fn effects_content() -> View {
+fn effects_content(store: Rc<Store>) -> View {
     let th = theme();
     let mut children: Vec<View> = Vec::new();
     let catalog_tip = remember_with_key("effects_catalog_preview", material3::TooltipState::new);
@@ -723,7 +1095,7 @@ fn effects_content() -> View {
                 .color(th.on_surface),
             h_spacer(6.0),
             material3::TooltipBox(
-                "Catalog preview - dragging effects onto clips is not supported yet.",
+                "Click an effect to add it to the selected clip.",
                 catalog_tip,
                 Modifier::new(),
                 Icon(Icons::info)
@@ -735,7 +1107,7 @@ fn effects_content() -> View {
     );
     children.push(v_spacer(6.0));
     for cat in EFFECTS {
-        children.push(category_section(cat, &th));
+        children.push(category_section(&store, cat, &th));
     }
     ScrollArea(
         Modifier::new().fill_max_size(),

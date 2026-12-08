@@ -52,6 +52,11 @@ pub struct AppState {
     pub playback_state: repose_core::signal::Signal<String>,
     pub last_error: repose_core::signal::Signal<Option<String>>,
     pub selected_asset_id: repose_core::signal::Signal<Option<AssetId>>,
+    /// Source-monitor scrub position (microseconds into the selected asset).
+    pub source_position_us: repose_core::signal::Signal<i64>,
+    /// Last (asset, position) the source monitor requested a thumbnail for.
+    pub source_requested_asset: repose_core::signal::Signal<Option<AssetId>>,
+    pub source_requested_us: repose_core::signal::Signal<i64>,
     pub selected_clip_id: repose_core::signal::Signal<Option<ClipId>>,
     pub timeline_zoom: repose_core::signal::Signal<f32>,
     pub timeline_snap: repose_core::signal::Signal<bool>,
@@ -211,6 +216,9 @@ impl Store {
                 playback_state: signal("Stopped".to_string()),
                 last_error: signal(None),
                 selected_asset_id: signal(None),
+                source_position_us: signal(0),
+                source_requested_asset: signal(None),
+                source_requested_us: signal(-1),
                 selected_clip_id: signal(None),
                 timeline_zoom: signal(2.0),
                 timeline_snap: signal(true),
