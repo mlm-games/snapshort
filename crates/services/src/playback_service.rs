@@ -23,6 +23,12 @@ pub struct PlaybackService {
     stepper: Arc<RwLock<FrameStepper>>,
     max_timestamp: Arc<RwLock<Option<Timestamp>>>,
     generation: Arc<AtomicU64>,
+    /// Optional audio-device clock: when set, the play loop follows it
+    /// instead of the wall-clock stepper (one clock for picture and sound,
+    /// so they cannot drift). The seek callback mirrors external seeks
+    /// into the audio engine.
+    audio_clock: Arc<RwLock<Option<Arc<dyn Fn() -> Option<Timestamp> + Send + Sync>>>>,
+    audio_seek: Arc<RwLock<Option<Arc<dyn Fn(Timestamp) + Send + Sync>>>>,
 }
 
 impl PlaybackService {
@@ -35,7 +41,18 @@ impl PlaybackService {
             stepper: Arc::new(RwLock::new(FrameStepper::new(24))),
             max_timestamp: Arc::new(RwLock::new(None)),
             generation: Arc::new(AtomicU64::new(0)),
+            audio_clock: Arc::new(RwLock::new(None)),
+            audio_seek: Arc::new(RwLock::new(None)),
         }
+    }
+
+    pub async fn set_audio_clock(
+        &self,
+        clock: Option<Arc<dyn Fn() -> Option<Timestamp> + Send + Sync>>,
+        seek: Option<Arc<dyn Fn(Timestamp) + Send + Sync>>,
+    ) {
+        *self.audio_clock.write().await = clock;
+        *self.audio_seek.write().await = seek;
     }
 
     pub async fn set_fps(&self, fps: i64) {
@@ -60,6 +77,7 @@ impl PlaybackService {
         let max_ts = self.max_timestamp.clone();
         let generation = self.generation.clone();
         let event_bus = self.event_bus.clone();
+        let audio_clock = self.audio_clock.clone();
 
         tokio::spawn(async move {
             let mut dropped_total: u32 = 0;
@@ -70,6 +88,39 @@ impl PlaybackService {
                 }
                 if *state.read().await != PlayState::Playing {
                     break;
+                }
+
+                // Audio-device clock present: follow it (one clock for
+                // picture and sound). The stepper below is the headless /
+                // no-device fallback.
+                let clock = audio_clock.read().await.clone();
+                if let Some(clock) = clock {
+                    if let Some(ts) = clock() {
+                        let mut should_stop = false;
+                        let clamped = {
+                            let mut cur = current_ts.write().await;
+                            let mut v = ts.clamp_non_negative();
+                            if let Some(max) = *max_ts.read().await {
+                                if v.0 >= max.0 {
+                                    v = max;
+                                    should_stop = true;
+                                }
+                            }
+                            *cur = v;
+                            v
+                        };
+                        event_bus.emit(AppEvent::PlayheadMoved {
+                            timestamp: clamped,
+                            dropped_total,
+                        });
+                        if should_stop {
+                            *state.write().await = PlayState::Stopped;
+                            event_bus.emit(AppEvent::PlaybackStopped);
+                            break;
+                        }
+                        time::sleep(time::Duration::from_millis(33)).await;
+                        continue;
+                    }
                 }
 
                 let fps_val = (*fps.read().await).max(1);
@@ -140,6 +191,9 @@ impl PlaybackService {
     pub async fn stop(&self) {
         *self.state.write().await = PlayState::Stopped;
         self.generation.fetch_add(1, Ordering::SeqCst);
+        if let Some(seek) = self.audio_seek.read().await.clone() {
+            seek(Timestamp::ZERO);
+        }
         *self.current_timestamp.write().await = Timestamp::ZERO;
         self.stepper.write().await.reset();
         self.event_bus.emit(AppEvent::PlaybackStopped);
@@ -151,6 +205,9 @@ impl PlaybackService {
 
     pub async fn seek(&self, timestamp: Timestamp) {
         let clamped = timestamp.clamp_non_negative();
+        if let Some(seek) = self.audio_seek.read().await.clone() {
+            seek(clamped);
+        }
         *self.current_timestamp.write().await = clamped;
         self.stepper.write().await.reset();
         self.event_bus.emit(AppEvent::PlayheadMoved {

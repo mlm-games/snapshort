@@ -16,6 +16,9 @@ use snapshort_audio_dsp::effects;
 use snapshort_audio_dsp::loudness::LoudnessMeter;
 use snapshort_usecases::{AppError, AppResult, AudioEffectData};
 
+#[cfg(not(target_arch = "wasm32"))]
+pub mod realtime;
+
 pub struct AudioDspService {
     render: snapshort_infra_render::RenderService,
 }

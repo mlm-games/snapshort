@@ -128,7 +128,7 @@ impl WasmBackend {
             BackendCommand::Undo => {
                 if let Some(editor) = self.editor.as_mut() {
                     match undo(editor) {
-                        Ok(()) => self.emit_timeline(store),
+                        Ok(_) => self.emit_timeline(store),
                         Err(e) => store.state.status_msg.set(format!("Undo failed: {e}")),
                     }
                 }
@@ -136,7 +136,7 @@ impl WasmBackend {
             BackendCommand::Redo => {
                 if let Some(editor) = self.editor.as_mut() {
                     match redo(editor) {
-                        Ok(()) => self.emit_timeline(store),
+                        Ok(_) => self.emit_timeline(store),
                         Err(e) => store.state.status_msg.set(format!("Redo failed: {e}")),
                     }
                 }
