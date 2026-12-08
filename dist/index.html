@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="Snapshort — a Miniter-based timeline editor" />
+  <meta name="theme-color" content="#0C0E12" />
+  <title>Snapshort</title>
+
+  
+<script type="module">
+import init, * as bindings from '/snapshort-desktop-ffe9f61ac6261659.js';
+const wasm = await init({ module_or_path: '/snapshort-desktop-ffe9f61ac6261659_bg.wasm' });
+
+
+window.wasmBindings = bindings;
+
+
+dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
+
+</script>
+
+  <style>
+    html,
+    body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0C0E12;
+    }
+
+    canvas {
+      outline: none;
+      touch-action: none;
+      width: 100%;
+      height: 100%;
+      display: block;
+      background: #0C0E12;
+    }
+  </style>
+<link rel="modulepreload" href="/snapshort-desktop-ffe9f61ac6261659.js" crossorigin="anonymous"><link rel="modulepreload" href="/snippets/web-workers-d46d6fbdf15b903b/inline0.js" crossorigin="anonymous"><link rel="preload" href="/snapshort-desktop-ffe9f61ac6261659_bg.wasm" crossorigin="anonymous" as="fetch" type="application/wasm"></head>
+
+<body></body>
+
+</html>

@@ -630,8 +630,87 @@ pub fn marker_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
     ]
 }
 
+fn dock_contains(node: &repose_docking::DockNode, pid: repose_docking::PanelId) -> bool {
+    match &node.kind {
+        repose_docking::DockKind::Tabs { tabs, .. } => tabs.contains(&pid),
+        repose_docking::DockKind::Split { a, b, .. } => {
+            dock_contains(a, pid) || dock_contains(b, pid)
+        }
+        repose_docking::DockKind::Empty => false,
+    }
+}
+
+fn find_tabs_with(
+    node: &repose_docking::DockNode,
+    sibling: repose_docking::PanelId,
+) -> Option<u64> {
+    match &node.kind {
+        repose_docking::DockKind::Tabs { tabs, .. } if tabs.contains(&sibling) => Some(node.id),
+        repose_docking::DockKind::Split { a, b, .. } => {
+            find_tabs_with(a, sibling).or_else(|| find_tabs_with(b, sibling))
+        }
+        _ => None,
+    }
+}
+
+fn find_first_tabs(node: &repose_docking::DockNode) -> Option<u64> {
+    match &node.kind {
+        repose_docking::DockKind::Tabs { .. } => Some(node.id),
+        repose_docking::DockKind::Split { a, b, .. } => {
+            find_first_tabs(a).or_else(|| find_first_tabs(b))
+        }
+        repose_docking::DockKind::Empty => None,
+    }
+}
+
+fn toggle_panel(
+    store: &Store,
+    pid: repose_docking::PanelId,
+    host_sibling: repose_docking::PanelId,
+) {
+    let mut dock = store.dock_state.borrow_mut();
+    if dock.remove_panel(pid) {
+        return;
+    }
+    let host = find_tabs_with(&dock.root, host_sibling).or_else(|| find_first_tabs(&dock.root));
+    if let Some(host_id) = host
+        && dock.dock_panel(host_id, repose_docking::DropZone::Center, pid)
+    {
+        dock.set_active(host_id, pid);
+    }
+}
+
 pub fn window_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
-    vec![DropdownMenuEntry::Item(
+    use crate::views::panels::*;
+    use repose_docking::PanelId;
+
+    // (label, panel, icon, sibling panel whose tabs group hosts it)
+    let panels: [(&str, PanelId, repose_material::Symbol, PanelId); 10] = [
+        ("Project", PANEL_PROJECT, Icons::folder_open, PANEL_PROJECT),
+        ("Media Browser", PANEL_MEDIA_BROWSER, Icons::search, PANEL_PROJECT),
+        ("Source Monitor", PANEL_SOURCE_MONITOR, Icons::visibility, PANEL_PROJECT),
+        ("Program Monitor", PANEL_PROGRAM_MONITOR, Icons::movie, PANEL_PROGRAM_MONITOR),
+        ("Timeline", PANEL_TIMELINE, Icons::view_quilt, PANEL_TIMELINE),
+        ("Effects", PANEL_EFFECTS, Icons::auto_fix, PANEL_INSPECTOR),
+        ("Inspector", PANEL_INSPECTOR, Icons::tune, PANEL_INSPECTOR),
+        ("History", PANEL_HISTORY, Icons::undo, PANEL_INSPECTOR),
+        ("Audio Mixer", PANEL_AUDIO_MIXER, Icons::equalizer, PANEL_INSPECTOR),
+        ("Export", PANEL_EXPORT, Icons::upload, PANEL_INSPECTOR),
+    ];
+
+    let mut items: Vec<DropdownMenuEntry> = Vec::with_capacity(panels.len() + 2);
+    for (label, pid, icon, host_sibling) in panels {
+        let open = dock_contains(&store.dock_state.borrow().root, pid);
+        let store_c = store.clone();
+        items.push(DropdownMenuEntry::Item(
+            DropdownMenuItem::new(label, move || {
+                toggle_panel(&store_c, pid, host_sibling);
+            })
+            .leading_icon(icon_view(if open { Icons::check } else { icon })),
+        ));
+    }
+    items.push(DropdownMenuEntry::Divider);
+    items.push(DropdownMenuEntry::Item(
         DropdownMenuItem::new("Reset Layout", {
             let store = store.clone();
             move || {
@@ -639,7 +718,8 @@ pub fn window_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
             }
         })
         .leading_icon(icon_view(Icons::view_quilt)),
-    )]
+    ));
+    items
 }
 
 pub fn help_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
