@@ -111,11 +111,11 @@ snapshort-infra-media = { path = "crates/infra-media", version = "0.1.2" }
 snapshort-infra-ai = { path = "crates/infra-ai", version = "0.1.2" }
 snapshort-audio-dsp = { path = "crates/audio-dsp", version = "0.1.2" }
 
-miniter-domain = "0.1.11"
-miniter-usecases = "0.1.11"
-miniter-render-plan = "0.1.11"
-miniter-media-native = { version = "0.1.11", default-features = false, features = ["videoson", "av1"] }
-miniter-audio = "0.1.11"
+miniter-domain = "0.1.12"
+miniter-usecases = "0.1.12"
+miniter-render-plan = "0.1.12"
+miniter-media-native = { version = "0.1.12", default-features = false, features = ["videoson", "av1"] }
+miniter-audio = "0.1.12"
 web-time = "1"
 
 [patch.crates-io]
