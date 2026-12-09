@@ -37,6 +37,7 @@ pub(crate) fn axis_hover(
         scale,
     )
     .max(0);
+    store.axis_audio_hover(us);
     store.state.preview_axis_us.set(Some(us));
     store.dispatch_preview(PreviewCommand::RequestFrame {
         timestamp: Timestamp(us),
@@ -134,7 +135,7 @@ pub fn ruler_row(
             );
         })
         .on_pointer_leave(move |_| {
-            store_for_axis_leave.state.preview_axis_us.set(None);
+            store_for_axis_leave.axis_leave();
         }))
     .child(children);
 

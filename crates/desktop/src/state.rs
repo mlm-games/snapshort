@@ -94,6 +94,10 @@ pub struct AppState {
     /// position on the program monitor without moving the playhead.
     pub preview_axis: repose_core::signal::Signal<bool>,
     pub preview_axis_us: repose_core::signal::Signal<Option<i64>>,
+    /// True while preview-axis hover is driving audio playback (scrub burst).
+    pub axis_burst: repose_core::signal::Signal<bool>,
+    /// Playhead to restore when an axis burst ends.
+    pub axis_burst_restore_us: repose_core::signal::Signal<i64>,
     /// Speed graph measured size in physical px (written by the draw pass).
     pub speed_graph_px: Rc<std::cell::RefCell<(f32, f32)>>,
     /// Speed graph editor drag in flight: (clip, key offset being dragged).
@@ -300,6 +304,8 @@ impl Store {
                 timeline_meters: signal(true),
                 preview_axis: signal(false),
                 preview_axis_us: signal(None),
+                axis_burst: signal(false),
+                axis_burst_restore_us: signal(0),
                 speed_graph_px: Rc::new(RefCell::new((0.0, 0.0))),
                 speed_drag: Rc::new(RefCell::new(None)),
                 speed_selected_offset: signal(None),
@@ -388,6 +394,43 @@ impl Store {
     pub fn dispatch_asset(&self, cmd: AssetCommand) {
         let _ = self.cmd_tx.send(BackendCommand::Asset(cmd));
     }
+    /// Preview-axis hover audio: seek+play the audio at the axis time so
+    /// scrubbing the timeline is audible. Throttled to 40 ms axis steps and
+    /// suppressed while the transport is already playing.
+    pub fn axis_audio_hover(&self, us: i64) {
+        if self.state.playback_state.get() == "Playing" {
+            return;
+        }
+        if self.state.axis_burst.get()
+            && let Some(prev) = self.state.preview_axis_us.get()
+            && (us - prev).abs() < 40_000
+        {
+            return;
+        }
+        if !self.state.axis_burst.get() {
+            self.state
+                .axis_burst_restore_us
+                .set(self.state.playhead.get().0);
+            self.state.axis_burst.set(true);
+        }
+        self.dispatch_playback(PlaybackCommand::Seek {
+            timestamp: Timestamp(us),
+        });
+        self.dispatch_playback(PlaybackCommand::Play);
+    }
+
+    /// Preview-axis pointer left: stop the burst and restore the playhead.
+    pub fn axis_leave(&self) {
+        self.state.preview_axis_us.set(None);
+        if self.state.axis_burst.get() {
+            self.state.axis_burst.set(false);
+            self.dispatch_playback(PlaybackCommand::Pause);
+            self.dispatch_playback(PlaybackCommand::Seek {
+                timestamp: Timestamp(self.state.axis_burst_restore_us.get()),
+            });
+        }
+    }
+
     pub fn dispatch_playback(&self, cmd: PlaybackCommand) {
         let _ = self.cmd_tx.send(BackendCommand::Playback(cmd));
     }

@@ -416,7 +416,7 @@ pub fn track_lane(
             super::ruler::axis_hover(&store_for_axis, scale, panel_origin, &scroll_for_axis, &event);
         })
         .on_pointer_leave(move |_| {
-            store_for_axis_leave.state.preview_axis_us.set(None);
+            store_for_axis_leave.axis_leave();
         })
         .on_pointer_down({
             let store = store.clone();
