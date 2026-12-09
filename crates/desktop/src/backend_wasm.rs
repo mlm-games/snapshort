@@ -554,6 +554,7 @@ impl WasmBackend {
             assets.insert(asset.id, asset);
         }
         self.assets = assets;
+        let markers = snapshot.timeline_markers.clone();
         let timeline = snapshot.project.timeline.clone();
         self.editor = Some(EditorState::new(snapshot.project.clone()));
         self.media_bytes.clear();
@@ -573,6 +574,12 @@ impl WasmBackend {
                 filters: stripped.filters,
                 clips: stripped.clips,
                 transitions: stripped.transitions,
+            });
+        }
+        self.last_autosave = Some(web_time::Instant::now());
+        if let Some(bytes) = self.serialize_snapshot(markers) {
+            web_workers::spawn_async_unified(move || async move {
+                let _ = crate::wasm_persist::save_autosave(&bytes).await;
             });
         }
     }
