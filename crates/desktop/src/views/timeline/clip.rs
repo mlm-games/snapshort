@@ -117,6 +117,7 @@ pub fn clip_view(
     let store_for_menu = store.clone();
     let store_for_thumb = store.clone();
     let store_for_drag = store.clone();
+    let store_for_body_drag = store.clone();
     let store_for_left_trim = store.clone();
     let store_for_right_trim = store.clone();
     let scroll_for_drag = scroll_state_xy.clone();
@@ -141,7 +142,7 @@ pub fn clip_view(
             if locked {
                 return None;
             }
-            match store_for_drag.state.timeline_tool.get() {
+            match store_for_body_drag.state.timeline_tool.get() {
                 TimelineTool::Blade | TimelineTool::Roll => return None,
                 _ => {}
             }
@@ -151,7 +152,7 @@ pub fn clip_view(
             let pointer_dp = px_to_points(event.position.x);
             let clip_window_dp = panel_origin.x + TRACK_HEADER_WIDTH + x - px_to_points(scroll_x);
             let grab_offset_us = scale.x_to_us((pointer_dp - clip_window_dp).max(0.0));
-            if store_for_drag.state.timeline_tool.get() == TimelineTool::Slip {
+            if store_for_body_drag.state.timeline_tool.get() == TimelineTool::Slip {
                 return Some(as_drag_payload(SlipPayload {
                     clip_id,
                     original_start,

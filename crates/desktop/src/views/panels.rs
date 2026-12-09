@@ -617,7 +617,7 @@ fn source_monitor_content(store: Rc<Store>) -> View {
 }
 
 fn param_range(param: &str, value: f32) -> (f32, f32) {
-    let (min, max) = match param {
+    let (min, max): (f32, f32) = match param {
         "speed" => (0.1, 4.0),
         "volume" => (0.0, 2.0),
         "opacity" => (0.0, 1.0),

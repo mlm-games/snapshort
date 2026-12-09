@@ -347,8 +347,12 @@ pub fn root_view(store: Rc<Store>) -> View {
                             .state
                             .timeline
                             .get()
-                            .and_then(|tl| tl.tracks.iter().find_map(|t| t.clip_by_id(clip_id)))
-                            .map(|c| !c.muted)
+                            .and_then(|tl| {
+                                tl.tracks
+                                    .iter()
+                                    .find_map(|t| t.clip_by_id(clip_id))
+                                    .map(|c| !c.muted)
+                            })
                             .unwrap_or(true);
                         store_for_shortcuts.dispatch_edit(EditCommand::SetClipMuted {
                             clip_id,

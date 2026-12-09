@@ -1,7 +1,7 @@
 //! Popover context menus for tracks, clips, and the add-track row.
 
 use crate::state::{DiscardPending, Store};
-use miniter_domain::{Clip, Track, TrackId, TrackKind};
+use miniter_domain::{Clip, Track, TrackId, TrackKind, ClipKind};
 use miniter_usecases::EditCommand;
 use repose_core::{CursorIcon, Modifier, Vec2, View, prelude::theme};
 use repose_core::{Dp, Sp};
