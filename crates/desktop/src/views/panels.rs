@@ -53,6 +53,7 @@ pub const PANEL_TRANSITIONS: PanelId = 14;
 pub const PANEL_TEXT_STYLES: PanelId = 15;
 pub const PANEL_SPEED: PanelId = 16;
 pub const PANEL_SOUNDS: PanelId = 17;
+pub const PANEL_STICKERS: PanelId = 18;
 
 /// Create all dockable panels with their content factories
 pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
@@ -199,6 +200,15 @@ pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
             content: {
                 let store = store.clone();
                 Rc::new(move || speed_panel_content(store.clone()))
+            },
+        },
+        DockPanel {
+            id: PANEL_STICKERS,
+            icon: Some('\u{E43C}'),
+            title: "Stickers".into(),
+            content: {
+                let store = store.clone();
+                Rc::new(move || stickers_panel_content(store.clone()))
             },
         },
         DockPanel {
@@ -2202,6 +2212,91 @@ fn sounds_panel_content(store: Rc<Store>) -> View {
         ScrollArea(
             Modifier::new().fill_max_size(),
             remember_scroll_state("sounds_scroll"),
+            Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
+        ),
+    )
+}
+
+fn sticker_presets() -> Vec<(&'static str, &'static str, TextStyle)> {
+    let base = TextStyle::default();
+    let styled = |color: &str, size: f32, bg: Option<&str>| TextStyle {
+        font_size: size,
+        bold: true,
+        color: color.to_string(),
+        background_color: bg.map(str::to_string),
+        alignment: TextAlignment::Center,
+        position_x: 0.5,
+        position_y: 0.5,
+        shadow: true,
+        ..base.clone()
+    };
+    vec![
+        ("Star", "\u{2605}", styled("FFFFD75E", 56.0, None)),
+        ("Heart", "\u{2665}", styled("FFFF5A76", 52.0, None)),
+        ("Bolt", "\u{26A1}", styled("FFFFFF00", 52.0, Some("99000000"))),
+        ("Sun", "\u{2600}", styled("FFFFB020", 52.0, None)),
+        ("Check", "\u{2713}", styled("FF7BD88F", 52.0, Some("99000000"))),
+        ("Cross", "\u{2717}", styled("FFFF6B6B", 52.0, Some("99000000"))),
+        ("Circle", "\u{25CF}", styled("FF4C9AFF", 48.0, None)),
+        ("Diamond", "\u{25C6}", styled("FFB28DFF", 48.0, None)),
+        ("Fire", "\u{1F525}", styled("FFFFFFFF", 52.0, None)),
+        ("Rocket", "\u{1F680}", styled("FFFFFFFF", 52.0, None)),
+    ]
+}
+
+fn stickers_panel_content(store: Rc<Store>) -> View {
+    let th = theme();
+    let mut rows: Vec<View> = Vec::new();
+    rows.push(
+        Text("Click a sticker to add it at the playhead. restyle it in the Inspector or Captions panel.")
+            .size(th.typography.body_small)
+            .color(th.on_surface_variant),
+    );
+    rows.push(v_spacer(10.0));
+
+    let mut cards: Vec<View> = Vec::new();
+    for (name, glyph, style) in sticker_presets() {
+        let store_card = store.clone();
+        cards.push(
+            Box(Modifier::new()
+                .width(Dp(104.0))
+                .height(Dp(84.0))
+                .background(th.surface_container_highest.with_alpha(160))
+                .border(Dp(1.0), th.outline_variant, Dp(6.0))
+                .clip_rounded(Dp(6.0))
+                .clickable()
+                .on_pointer_down(move |_| {
+                    store_card.add_text_clip_with_style(style.clone(), glyph);
+                }))
+            .child(
+                Column(Modifier::new()
+                    .fill_max_size()
+                    .align_items(repose_core::AlignItems::CENTER)
+                    .justify_content(repose_core::AlignContent::CENTER)
+                    .gap(Dp(4.0)))
+                .child((
+                    Text(glyph)
+                        .size(Sp(28.0))
+                        .color(th.on_surface),
+                    Text(name)
+                        .size(th.typography.label_small)
+                        .color(th.on_surface_variant),
+                )),
+            ),
+        );
+    }
+    rows.push(
+        FlowRow(
+            Modifier::new().fill_max_width(),
+            repose_ui::FlowRowConfig::default(),
+        )
+        .child(cards),
+    );
+
+    PanelSurface(
+        ScrollArea(
+            Modifier::new().fill_max_size(),
+            remember_scroll_state("stickers_scroll"),
             Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
         ),
     )
