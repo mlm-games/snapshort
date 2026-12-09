@@ -27,6 +27,11 @@ pub(crate) fn axis_hover(
     scroll_state_xy: &ScrollStateXY,
     event: &PointerEvent,
 ) {
+    #[cfg(target_arch = "wasm32")]
+    web_sys::console::log_1(&wasm_bindgen::JsValue::from_str(&format!(
+        "DBG6 axis_hover gate={}",
+        store.state.preview_axis.get()
+    )));
     if !store.state.preview_axis.get() {
         return;
     }
