@@ -183,14 +183,6 @@ pub fn clip_view(
     );
     let clip_rect_for_pos = clip_rect_x.clone();
     let clip_rect_for_drag = clip_rect_x.clone();
-    // Pointer-down x (window dp), captured before the drag threshold moves
-    // the pointer: DragStart fires at threshold crossing, which would eat
-    // into the edge zone and misclassify edge grabs.
-    let clip_down_x = remember_with_key(
-        format!("clip_down_{clip_id:?}"),
-        || RefCell::new(None::<f32>),
-    );
-    let clip_down_for_down = clip_down_x.clone();
 
     let body = Box(Modifier::new()
         .width(Dp(render_w))
@@ -206,10 +198,6 @@ pub fn clip_view(
         .on_globally_positioned(move |rect| {
             *clip_rect_for_pos.borrow_mut() = Some(rect.x);
         })
-        .on_pointer_down(move |event| {
-            *clip_down_for_down.borrow_mut() =
-                Some(px_to_points(event.position_in_window().x));
-        })
         .on_drag_start(move |event: DragStart| -> Option<DragPayload> {
             if locked {
                 return None;
@@ -221,21 +209,13 @@ pub fn clip_view(
             // `DragStart.position` is window physical px; the clip's leading
             // edge and the offset derived from it are logical points.
             let (scroll_x, _) = scroll_for_drag.get();
-            let pointer_dp = clip_down_x
-                .borrow_mut()
-                .take()
-                .unwrap_or_else(|| px_to_points(event.position.x));
+            let pointer_dp = px_to_points(event.position.x);
             let clip_window_dp = clip_rect_for_drag.borrow().unwrap_or_else(|| {
                 panel_origin.x + TRACK_HEADER_WIDTH + x - px_to_points(scroll_x)
             });
             let grab_dp = (pointer_dp - clip_window_dp).max(0.0);
             let grab_offset_us = scale.x_to_us(grab_dp);
-            let edge_zone = (render_w * 0.15).clamp(12.0, 32.0);
-            #[cfg(target_arch = "wasm32")]
-            web_sys::console::log_1(&wasm_bindgen::JsValue::from_str(&format!(
-                "DBG4 tool={tool:?} rect={:?} ptr={pointer_dp:.0} grab={grab_dp:.0} render_w={render_w:.0} zone={edge_zone:.0}",
-                clip_rect_for_drag.borrow()
-            )));
+            let edge_zone = (render_w * 0.20).clamp(12.0, 40.0);
             if grab_dp <= edge_zone {
                 return edge_drag_payload(&store_for_body_drag, clip_id, true);
             }
