@@ -573,7 +573,7 @@ impl Store {
                 .set("Nothing left of the playhead in this clip".into());
             return;
         }
-        let removed = matches!(cmds.first(), Some(EditCommand::RemoveClip { clip_id: id }) if *id == clip_id);
+        let removed = matches!(cmds.first(), Some(EditCommand::RemoveClip { .. }));
         let mut cmds = cmds;
         if self.state.timeline_linkage.get()
             && let Some(twin_id) =
@@ -613,7 +613,7 @@ impl Store {
                 .set("Nothing right of the playhead in this clip".into());
             return;
         }
-        let removed = matches!(cmds.first(), Some(EditCommand::RemoveClip { clip_id: id }) if *id == clip_id);
+        let removed = matches!(cmds.first(), Some(EditCommand::RemoveClip { .. }));
         let mut cmds = cmds;
         if self.state.timeline_linkage.get()
             && let Some(twin_id) =

@@ -470,7 +470,6 @@ fn meter_pane(store: Rc<Store>) -> View {
     ))
 }
 
-fn empty_state
 fn empty_state(message: &str) -> View {
     let th = theme();
     Box(Modifier::new()
