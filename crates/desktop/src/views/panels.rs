@@ -1000,9 +1000,9 @@ fn captions_panel_content(store: Rc<Store>) -> View {
     rows.push(v_spacer(4.0));
     let mut model_chips: Vec<View> = Vec::new();
     for (id, label) in [
-        ("whisper-tiny", "Tiny \u00b7 153 MB"),
-        ("whisper-base", "Base \u00b7 293 MB"),
-        ("whisper-small", "Small \u00b7 969 MB"),
+        ("whisper-tiny", "Tiny \u{00b7} 153 MB"),
+        ("whisper-base", "Base \u{00b7} 293 MB"),
+        ("whisper-small", "Small \u{00b7} 969 MB"),
     ] {
         let store_chip = store.clone();
         let chip_id = id.to_string();
@@ -1015,7 +1015,7 @@ fn captions_panel_content(store: Rc<Store>) -> View {
             Default::default(),
             move || {
                 Text(if active {
-                    format!("{label} \u00b7 active")
+                    format!("{label} \u{00b7} active")
                 } else {
                     label.to_string()
                 })

@@ -90,6 +90,7 @@ impl Icons {
     pub const layers: Symbol = Symbol::new("layers", '\u{E53D}');
     pub const equalizer: Symbol = Symbol::new("equalizer", '\u{E01D}');
     pub const volume_up: Symbol = Symbol::new("volume_up", '\u{E050}');
+    pub const mic: Symbol = Symbol::new("mic", '\u{E31C}');
     pub const filter: Symbol = Symbol::new("filter", '\u{E3D3}');
     pub const palette: Symbol = Symbol::new("palette", '\u{E40A}');
     pub const flash_on: Symbol = Symbol::new("flash_on", '\u{E3E7}');

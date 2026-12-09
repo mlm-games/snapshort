@@ -807,7 +807,14 @@ impl WasmBackend {
         };
         let project = editor.project.clone();
         let mixer =
-            match miniter_audio::mix::RealtimeMixer::new_with_source_map(&project, Some(&self.media_bytes)) {
+            match miniter_audio::mix::RealtimeMixer::new_with_source_map(
+                &project,
+                miniter_audio::mix::MixConfig {
+                    sample_rate: 48_000,
+                    channels: 2,
+                },
+                Some(&self.media_bytes),
+            ) {
                 Ok(m) => m,
                 Err(e) => {
                     store.state.status_msg.set(format!("Transcribe failed: {e}"));
@@ -1039,9 +1046,7 @@ impl WasmBackend {
 async fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
     use wasm_bindgen::JsCast as _;
     let window = web_sys::window().ok_or_else(|| "no window".to_string())?;
-    let promise = window
-        .fetch_with_str(url)
-        .map_err(|e| format!("fetch {url}: {e:?}"))?;
+    let promise = window.fetch_with_str(url);
     let resp = wasm_bindgen_futures::JsFuture::from(promise)
         .await
         .map_err(|e| format!("fetch {url}: {e:?}"))?;
