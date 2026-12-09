@@ -38,6 +38,7 @@ pub(crate) fn axis_hover(
     )
     .max(0);
     store.state.preview_axis_us.set(Some(us));
+    store.state.status_msg.set(format!("AXISDBG {us}"));
     store.dispatch_preview(PreviewCommand::RequestFrame {
         timestamp: Timestamp(us),
     });
