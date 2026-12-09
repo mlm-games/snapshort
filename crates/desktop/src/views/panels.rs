@@ -2217,9 +2217,9 @@ fn sounds_panel_content(store: Rc<Store>) -> View {
     )
 }
 
-fn sticker_presets() -> Vec<(&'static str, &'static str, TextStyle)> {
-    let base = TextStyle::default();
-    let styled = |color: &str, size: f32, bg: Option<&str>| TextStyle {
+fn sticker_presets() -> Vec<(&'static str, &'static str, DomainTextStyle)> {
+    let base = DomainTextStyle::default();
+    let styled = |color: &str, size: f32, bg: Option<&str>| DomainTextStyle {
         font_size: size,
         bold: true,
         color: color.to_string(),
