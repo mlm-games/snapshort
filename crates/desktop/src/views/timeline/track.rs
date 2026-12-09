@@ -390,6 +390,9 @@ pub fn track_lane(
     }
 
     let store_for_drop = store.clone();
+    let store_for_axis = store.clone();
+    let store_for_axis_leave = store.clone();
+    let scroll_for_axis = scroll_state_xy.clone();
     let bg = if store.state.drag_hover_track.get() == Some(track_id) {
         colors::BG_HOVER
     } else {
@@ -409,6 +412,25 @@ pub fn track_lane(
             },
             Dp(0.0),
         )
+        .on_pointer_move(move |event| {
+            if !store_for_axis.state.preview_axis.get() {
+                return;
+            }
+            let us = window_px_to_us(
+                event.position_in_window().x,
+                panel_origin,
+                scroll_for_axis.get().0,
+                scale,
+            )
+            .max(0);
+            store_for_axis.state.preview_axis_us.set(Some(us));
+            store_for_axis.dispatch_preview(snapshort_usecases::PreviewCommand::RequestFrame {
+                timestamp: Timestamp(us),
+            });
+        })
+        .on_pointer_leave(move |_| {
+            store_for_axis_leave.state.preview_axis_us.set(None);
+        })
         .on_pointer_down({
             let store = store.clone();
             let scroll_state_xy = scroll_state_xy.clone();

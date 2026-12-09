@@ -13,7 +13,7 @@ use repose_core::{
 };
 use repose_ui::{Box, Column, Row, Text, TextStyle, ViewExt, scroll::ScrollStateXY};
 use snapshort_ui_core::colors;
-use snapshort_usecases::PlaybackCommand;
+use snapshort_usecases::{PlaybackCommand, PreviewCommand};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -90,6 +90,9 @@ pub fn ruler_row(
 
     let store_for_seek = store.clone();
     let scroll_for_seek = scroll_state_xy.clone();
+    let store_for_axis = store.clone();
+    let store_for_axis_leave = store.clone();
+    let scroll_for_axis = scroll_state_xy.clone();
     let store_for_scroll = store.clone();
     let scroll_for_scroll = scroll_state_xy.clone();
 
@@ -107,6 +110,21 @@ pub fn ruler_row(
             store_for_seek.dispatch_playback(PlaybackCommand::Seek {
                 timestamp: Timestamp(us.max(0)),
             });
+        })
+        .on_pointer_move(move |event| {
+            if !store_for_axis.state.preview_axis.get() {
+                return;
+            }
+            let scroll_x = scroll_for_axis.get().0;
+            let us = window_px_to_us(event.position_in_window().x, panel_origin, scroll_x, scale)
+                .max(0);
+            store_for_axis.state.preview_axis_us.set(Some(us));
+            store_for_axis.dispatch_preview(PreviewCommand::RequestFrame {
+                timestamp: Timestamp(us),
+            });
+        })
+        .on_pointer_leave(move |_| {
+            store_for_axis_leave.state.preview_axis_us.set(None);
         })
         .on_scroll(move |delta| {
             if delta.y.abs() > delta.x.abs() {

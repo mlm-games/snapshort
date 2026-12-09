@@ -317,6 +317,14 @@ pub fn root_view(store: Rc<Store>) -> View {
                         .set(crate::state::TimelineTool::Select);
                     true
                 }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:preview-axis" => {
+                    let on = store_for_shortcuts.state.preview_axis.get();
+                    store_for_shortcuts.state.preview_axis.set(!on);
+                    if on {
+                        store_for_shortcuts.state.preview_axis_us.set(None);
+                    }
+                    true
+                }
                 shortcuts::Action::Custom(name) if name.as_ref() == "timeline:snap-toggle" => {
                     let on = store_for_shortcuts.state.timeline_snap.get();
                     store_for_shortcuts.state.timeline_snap.set(!on);
@@ -426,6 +434,7 @@ pub fn root_view(store: Rc<Store>) -> View {
             .bind(Key::Character('u'), none, custom("timeline:tool-roll"))
             .bind(Key::Character('v'), none, custom("timeline:tool-select"))
             .bind(Key::Character('n'), none, custom("timeline:snap-toggle"))
+            .bind(Key::Character('s'), none, custom("timeline:preview-axis"))
             .bind(Key::Character('m'), none, custom("timeline:mute"))
             .bind(Key::Character('f'), none, custom("timeline:freeze"))
             .bind(Key::Character('q'), none, custom("timeline:delete-left"))

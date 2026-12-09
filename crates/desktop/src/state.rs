@@ -70,6 +70,10 @@ pub struct AppState {
     /// Linkage: split video+audio twins select, move, trim and delete
     /// together (Concat's Linkage switch, on by default).
     pub timeline_linkage: repose_core::signal::Signal<bool>,
+    /// Preview Axis: while on, hovering the ruler/lanes previews that
+    /// position on the program monitor without moving the playhead.
+    pub preview_axis: repose_core::signal::Signal<bool>,
+    pub preview_axis_us: repose_core::signal::Signal<Option<i64>>,
     /// Speed graph measured size in physical px (written by the draw pass).
     pub speed_graph_px: Rc<std::cell::RefCell<(f32, f32)>>,
     /// Speed graph editor drag in flight: (clip, key offset being dragged).
@@ -261,6 +265,8 @@ impl Store {
                 timeline_tool: signal(TimelineTool::Select),
                 timeline_magnetic: signal(false),
                 timeline_linkage: signal(true),
+                preview_axis: signal(false),
+                preview_axis_us: signal(None),
                 speed_graph_px: Rc::new(RefCell::new((0.0, 0.0))),
                 speed_drag: Rc::new(RefCell::new(None)),
                 speed_selected_offset: signal(None),

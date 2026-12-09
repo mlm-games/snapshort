@@ -278,13 +278,19 @@ fn program_monitor_content(store: Rc<Store>) -> View {
     let th = theme();
 
     let playhead_us = store.state.playhead.get().0;
+    let axis_us = if store.state.preview_axis.get() {
+        store.state.preview_axis_us.get()
+    } else {
+        None
+    };
+    let effective_us = axis_us.unwrap_or(playhead_us);
 
-    // Only re-request a frame when the playhead actually moved, instead of
-    // spamming the decoder on every render.
-    if store.state.last_requested_preview_us.get() != Some(playhead_us) {
-        store.state.last_requested_preview_us.set(Some(playhead_us));
+    // Only re-request a frame when the displayed position actually moved,
+    // instead of spamming the decoder on every render.
+    if store.state.last_requested_preview_us.get() != Some(effective_us) {
+        store.state.last_requested_preview_us.set(Some(effective_us));
         store.dispatch_preview(PreviewCommand::RequestFrame {
-            timestamp: Timestamp(playhead_us),
+            timestamp: Timestamp(effective_us),
         });
     }
 
@@ -386,10 +392,11 @@ fn program_monitor_content(store: Rc<Store>) -> View {
                 .align_items(repose_core::AlignItems::CENTER))
             .child((
                 Text(format!(
-                    "{}% · {} ({})",
+                    "{}% · {} ({}{})",
                     zoom_percent,
-                    format_us(playhead_us),
-                    playback_state
+                    format_us(effective_us),
+                    playback_state,
+                    if axis_us.is_some() { " · AXIS" } else { "" }
                 ))
                 .size(th.typography.label_small)
                 .color(th.on_surface_variant),

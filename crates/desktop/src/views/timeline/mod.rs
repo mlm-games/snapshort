@@ -217,6 +217,7 @@ pub fn timeline_panel(store: Rc<Store>) -> View {
         body_pane,
         playhead_overlay(store.clone(), scale, scroll_x),
         snap_guide_overlay(store.clone(), scale, scroll_x),
+        axis_overlay(store.clone(), scale, scroll_x),
     ));
 
     let content =
@@ -301,6 +302,43 @@ fn playhead_overlay(store: Rc<Store>, scale: TimelineScale, scroll_dp: f32) -> V
             .absolute()
             .offset(Some(Dp(playhead_x - 1.0)), Some(Dp(0.0)), None, None)
             .z_index(90.0)
+            .hit_passthrough(),
+    )
+}
+
+/// Preview Axis hover line (cyan), shown while hovering the ruler/lanes
+/// with Preview Axis on. The playhead itself does not move.
+fn axis_overlay(store: Rc<Store>, scale: TimelineScale, scroll_dp: f32) -> View {
+    let Some(axis_us) = store.state.preview_axis_us.get() else {
+        return Box(Modifier::new().width(Dp(1.0)).height(Dp(1.0)).hit_passthrough());
+    };
+    if !store.state.preview_axis.get() {
+        return Box(Modifier::new().width(Dp(1.0)).height(Dp(1.0)).hit_passthrough());
+    }
+    let x = scale.us_to_x(axis_us) - scroll_dp;
+    repose_canvas::Canvas(
+        Modifier::new().fill_max_height().width(Dp(2.0)),
+        move |scope: &mut repose_canvas::DrawScope| {
+            let height = scope.size.height;
+            scope.draw_rect(
+                repose_core::Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    w: 2.0,
+                    h: height,
+                },
+                colors::ACCENT_CYAN,
+                Px(0.0),
+            );
+        },
+    )
+    .modifier(
+        Modifier::new()
+            .width(Dp(2.0))
+            .fill_max_height()
+            .absolute()
+            .offset(Some(Dp(x - 1.0)), Some(Dp(0.0)), None, None)
+            .z_index(88.0)
             .hit_passthrough(),
     )
 }

@@ -462,6 +462,31 @@ fn tools_row(store: Rc<Store>) -> View {
             None,
             Default::default(),
         ),
+        material3::FilterChip(
+            store.state.preview_axis.get(),
+            {
+                let store = store.clone();
+                move || {
+                    let on = store.state.preview_axis.get();
+                    store.state.preview_axis.set(!on);
+                    if on {
+                        store.state.preview_axis_us.set(None);
+                    }
+                    store.state.status_msg.set(
+                        if on {
+                            "Preview Axis off"
+                        } else {
+                            "Preview Axis on — hover the ruler/lanes to scrub the monitor"
+                        }
+                        .into(),
+                    );
+                }
+            },
+            Text("Preview Axis").size(theme().typography.label_large),
+            Some(Icon(Icons::visibility).size(Sp(16.0))),
+            None,
+            Default::default(),
+        ),
         ToolIcon(
             "add-text",
             Icons::text_fields,
