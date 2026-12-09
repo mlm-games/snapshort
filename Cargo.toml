@@ -61,7 +61,7 @@ pollster = "0.4"
 symphonia = { version = "0.5", features = ["all"] }
 rubato = "1"
 cpal = "0.17"
-web-sys = { version = "0.3", features = ["Window", "AudioContext", "AudioBuffer", "AudioBufferSourceNode", "AudioDestinationNode", "AudioNode", "Fetch", "Response", "Request", "RequestInit"] }
+web-sys = { version = "0.3", features = ["Window", "AudioContext", "AudioBuffer", "AudioBufferSourceNode", "AudioDestinationNode", "AudioNode", "Response"] }
 js-sys = "0.3"
 
 # Image processing
