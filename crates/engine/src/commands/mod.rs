@@ -26,6 +26,7 @@ mod render;
 mod scopes;
 mod sequences;
 mod sounds;
+mod stabilize;
 mod templates;
 mod text;
 mod timeline;
@@ -105,6 +106,7 @@ fn build() -> Vec<CommandSpec> {
     all.extend(templates::specs());
     all.extend(sequences::specs());
     all.extend(sounds::specs());
+    all.extend(stabilize::specs());
     all.sort_by(|a, b| a.id.cmp(b.id));
     all
 }

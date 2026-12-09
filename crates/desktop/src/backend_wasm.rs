@@ -336,6 +336,12 @@ impl WasmBackend {
             BackendCommand::Select { .. } => {
                 // The web shell has no agent driving a selection.
             }
+            BackendCommand::RunJson { id, .. } if id == "clip.stabilize" => {
+                store.state.status_msg.set(
+                    "Stabilization analysis needs the desktop app (no video decoder on web)"
+                        .into(),
+                );
+            }
             BackendCommand::RunJson { id, params } if id.starts_with("sounds.") => {
                 self.handle_sounds_command(store, &id, &params);
             }

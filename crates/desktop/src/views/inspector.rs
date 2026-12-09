@@ -234,6 +234,7 @@ fn filter_label(filter: &VideoFilter) -> &'static str {
         VideoFilter::Blur { .. } => "Blur",
         VideoFilter::Sharpen { .. } => "Sharpen",
         VideoFilter::Enhance { .. } => "Enhance",
+        VideoFilter::Stabilize { .. } => "Stabilize",
         VideoFilter::Sepia => "Sepia",
         VideoFilter::Hue { .. } => "Hue",
         VideoFilter::Crop { .. } => "Crop",
@@ -326,6 +327,13 @@ fn filter_param_sliders(filter: &VideoFilter) -> Vec<ParamSliderDef> {
             ParamSliderDef { label: "Saturation", value: *saturation, min: 0.0, max: 2.0, step: Some(0.01) },
             ParamSliderDef { label: "Sharpness", value: *sharpness, min: 0.0, max: 5.0, step: Some(0.1) },
         ],
+        VideoFilter::Stabilize { smoothness, .. } => vec![ParamSliderDef {
+            label: "Smoothness",
+            value: *smoothness,
+            min: 0.0,
+            max: 1.0,
+            step: Some(0.01),
+        }],
         VideoFilter::Sepia => vec![],
         VideoFilter::Hue { degrees } => vec![ParamSliderDef {
             label: "Degrees",
@@ -515,6 +523,10 @@ fn filter_apply_value(filter: &VideoFilter, idx: usize, new_val: f32) -> VideoFi
             VideoFilter::Blur { radius: new_val, kind: *kind, angle: *angle }
         }
         VideoFilter::Sharpen { .. } => VideoFilter::Sharpen { amount: new_val },
+        VideoFilter::Stabilize { offsets, .. } => VideoFilter::Stabilize {
+            smoothness: new_val,
+            offsets: offsets.clone(),
+        },
         VideoFilter::Enhance {
             brightness,
             contrast,
@@ -1405,6 +1417,30 @@ fn filter_row(
         ]),
     );
 
+    if matches!(effect.filter, VideoFilter::Stabilize { .. }) {
+        let store_a = store.clone();
+        children.push(
+            Row(Modifier::new()
+                .fill_max_width()
+                .padding_values(PaddingValues { left: Dp(12.0), right: Dp(4.0), top: Dp(0.0), bottom: Dp(0.0) })
+                .align_items(AlignItems::CENTER))
+            .child(vec![
+                Box(Modifier::new().flex_grow(1.0)),
+                material3::TextButton(
+                    Modifier::new().height(Dp(24.0)),
+                    move || {
+                        store_a.run_engine_command(
+                            "clip.stabilize",
+                            serde_json::json!({ "clipId": clip_id.0.to_string() }),
+                        );
+                    },
+                    Default::default(),
+                    || Text("Analyze motion").size(Sp(10.0)),
+                ),
+            ]),
+        );
+    }
+
     if expanded && has_params {
         filter_param_editors(store, clip_id, idx, effect, children);
     }
@@ -1467,6 +1503,7 @@ fn add_filter_dropdown(
 
     let filters: &[(&str, fn() -> VideoFilter)] = &[
         ("Enhance", || VideoFilter::Enhance { brightness: 0.05, contrast: 1.08, saturation: 1.12, sharpness: 0.35 }),
+        ("Stabilize", || VideoFilter::Stabilize { smoothness: 0.5, offsets: Vec::new() }),
         ("Brightness", || VideoFilter::Brightness { value: 0.0 }),
         ("Contrast", || VideoFilter::Contrast { value: 1.0 }),
         ("Saturation", || VideoFilter::Saturation { value: 1.0 }),
