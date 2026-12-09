@@ -661,15 +661,6 @@ fn handle_trim(
         trim_us = snap_edge(candidates.into_iter(), trim_us, scale).value_us;
     }
     store.state.timeline_snap_indicator.set(None);
-    #[cfg(target_arch = "wasm32")]
-    web_sys::console::log_1(&wasm_bindgen::JsValue::from_str(&format!(
-        "DBG trimdrop is_start={} trim_us={} clip_start={} clip_end={}",
-        payload.is_start,
-        trim_us,
-        clip.timeline_start.0,
-        clip.timeline_end().0
-    )));
-
     if payload.is_start {
         let old_start_us = clip.timeline_start.0;
         let end_us = clip.timeline_end().as_micros();
