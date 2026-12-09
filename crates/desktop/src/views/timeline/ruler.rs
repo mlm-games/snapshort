@@ -9,13 +9,39 @@ use miniter_domain::Timestamp;
 use repose_core::{Dp, Px, Sp};
 use repose_core::{
     Modifier, PaintDesc, Vec2, VectorMeshData, VectorVertex, View,
-    input::{PointerButton, PointerEventKind},
+    input::{PointerButton, PointerEvent, PointerEventKind},
 };
 use repose_ui::{Box, Column, Row, Text, TextStyle, ViewExt, scroll::ScrollStateXY};
 use snapshort_ui_core::colors;
 use snapshort_usecases::{PlaybackCommand, PreviewCommand};
 use std::rc::Rc;
 use std::sync::Arc;
+
+/// Preview Axis hover update shared by the ruler, lanes, and clip bodies:
+/// records the hovered timeline position and previews it on the monitor
+/// without moving the playhead.
+pub(crate) fn axis_hover(
+    store: &Store,
+    scale: TimelineScale,
+    panel_origin: Vec2,
+    scroll_state_xy: &ScrollStateXY,
+    event: &PointerEvent,
+) {
+    if !store.state.preview_axis.get() {
+        return;
+    }
+    let us = window_px_to_us(
+        event.position_in_window().x,
+        panel_origin,
+        scroll_state_xy.get().0,
+        scale,
+    )
+    .max(0);
+    store.state.preview_axis_us.set(Some(us));
+    store.dispatch_preview(PreviewCommand::RequestFrame {
+        timestamp: Timestamp(us),
+    });
+}
 
 pub fn ruler_row(
     store: Rc<Store>,
@@ -111,21 +137,6 @@ pub fn ruler_row(
                 timestamp: Timestamp(us.max(0)),
             });
         })
-        .on_pointer_move(move |event| {
-            if !store_for_axis.state.preview_axis.get() {
-                return;
-            }
-            let scroll_x = scroll_for_axis.get().0;
-            let us = window_px_to_us(event.position_in_window().x, panel_origin, scroll_x, scale)
-                .max(0);
-            store_for_axis.state.preview_axis_us.set(Some(us));
-            store_for_axis.dispatch_preview(PreviewCommand::RequestFrame {
-                timestamp: Timestamp(us),
-            });
-        })
-        .on_pointer_leave(move |_| {
-            store_for_axis_leave.state.preview_axis_us.set(None);
-        })
         .on_scroll(move |delta| {
             if delta.y.abs() > delta.x.abs() {
                 let factor = if delta.y > 0.0 { 1.1 } else { 1.0 / 1.1 };
@@ -145,7 +156,19 @@ pub fn ruler_row(
             .width(Dp(total_w.max(1.0)))
             .height(Dp(RULER_HEIGHT))
             .absolute()
-            .offset(Some(Dp(-scroll_dp)), Some(Dp(0.0)), None, None))
+            .offset(Some(Dp(-scroll_dp)), Some(Dp(0.0)), None, None)
+            .on_pointer_move(move |event| {
+                axis_hover(
+                    &store_for_axis,
+                    scale,
+                    panel_origin,
+                    &scroll_for_axis,
+                    &event,
+                );
+            })
+            .on_pointer_leave(move |_| {
+                store_for_axis_leave.state.preview_axis_us.set(None);
+            }))
         .child(ruler_content),
     );
 

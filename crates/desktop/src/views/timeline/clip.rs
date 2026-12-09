@@ -126,6 +126,9 @@ pub fn clip_view(
     let store_for_thumb = store.clone();
     let store_for_drag = store.clone();
     let store_for_body_drag = store.clone();
+    let store_for_axis = store.clone();
+    let store_for_axis_leave = store.clone();
+    let scroll_for_axis = scroll_for_drag.clone();
     let store_for_left_trim = store.clone();
     let store_for_right_trim = store.clone();
     let scroll_for_drag = scroll_state_xy.clone();
@@ -173,6 +176,12 @@ pub fn clip_view(
                 original_track,
                 grab_offset_us,
             }))
+        })
+        .on_pointer_move(move |event| {
+            super::ruler::axis_hover(&store_for_axis, scale, panel_origin, &scroll_for_axis, &event);
+        })
+        .on_pointer_leave(move |_| {
+            store_for_axis_leave.state.preview_axis_us.set(None);
         })
         .on_drag_end(move |_| {
             store_for_drag.state.timeline_snap_indicator.set(None);
