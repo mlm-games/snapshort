@@ -403,10 +403,10 @@ impl Store {
     /// scrubbing the timeline is audible. Throttled to 40 ms axis steps and
     /// suppressed while the transport is already playing.
     pub fn axis_audio_hover(&self, us: i64) {
-        if self.state.playback_state.get() == "Playing" {
+        *self.state.axis_last_move.borrow_mut() = Some(web_time::Instant::now());
+        if self.state.playback_state.get() == "Playing" && !self.state.axis_burst.get() {
             return;
         }
-        *self.state.axis_last_move.borrow_mut() = Some(web_time::Instant::now());
         if self.state.axis_burst.get()
             && let Some(prev) = self.state.preview_axis_us.get()
             && (us - prev).abs() < 40_000
@@ -1486,6 +1486,25 @@ mod axis_burst_tests {
             BackendCommand::Playback(PlaybackCommand::Seek { timestamp })
                 if timestamp.0 == 9_000_000
         ));
+    }
+
+    #[test]
+    fn burst_continues_while_its_own_playback_is_playing() {
+        let (store, rx) = test_store();
+        store.state.playhead.set(Timestamp(9_000_000));
+        store.axis_audio_hover(2_000_000);
+        assert!(store.state.axis_burst.get());
+        // The burst's own Play flips the transport to Playing; further
+        // hover must still stamp (feeding the watchdog) and re-seek.
+        store.state.playback_state.set("Playing".to_string());
+        *store.state.axis_last_move.borrow_mut() =
+            Some(web_time::Instant::now() - std::time::Duration::from_millis(600));
+        store.axis_audio_hover(3_000_000);
+        assert!(store.state.axis_burst.get());
+        store.axis_burst_watchdog();
+        assert!(store.state.axis_burst.get(), "fresh stamp must not fire");
+        let cmds: Vec<_> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
+        assert_eq!(cmds.len(), 4, "engage seek+play, follow seek+play: {cmds:?}");
     }
 
     #[test]
