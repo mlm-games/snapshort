@@ -52,6 +52,7 @@ pub const PANEL_MARKERS: PanelId = 13;
 pub const PANEL_TRANSITIONS: PanelId = 14;
 pub const PANEL_TEXT_STYLES: PanelId = 15;
 pub const PANEL_SPEED: PanelId = 16;
+pub const PANEL_SOUNDS: PanelId = 17;
 
 /// Create all dockable panels with their content factories
 pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
@@ -198,6 +199,15 @@ pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
             content: {
                 let store = store.clone();
                 Rc::new(move || speed_panel_content(store.clone()))
+            },
+        },
+        DockPanel {
+            id: PANEL_SOUNDS,
+            icon: Some('\u{E405}'),
+            title: "Sounds".into(),
+            content: {
+                let store = store.clone();
+                Rc::new(move || sounds_panel_content(store.clone()))
             },
         },
     ]
@@ -2077,6 +2087,125 @@ fn draw_speed_graph(
     }
 }
 
+
+fn sounds_panel_content(store: Rc<Store>) -> View {
+    let th = theme();
+    let assets: Vec<snapshort_usecases::Asset> = store
+        .state
+        .assets
+        .get()
+        .into_iter()
+        .filter(|a| matches!(a.asset_type, snapshort_usecases::AssetType::Audio))
+        .collect();
+
+    if assets.is_empty() {
+        return placeholder_panel(
+            "No sounds yet",
+            "Import audio and it lands on this shelf — click + to add it at the playhead.",
+            Icons::music_note,
+        );
+    }
+
+    let mut rows: Vec<View> = Vec::new();
+    rows.push(
+        Text("Mine — your imported audio. + adds at the playhead.")
+            .size(th.typography.body_small)
+            .color(th.on_surface_variant),
+    );
+    rows.push(v_spacer(8.0));
+
+    for asset in &assets {
+        let duration_text = asset
+            .media_info
+            .as_ref()
+            .map(|m| super::timeline::geometry::format_ruler_time((m.duration_ms * 1000) as i64))
+            .unwrap_or_else(|| "unknown".to_string());
+        let waveform = asset
+            .media_info
+            .as_ref()
+            .and_then(|m| m.waveform.clone());
+        let asset_id = asset.id;
+        let store_row = store.clone();
+        let store_add = store.clone();
+        let asset_add = asset.clone();
+        let store_del = store.clone();
+        rows.push(
+            Row(Modifier::new()
+                .fill_max_width()
+                .height(Dp(44.0))
+                .padding_values(repose_core::PaddingValues {
+                    left: Dp(8.0),
+                    right: Dp(4.0),
+                    top: Dp(4.0),
+                    bottom: Dp(4.0),
+                })
+                .background(th.surface_container_highest.with_alpha(120))
+                .clip_rounded(Dp(6.0))
+                .align_items(repose_core::AlignItems::CENTER)
+                .clickable()
+                .on_pointer_down(move |_| {
+                    store_row.state.selected_asset_id.set(Some(asset_id));
+                }))
+            .child(vec![
+                Icon(Icons::music_note)
+                    .size(Sp(18.0))
+                    .color(colors::AUDIO_TRACK),
+                h_spacer(8.0),
+                Column(Modifier::new().width(Dp(110.0))).child((
+                    Text(asset.name.clone())
+                        .size(th.typography.body_small)
+                        .color(th.on_surface)
+                        .single_line()
+                        .overflow_ellipsize(),
+                    Text(duration_text)
+                        .size(th.typography.label_small)
+                        .color(th.on_surface_variant),
+                )),
+                h_spacer(8.0),
+                Box(Modifier::new().flex_grow(1.0).height(Dp(28.0))).child(
+                    snapshort_ui_core::audio_waveform(
+                        160.0,
+                        28.0,
+                        waveform.as_deref(),
+                        colors::AUDIO_TRACK,
+                    ),
+                ),
+                material3::IconButton(
+                    Icon(Icons::add).size(Sp(18.0)).color(th.primary),
+                    move || {
+                        let playhead = store_add.state.playhead.get().0;
+                        match clip_from_asset(&asset_add, playhead) {
+                            Some(clip) => store_add.add_clip_to_preferred_track(clip),
+                            None => store_add
+                                .state
+                                .status_msg
+                                .set("Asset has no duration to add yet".into()),
+                        }
+                    },
+                    Default::default(),
+                ),
+                material3::IconButton(
+                    Icon(Icons::close).size(Sp(16.0)).color(th.on_surface_variant),
+                    move || {
+                        store_del.dispatch_asset(snapshort_usecases::AssetCommand::Delete {
+                            asset_id,
+                        });
+                    },
+                    Default::default(),
+                ),
+            ]),
+        );
+        rows.push(v_spacer(4.0));
+    }
+
+    PanelSurface(
+        ScrollArea(
+            Modifier::new().fill_max_size(),
+            remember_scroll_state("sounds_scroll"),
+            Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
+        ),
+    )
+}
 
 fn inspector_panel_content(store: Rc<Store>) -> View {
     inspector::inspector_panel(store)
