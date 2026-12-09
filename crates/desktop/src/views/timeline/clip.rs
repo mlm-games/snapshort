@@ -199,10 +199,11 @@ pub fn clip_view(
             let clip_window_dp = panel_origin.x + TRACK_HEADER_WIDTH + x - px_to_points(scroll_x);
             let grab_dp = (pointer_dp - clip_window_dp).max(0.0);
             let grab_offset_us = scale.x_to_us(grab_dp);
-            if grab_dp <= TRIM_HANDLE_WIDTH {
+            let edge_zone = (render_w * 0.20).clamp(12.0, 40.0);
+            if grab_dp <= edge_zone {
                 return edge_drag_payload(&store_for_body_drag, clip_id, true);
             }
-            if grab_dp >= render_w - TRIM_HANDLE_WIDTH {
+            if grab_dp >= render_w - edge_zone {
                 return edge_drag_payload(&store_for_body_drag, clip_id, false);
             }
             if tool == TimelineTool::Roll {
