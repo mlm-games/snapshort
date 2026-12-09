@@ -233,6 +233,7 @@ fn filter_label(filter: &VideoFilter) -> &'static str {
         VideoFilter::Grayscale => "Grayscale",
         VideoFilter::Blur { .. } => "Blur",
         VideoFilter::Sharpen { .. } => "Sharpen",
+        VideoFilter::Enhance { .. } => "Enhance",
         VideoFilter::Sepia => "Sepia",
         VideoFilter::Hue { .. } => "Hue",
         VideoFilter::Crop { .. } => "Crop",
@@ -314,6 +315,17 @@ fn filter_param_sliders(filter: &VideoFilter) -> Vec<ParamSliderDef> {
             max: 5.0,
             step: Some(0.1),
         }],
+        VideoFilter::Enhance {
+            brightness,
+            contrast,
+            saturation,
+            sharpness,
+        } => vec![
+            ParamSliderDef { label: "Brightness", value: *brightness, min: -1.0, max: 1.0, step: Some(0.01) },
+            ParamSliderDef { label: "Contrast", value: *contrast, min: 0.0, max: 2.0, step: Some(0.01) },
+            ParamSliderDef { label: "Saturation", value: *saturation, min: 0.0, max: 2.0, step: Some(0.01) },
+            ParamSliderDef { label: "Sharpness", value: *sharpness, min: 0.0, max: 5.0, step: Some(0.1) },
+        ],
         VideoFilter::Sepia => vec![],
         VideoFilter::Hue { degrees } => vec![ParamSliderDef {
             label: "Degrees",
@@ -503,6 +515,21 @@ fn filter_apply_value(filter: &VideoFilter, idx: usize, new_val: f32) -> VideoFi
             VideoFilter::Blur { radius: new_val, kind: *kind, angle: *angle }
         }
         VideoFilter::Sharpen { .. } => VideoFilter::Sharpen { amount: new_val },
+        VideoFilter::Enhance {
+            brightness,
+            contrast,
+            saturation,
+            sharpness,
+        } => {
+            let mut v = [*brightness, *contrast, *saturation, *sharpness];
+            v[idx] = new_val;
+            VideoFilter::Enhance {
+                brightness: v[0],
+                contrast: v[1],
+                saturation: v[2],
+                sharpness: v[3],
+            }
+        }
         VideoFilter::Sepia => VideoFilter::Sepia,
         VideoFilter::Hue { .. } => VideoFilter::Hue { degrees: new_val },
         VideoFilter::Crop { left, top, right, bottom } => {
@@ -1439,6 +1466,7 @@ fn add_filter_dropdown(
     let open = flag_get(&store, &drop_key);
 
     let filters: &[(&str, fn() -> VideoFilter)] = &[
+        ("Enhance", || VideoFilter::Enhance { brightness: 0.05, contrast: 1.08, saturation: 1.12, sharpness: 0.35 }),
         ("Brightness", || VideoFilter::Brightness { value: 0.0 }),
         ("Contrast", || VideoFilter::Contrast { value: 1.0 }),
         ("Saturation", || VideoFilter::Saturation { value: 1.0 }),

@@ -3421,9 +3421,9 @@ dependencies = [
 
 [[package]]
 name = "miniter-domain"
-version = "0.1.18"
+version = "0.1.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9cb9daa53c6198c8f0cbe50fe8dd944f767f5e3b8c9039397b91cc4a83acb08f"
+checksum = "970e6eaf3f91af07dbd853b96db42b2206fe5b14b25c373ff42b4b455bedbcbb"
 dependencies = [
  "serde",
  "serde_json",
@@ -3476,9 +3476,9 @@ dependencies = [
 
 [[package]]
 name = "miniter-render-plan"
-version = "0.1.17"
+version = "0.1.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "23721b25f06bc4129d2cece82752c921037ff99ca62163b4f1dc92bd0e639a56"
+checksum = "6eed0282c758e808893814e5f88907621c19cce74bbd385334dd236859928bdc"
 dependencies = [
  "log",
  "miniter-domain",
@@ -3488,9 +3488,9 @@ dependencies = [
 
 [[package]]
 name = "miniter-usecases"
-version = "0.1.17"
+version = "0.1.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2686cca977a9525e066281344ebf9121dbe8595ab8d26e25da10bf81c214b780"
+checksum = "10e3db1cccf7b69e9b572f8d2b13ba65d83ba13e92515811cead8a86a6b10ada"
 dependencies = [
  "log",
  "miniter-domain",
@@ -6393,6 +6393,7 @@ dependencies = [
  "snapshort-infra-media",
  "snapshort-infra-store",
  "snapshort-speech",
+ "snapshort-tts",
  "snapshort-ui-core",
  "snapshort-usecases",
  "tokio",
@@ -6419,6 +6420,7 @@ dependencies = [
  "image",
  "miniter-domain",
  "miniter-usecases",
+ "rustls-rustcrypto",
  "serde",
  "serde_json",
  "snapshort-captions",
@@ -6437,6 +6439,7 @@ dependencies = [
  "thiserror 2.0.20",
  "tokio",
  "tracing",
+ "ureq",
  "uuid",
  "web-time",
 ]
@@ -6571,6 +6574,7 @@ dependencies = [
  "snapshort-edit",
  "thiserror 2.0.20",
  "ureq",
+ "web-time",
 ]
 
 [[package]]
