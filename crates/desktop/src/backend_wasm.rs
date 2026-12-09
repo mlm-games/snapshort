@@ -1282,6 +1282,7 @@ impl WasmBackend {
             nv.info.name
         ));
         web_workers::spawn_async_unified(move || async move {
+            use snapshort_tts::Voice as _;
             let fail = |msg: String| {
                 let _ = tts_tx.send(TtsMsg::Failed(format!("Voiceover failed: {msg}")));
             };
