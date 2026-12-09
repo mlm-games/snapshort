@@ -202,7 +202,7 @@ pub fn clip_view(
             let edge_zone = (render_w * 0.20).clamp(12.0, 40.0);
             #[cfg(target_arch = "wasm32")]
             web_sys::console::log_1(&wasm_bindgen::JsValue::from_str(&format!(
-                "DBG ptr={pointer_dp:.0} clipwin={clip_window_dp:.0} grab={grab_dp:.0} render_w={render_w:.0} zone={edge_zone:.0} posx={:.0} posy={:.0}",
+                "DBG body ptr={pointer_dp:.0} clipwin={clip_window_dp:.0} grab={grab_dp:.0} render_w={render_w:.0} zone={edge_zone:.0} posx={:.0} posy={:.0}",
                 event.position.x, event.position.y
             )));
             if grab_dp <= edge_zone {
@@ -277,6 +277,8 @@ pub fn clip_view(
             if locked {
                 return None;
             }
+            #[cfg(target_arch = "wasm32")]
+            web_sys::console::log_1(&wasm_bindgen::JsValue::from_str("DBG handle-left"));
             edge_drag_payload(&store_for_left_trim, clip_id, true)
         })
         .on_drag_end(move |_| {}));
@@ -298,6 +300,8 @@ pub fn clip_view(
             if locked {
                 return None;
             }
+            #[cfg(target_arch = "wasm32")]
+            web_sys::console::log_1(&wasm_bindgen::JsValue::from_str("DBG handle-right"));
             edge_drag_payload(&store_for_right_trim, clip_id, false)
         })
         .on_drag_end(move |_| {}));
