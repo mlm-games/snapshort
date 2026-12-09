@@ -830,7 +830,7 @@ pub fn window_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
         ("Transitions", PANEL_TRANSITIONS, Icons::sync, PANEL_TIMELINE),
         ("Text Styles", PANEL_TEXT_STYLES, Icons::text_fields, PANEL_PROJECT),
         ("Speed", PANEL_SPEED, Icons::speed, PANEL_INSPECTOR),
-        ("Sounds", PANEL_SOUNDS, Icons::music_note, PANEL_PROJECT),
+        ("Sounds", PANEL_SOUNDS, Icons::music_note, PANEL_TIMELINE),
     ];
 
     let mut items: Vec<DropdownMenuEntry> = Vec::with_capacity(panels.len() + 2);

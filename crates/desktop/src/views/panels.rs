@@ -2151,7 +2151,7 @@ fn sounds_panel_content(store: Rc<Store>) -> View {
                     .size(Sp(18.0))
                     .color(colors::AUDIO_TRACK),
                 h_spacer(8.0),
-                Column(Modifier::new().width(Dp(110.0))).child((
+                Column(Modifier::new().width(Dp(90.0))).child((
                     Text(asset.name.clone())
                         .size(th.typography.body_small)
                         .color(th.on_surface)
@@ -2164,7 +2164,7 @@ fn sounds_panel_content(store: Rc<Store>) -> View {
                 h_spacer(8.0),
                 Box(Modifier::new().flex_grow(1.0).height(Dp(28.0))).child(
                     snapshort_ui_core::audio_waveform(
-                        160.0,
+                        120.0,
                         28.0,
                         waveform.as_deref(),
                         colors::AUDIO_TRACK,
