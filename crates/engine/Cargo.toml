@@ -24,6 +24,8 @@ thiserror.workspace = true
 image.workspace = true
 tracing.workspace = true
 uuid.workspace = true
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+rustls-rustcrypto = { version = "0.0.2-alpha", optional = false }
 web-time.workspace = true
 flume.workspace = true
 tokio.workspace = true

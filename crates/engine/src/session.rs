@@ -179,6 +179,11 @@ impl Session {
         self.data_dir().join("templates")
     }
 
+    pub fn emit_sounds_changed(&self, downloaded: Vec<String>) {
+        self.event_bus
+            .emit(snapshort_usecases::AppEvent::SoundsChanged { downloaded });
+    }
+
     pub fn emit_templates_changed(&self, names: Vec<String>, message: String) {
         self.event_bus.emit(AppEvent::TemplatesChanged { names, message });
     }

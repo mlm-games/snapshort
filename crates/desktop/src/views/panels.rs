@@ -2239,21 +2239,28 @@ fn sounds_panel_content(store: Rc<Store>) -> View {
         .filter(|a| matches!(a.asset_type, snapshort_usecases::AssetType::Audio))
         .collect();
 
-    if assets.is_empty() {
-        return placeholder_panel(
-            "No sounds yet",
-            "Import audio and it lands on this shelf — click + to add it at the playhead.",
-            Icons::music_note,
-        );
+    if !store.state.sounds_requested.get() {
+        store.state.sounds_requested.set(true);
+        store.run_engine_command("sounds.list", serde_json::json!({}));
     }
+    let downloaded = store.state.sounds_downloaded.get();
 
     let mut rows: Vec<View> = Vec::new();
-    rows.push(
-        Text("Mine — your imported audio. + adds at the playhead.")
-            .size(th.typography.body_small)
-            .color(th.on_surface_variant),
-    );
-    rows.push(v_spacer(8.0));
+    if assets.is_empty() {
+        rows.push(
+            Text("No sounds yet - import audio and it lands on this shelf, or download from the catalogue below.")
+                .size(th.typography.body_small)
+                .color(th.on_surface_variant),
+        );
+        rows.push(v_spacer(8.0));
+    } else {
+        rows.push(
+            Text("Mine \u{2014} your imported audio. + adds at the playhead.")
+                .size(th.typography.body_small)
+                .color(th.on_surface_variant),
+        );
+        rows.push(v_spacer(8.0));
+    }
 
     for asset in &assets {
         let duration_text = asset
@@ -2333,6 +2340,91 @@ fn sounds_panel_content(store: Rc<Store>) -> View {
                         });
                     },
                     Default::default(),
+                ),
+            ]),
+        );
+        rows.push(v_spacer(4.0));
+    }
+
+    rows.push(v_spacer(14.0));
+    rows.push(
+        Text("Catalogue \u{2014} royalty-free sounds from Wikimedia Commons")
+            .size(th.typography.label_large)
+            .color(th.on_surface),
+    );
+    rows.push(v_spacer(4.0));
+    rows.push(
+        Text("Downloaded once, then re-usable from your shelf. Licence and creator on each row.")
+            .size(th.typography.body_small)
+            .color(th.on_surface_variant),
+    );
+    rows.push(v_spacer(8.0));
+
+    for entry in snapshort_usecases::SOUNDS {
+        let is_downloaded = downloaded.iter().any(|d| d == entry.id);
+        let store_add = store.clone();
+        let entry_id = entry.id.to_string();
+        let license_line = if entry.credit.is_empty() {
+            entry.license.to_string()
+        } else {
+            format!("{} \u{00b7} {}", entry.license, entry.credit)
+        };
+        rows.push(
+            Row(Modifier::new()
+                .fill_max_width()
+                .padding_values(repose_core::PaddingValues {
+                    left: Dp(8.0),
+                    right: Dp(4.0),
+                    top: Dp(4.0),
+                    bottom: Dp(4.0),
+                })
+                .background(th.surface_container_highest.with_alpha(120))
+                .clip_rounded(Dp(6.0))
+                .align_items(repose_core::AlignItems::CENTER))
+            .child(vec![
+                Icon(Icons::music_note)
+                    .size(Sp(18.0))
+                    .color(colors::AUDIO_TRACK),
+                h_spacer(8.0),
+                Column(Modifier::new().flex_grow(1.0)).child((
+                    Text(entry.name)
+                        .size(th.typography.body_small)
+                        .color(th.on_surface)
+                        .single_line()
+                        .overflow_ellipsize(),
+                    Text(format!(
+                        "{} \u{00b7} {} KB \u{00b7} {}",
+                        entry.category,
+                        entry.size_bytes / 1024,
+                        license_line
+                    ))
+                    .size(th.typography.label_small)
+                    .color(th.on_surface_variant)
+                    .single_line()
+                    .overflow_ellipsize(),
+                )),
+                h_spacer(8.0),
+                material3::TextButton(
+                    Modifier::new(),
+                    move || {
+                        let playhead_us = store_add.state.playhead.get().0;
+                        store_add.run_engine_command(
+                            "sounds.add",
+                            serde_json::json!({
+                                "id": entry_id,
+                                "start": { "us": playhead_us },
+                            }),
+                        );
+                    },
+                    Default::default(),
+                    move || {
+                        Text(if is_downloaded {
+                            "Add at playhead"
+                        } else {
+                            "Download + add"
+                        })
+                        .size(th.typography.label_small)
+                    },
                 ),
             ]),
         );

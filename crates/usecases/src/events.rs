@@ -153,6 +153,11 @@ pub enum AppEvent {
         active: String,
     },
 
+    /// Downloaded catalogue sound ids changed (download finished or listed).
+    SoundsChanged {
+        downloaded: Vec<String>,
+    },
+
     /// The master audio chain changed (effects added, reordered or cleared).
     AudioChainChanged {
         chain: Vec<AudioEffectData>,

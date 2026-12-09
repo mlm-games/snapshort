@@ -18,6 +18,10 @@ pub mod keys {
         format!("{DIR_TEMPLATES}/{name}.snap")
     }
 
+    pub fn sound_key(name: &str) -> String {
+        format!("sounds/{name}")
+    }
+
     pub fn model_key(id: &str, name: &str) -> String {
         format!("models/{id}/{name}")
     }
@@ -46,6 +50,35 @@ pub async fn write_model_file(id: &str, name: &str, data: &[u8]) -> Result<(), S
     ropfs::write(&keys::model_key(id, name), data)
         .await
         .map_err(|e| format!("OPFS write model {id}/{name}: {e}"))
+}
+
+/// Read a downloaded catalogue sound file, if present.
+pub async fn read_sound(name: &str) -> Option<Vec<u8>> {
+    ropfs::read(&keys::sound_key(name)).await.ok()
+}
+
+/// Byte length of a stored sound file (0 when absent).
+pub async fn sound_len(name: &str) -> u64 {
+    ropfs::metadata(&keys::sound_key(name))
+        .await
+        .ok()
+        .and_then(|m| m.len)
+        .unwrap_or(0)
+}
+
+/// Store a downloaded catalogue sound file.
+pub async fn write_sound(name: &str, data: &[u8]) -> Result<(), String> {
+    ropfs::ensure_dir("sounds")
+        .await
+        .map_err(|e| format!("OPFS mkdir sounds: {e}"))?;
+    ropfs::write(&keys::sound_key(name), data)
+        .await
+        .map_err(|e| format!("OPFS write sound {name}: {e}"))
+}
+
+/// Stored sound file names (empty when the catalogue dir does not exist yet).
+pub async fn list_sound_files() -> Vec<String> {
+    ropfs::list_dir("sounds").await.unwrap_or_default()
 }
 
 pub async fn init() -> Result<(), String> {

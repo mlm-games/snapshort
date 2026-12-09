@@ -84,6 +84,9 @@ pub struct AppState {
     pub sequences: repose_core::signal::Signal<Vec<String>>,
     pub active_sequence: repose_core::signal::Signal<String>,
     pub sequences_requested: repose_core::signal::Signal<bool>,
+    /// Downloaded catalogue sound ids (Sounds panel).
+    pub sounds_downloaded: repose_core::signal::Signal<Vec<String>>,
+    pub sounds_requested: repose_core::signal::Signal<bool>,
     /// Latest stereo peaks (linear) with decay, for the timeline VU meter.
     pub meters: repose_core::signal::Signal<(f32, f32)>,
     pub timeline_meters: repose_core::signal::Signal<bool>,
@@ -291,6 +294,8 @@ impl Store {
                 sequences: signal(Vec::new()),
                 active_sequence: signal(String::new()),
                 sequences_requested: signal(false),
+                sounds_downloaded: signal(Vec::new()),
+                sounds_requested: signal(false),
                 meters: signal((0.0, 0.0)),
                 timeline_meters: signal(true),
                 preview_axis: signal(false),
@@ -1053,6 +1058,9 @@ impl Store {
                 if !message.is_empty() {
                     self.state.status_msg.set(message);
                 }
+            }
+            AppEvent::SoundsChanged { downloaded } => {
+                self.state.sounds_downloaded.set(downloaded);
             }
             AppEvent::SequencesChanged { names, active } => {
                 self.state.sequences.set(names);

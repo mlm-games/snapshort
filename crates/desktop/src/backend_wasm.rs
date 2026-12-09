@@ -46,6 +46,17 @@ fn image_ext(name: &str) -> bool {
         .any(|e| name.ends_with(e))
 }
 
+enum SoundsMsg {
+    Listed(Vec<String>),
+    Downloaded {
+        id: String,
+        file: String,
+        bytes: Vec<u8>,
+        start_us: i64,
+    },
+    Failed(String),
+}
+
 enum AsrMsg {
     Done(Vec<snapshort_speech::Word>),
     Failed(String),
@@ -77,6 +88,8 @@ pub struct WasmBackend {
     asr_rx: flume::Receiver<AsrMsg>,
     transcript_words: Vec<snapshort_speech::Word>,
     narration_seq: u64,
+    sounds_tx: flume::Sender<SoundsMsg>,
+    sounds_rx: flume::Receiver<SoundsMsg>,
     sequences: SequenceStore,
     status_tx: flume::Sender<String>,
     status_rx: flume::Receiver<String>,
@@ -88,6 +101,7 @@ impl WasmBackend {
         let (status_tx, status_rx) = flume::unbounded();
         let (template_tx, template_rx) = flume::unbounded();
         let (asr_tx, asr_rx) = flume::unbounded();
+        let (sounds_tx, sounds_rx) = flume::unbounded();
         Self {
             editor: None,
             assets: HashMap::new(),
@@ -104,6 +118,8 @@ impl WasmBackend {
             asr_rx,
             transcript_words: Vec::new(),
             narration_seq: 0,
+            sounds_tx,
+            sounds_rx,
             sequences: SequenceStore::new(),
             status_tx,
             status_rx,
@@ -168,6 +184,59 @@ impl WasmBackend {
                     ));
                 }
                 AsrMsg::Failed(message) => {
+                    store.state.status_msg.set(message);
+                }
+            }
+        }
+        while let Ok(msg) = self.sounds_rx.try_recv() {
+            match msg {
+                SoundsMsg::Listed(downloaded) => {
+                    store.handle_event(AppEvent::SoundsChanged { downloaded });
+                }
+                SoundsMsg::Downloaded {
+                    id,
+                    file,
+                    bytes,
+                    start_us,
+                } => {
+                    let ext = file.rsplit('.').next().unwrap_or("ogg").to_string();
+                    let meta = miniter_audio::probe::probe_audio_bytes(&bytes, Some(&ext)).ok();
+                    let duration_us = meta
+                        .as_ref()
+                        .and_then(|m| m.duration_us)
+                        .filter(|d| *d > 0)
+                        .unwrap_or(2_000_000);
+                    let (rate, channels) = meta
+                        .as_ref()
+                        .map(|m| (m.sample_rate, m.channels))
+                        .unwrap_or((44_100, 1));
+                    self.ingest_media_bytes(store, file.clone(), bytes);
+                    let entry_name = snapshort_usecases::find_sound(&id)
+                        .map(|e| e.name)
+                        .unwrap_or("sound");
+                    let label = format!("Add sound {entry_name}");
+                    match self.add_audio_clip(
+                        store,
+                        &file,
+                        start_us,
+                        duration_us,
+                        rate,
+                        channels,
+                        "Sounds",
+                        &label,
+                    ) {
+                        Ok(()) => store
+                            .state
+                            .status_msg
+                            .set(format!("Added {entry_name} at the playhead")),
+                        Err(e) => store
+                            .state
+                            .status_msg
+                            .set(format!("Sound add failed: {e}")),
+                    }
+                    self.spawn_sounds_list();
+                }
+                SoundsMsg::Failed(message) => {
                     store.state.status_msg.set(message);
                 }
             }
@@ -266,6 +335,9 @@ impl WasmBackend {
             }
             BackendCommand::Select { .. } => {
                 // The web shell has no agent driving a selection.
+            }
+            BackendCommand::RunJson { id, params } if id.starts_with("sounds.") => {
+                self.handle_sounds_command(store, &id, &params);
             }
             BackendCommand::RunJson { id, params } if id.starts_with("sequence.") => {
                 self.handle_sequence_command(store, &id, &params);
@@ -921,6 +993,174 @@ impl WasmBackend {
         }
     }
 
+    fn add_audio_clip(
+        &mut self,
+        store: &Store,
+        name: &str,
+        start_us: i64,
+        duration_us: i64,
+        sample_rate: u32,
+        channels: u16,
+        track_name: &str,
+        label: &str,
+    ) -> Result<(), String> {
+        let editor = self
+            .editor
+            .as_mut()
+            .ok_or_else(|| "No project open".to_string())?;
+        let mut cmds = Vec::with_capacity(2);
+        let audio_track_id = editor
+            .project
+            .timeline
+            .tracks
+            .iter()
+            .find(|t| t.kind == TrackKind::Audio && !t.locked)
+            .map(|t| t.id);
+        let audio_track_id = match audio_track_id {
+            Some(track_id) => track_id,
+            None => {
+                let track_id = TrackId::new();
+                cmds.push(miniter_usecases::EditCommand::AddTrack {
+                    kind: TrackKind::Audio,
+                    name: track_name.to_string(),
+                    track_id: Some(track_id),
+                });
+                track_id
+            }
+        };
+        let duration = MediaDuration::from_micros(duration_us.max(1));
+        cmds.push(miniter_usecases::EditCommand::AddClip {
+            track_id: audio_track_id,
+            clip: Clip {
+                id: miniter_domain::ClipId::new(),
+                timeline_start: Timestamp(start_us.max(0)),
+                timeline_duration: duration,
+                source_start: MediaDuration::ZERO,
+                source_end: duration,
+                source_total_duration: duration,
+                speed: 1.0,
+                volume: 1.0,
+                opacity: 1.0,
+                muted: false,
+                transition_in: None,
+                transition_out: None,
+                kind: ClipKind::Audio(AudioClip {
+                    source_path: name.to_string(),
+                    sample_rate,
+                    channels,
+                    filters: Vec::new(),
+                }),
+                keyframes: Default::default(),
+                blend_mode: BlendMode::Normal,
+            },
+        });
+        dispatch_labeled(
+            editor,
+            label,
+            miniter_usecases::EditCommand::Batch {
+                label: label.to_string(),
+                commands: cmds,
+            },
+        )
+        .map_err(|e| e.to_string())?;
+        self.emit_timeline(store);
+        Ok(())
+    }
+
+    fn spawn_sounds_list(&self) {
+        let tx = self.sounds_tx.clone();
+        web_workers::spawn_async_unified(move || async move {
+            let files = crate::wasm_persist::list_sound_files().await;
+            let mut downloaded: Vec<String> = files
+                .iter()
+                .filter_map(|f| snapshort_usecases::sound_by_file(f).map(|e| e.id.to_string()))
+                .collect();
+            downloaded.sort();
+            let _ = tx.send(SoundsMsg::Listed(downloaded));
+        });
+    }
+
+    fn handle_sounds_command(&mut self, store: &Store, id: &str, params: &serde_json::Value) {
+        match id {
+            "sounds.list" => self.spawn_sounds_list(),
+            "sounds.add" => {
+                let sound_id = params
+                    .get("id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let Some(entry) = snapshort_usecases::find_sound(&sound_id) else {
+                    store
+                        .state
+                        .status_msg
+                        .set(format!("Unknown sound `{sound_id}`"));
+                    return;
+                };
+                let Some(editor) = self.editor.as_ref() else {
+                    store.state.status_msg.set("No project open".into());
+                    return;
+                };
+                let playhead_us = editor.playhead.0;
+                let start_us = match params.get("start") {
+                    Some(serde_json::Value::Object(o)) => o
+                        .get("us")
+                        .and_then(|v| v.as_i64())
+                        .unwrap_or(playhead_us),
+                    Some(serde_json::Value::Number(n)) => {
+                        let f = n.as_f64().unwrap_or(0.0);
+                        if f.abs() < 1e6 {
+                            (f * 1e6) as i64
+                        } else {
+                            f as i64
+                        }
+                    }
+                    _ => playhead_us,
+                };
+                let status_tx = self.status_tx.clone();
+                let sounds_tx = self.sounds_tx.clone();
+                web_workers::spawn_async_unified(move || async move {
+                    let fetched = async {
+                        match crate::wasm_persist::read_sound(entry.file).await {
+                            Some(b) if b.len() as u64 == entry.size_bytes => Ok(b),
+                            _ => {
+                                let _ = status_tx
+                                    .send(format!("Downloading {}...", entry.name));
+                                let bytes = fetch_bytes(entry.url).await?;
+                                if bytes.len() as u64 != entry.size_bytes {
+                                    return Err(format!(
+                                        "{} size mismatch: got {} want {}",
+                                        entry.file,
+                                        bytes.len(),
+                                        entry.size_bytes
+                                    ));
+                                }
+                                crate::wasm_persist::write_sound(entry.file, &bytes).await?;
+                                Ok(bytes)
+                            }
+                        }
+                    }
+                    .await;
+                    match fetched {
+                        Ok(bytes) => {
+                            let _ = sounds_tx.send(SoundsMsg::Downloaded {
+                                id: entry.id.to_string(),
+                                file: entry.file.to_string(),
+                                bytes,
+                                start_us,
+                            });
+                        }
+                        Err(e) => {
+                            let _ = sounds_tx.send(SoundsMsg::Failed(format!(
+                                "Sound download failed: {e}"
+                            )));
+                        }
+                    }
+                });
+            }
+            _ => {}
+        }
+    }
+
     fn handle_tts_command(&mut self, store: &Store, id: &str, params: &serde_json::Value) {
         let text = params
             .get("text")
@@ -993,66 +1233,17 @@ impl WasmBackend {
         let wav = encode_wav(&audio);
         self.ingest_media_bytes(store, name.clone(), wav);
 
-        let result = {
-            let editor = self.editor.as_mut().expect("checked above");
-            let mut cmds = Vec::with_capacity(2);
-            let audio_track_id = editor
-                .project
-                .timeline
-                .tracks
-                .iter()
-                .find(|t| t.kind == TrackKind::Audio && !t.locked)
-                .map(|t| t.id);
-            let audio_track_id = match audio_track_id {
-                Some(track_id) => track_id,
-                None => {
-                    let track_id = TrackId::new();
-                    cmds.push(miniter_usecases::EditCommand::AddTrack {
-                        kind: TrackKind::Audio,
-                        name: "Narration".to_string(),
-                        track_id: Some(track_id),
-                    });
-                    track_id
-                }
-            };
-            let duration = MediaDuration::from_micros(duration_us.max(1));
-            cmds.push(miniter_usecases::EditCommand::AddClip {
-                track_id: audio_track_id,
-                clip: Clip {
-                    id: miniter_domain::ClipId::new(),
-                    timeline_start: Timestamp(start_us.max(0)),
-                    timeline_duration: duration,
-                    source_start: MediaDuration::ZERO,
-                    source_end: duration,
-                    source_total_duration: duration,
-                    speed: 1.0,
-                    volume: 1.0,
-                    opacity: 1.0,
-                    muted: false,
-                    transition_in: None,
-                    transition_out: None,
-                    kind: ClipKind::Audio(AudioClip {
-                        source_path: name.clone(),
-                        sample_rate,
-                        channels: 1,
-                        filters: Vec::new(),
-                    }),
-                    keyframes: Default::default(),
-                    blend_mode: BlendMode::Normal,
-                },
-            });
-            dispatch_labeled(
-                editor,
-                "Add voiceover",
-                miniter_usecases::EditCommand::Batch {
-                    label: "Add voiceover".to_string(),
-                    commands: cmds,
-                },
-            )
-        };
-        match result {
+        match self.add_audio_clip(
+            store,
+            &name,
+            start_us,
+            duration_us,
+            sample_rate,
+            1,
+            "Narration",
+            "Add voiceover",
+        ) {
             Ok(()) => {
-                self.emit_timeline(store);
                 let at = start_us.max(0);
                 store.state.status_msg.set(format!(
                     "Added {:.1}s voiceover at {}.{}s",
@@ -1061,7 +1252,8 @@ impl WasmBackend {
                     (at % 1_000_000) / 100_000
                 ));
             }
-            Err(e) => fail(store, e.to_string()),
+            Err(e) => fail(store, e),
+        }
         }
     }
 
