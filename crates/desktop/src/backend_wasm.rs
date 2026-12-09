@@ -1254,7 +1254,6 @@ impl WasmBackend {
             }
             Err(e) => fail(store, e),
         }
-        }
     }
 
     fn handle_asr_command(&mut self, store: &Store, id: &str, params: &serde_json::Value) {
