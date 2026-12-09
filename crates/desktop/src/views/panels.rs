@@ -1617,6 +1617,7 @@ fn speed_panel_content(store: Rc<Store>) -> View {
     rows.push(v_spacer(8.0));
 
     let draw_clip = clip.clone();
+    let draw_clip_canvas = clip.clone();
     let graph_down_store = store.clone();
     let graph_move_store = store.clone();
     let graph_up_store = store.clone();
@@ -1724,7 +1725,7 @@ fn speed_panel_content(store: Rc<Store>) -> View {
                 (scope.size.width, scope.size.height);
             draw_speed_graph(
                 scope,
-                &draw_clip,
+                &draw_clip_canvas,
                 duration_us,
                 start_us,
                 playhead,
@@ -2053,14 +2054,7 @@ fn draw_speed_graph(
         let selected = selected_offset == Some(key.offset.as_micros());
         let radius = if selected { 9.0 } else { 7.0 };
         scope.draw_circle(center, radius, th.primary);
-        scope.draw_circle_stroke(
-            center,
-            radius,
-            th.on_primary,
-            repose_core::Px(2.5),
-            repose_core::StrokeCap::Round,
-            repose_core::StrokeCap::Round,
-        );
+        scope.draw_circle_stroke(center, radius, th.on_primary, repose_core::Px(2.5));
     }
 
     let local = playhead_us - start_us;
