@@ -117,32 +117,33 @@ pub fn ruler_row(
 
     let store_for_seek = store.clone();
     let scroll_for_seek = scroll_state_xy.clone();
-    let store_for_axis = store.clone();
-    let store_for_axis_leave = store.clone();
-    let scroll_for_axis = scroll_state_xy.clone();
+    let store_for_axis_area = store.clone();
+    let store_for_axis_leave_area = store.clone();
+    let scroll_for_axis_area = scroll_state_xy.clone();
     let store_for_scroll = store.clone();
     let scroll_for_scroll = scroll_state_xy.clone();
 
     let ruler_content = Column(Modifier::new()
         .width(Dp(total_w.max(1.0)))
-        .on_pointer_move(move |event| {
-            axis_hover(
-                &store_for_axis,
-                scale,
-                panel_origin,
-                &scroll_for_axis,
-                &event,
-            );
-        })
-        .on_pointer_leave(move |_| {
-            store_for_axis_leave.axis_leave();
-        }))
+        .height(Dp(RULER_HEIGHT)))
     .child(children);
 
     let content_area = Box(Modifier::new()
         .fill_max_width()
         .height(Dp(RULER_HEIGHT))
         .clip_rounded(Dp(0.0))
+        .on_pointer_move(move |event| {
+            axis_hover(
+                &store_for_axis_area,
+                scale,
+                panel_origin,
+                &scroll_for_axis_area,
+                &event,
+            );
+        })
+        .on_pointer_leave(move |_| {
+            store_for_axis_leave_area.axis_leave();
+        })
         .on_pointer_down(move |event| {
             // The ruler's content is offset in points; the pointer arrives in
             // physical px and geometry converts it once.
