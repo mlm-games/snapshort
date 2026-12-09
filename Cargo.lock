@@ -3407,9 +3407,9 @@ checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
 
 [[package]]
 name = "miniter-audio"
-version = "0.1.17"
+version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0a5c45e6500f03d6730b38c6694d300300b3ebe4c716b6352dd7881eada57e85"
+checksum = "eace8651428e93190db3d14619af4f506a4cc3ebfd8ccea3679d17bf194a1a01"
 dependencies = [
  "log",
  "miniter-domain",
@@ -3421,9 +3421,9 @@ dependencies = [
 
 [[package]]
 name = "miniter-domain"
-version = "0.1.17"
+version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "714207be3178d980e9bb7507e1a568685523ec626996b95371d912792893ca9d"
+checksum = "9cb9daa53c6198c8f0cbe50fe8dd944f767f5e3b8c9039397b91cc4a83acb08f"
 dependencies = [
  "serde",
  "serde_json",
@@ -6370,6 +6370,7 @@ dependencies = [
  "flume",
  "game-utils",
  "image",
+ "js-sys",
  "log",
  "miniter-audio",
  "miniter-domain",
@@ -6385,11 +6386,13 @@ dependencies = [
  "rlobkit-dialogs",
  "ropfs",
  "serde_json",
+ "sha2",
  "snapshort-automation",
  "snapshort-engine",
  "snapshort-infra-audio",
  "snapshort-infra-media",
  "snapshort-infra-store",
+ "snapshort-speech",
  "snapshort-ui-core",
  "snapshort-usecases",
  "tokio",
@@ -6398,6 +6401,7 @@ dependencies = [
  "uuid",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "web-sys",
  "web-time",
  "web-workers",
  "winit",
@@ -6426,6 +6430,7 @@ dependencies = [
  "snapshort-interchange",
  "snapshort-scopes",
  "snapshort-services",
+ "snapshort-speech",
  "snapshort-tts",
  "snapshort-usecases",
  "tempfile",
@@ -6605,6 +6610,7 @@ dependencies = [
  "miniter-usecases",
  "serde",
  "serde_json",
+ "snapshort-edit",
  "snapshort-infra-media",
  "snapshort-infra-store",
  "tempfile",
@@ -7018,7 +7024,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix 1.1.4",
  "windows-sys 0.61.2",
