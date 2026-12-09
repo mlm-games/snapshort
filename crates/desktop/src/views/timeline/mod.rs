@@ -419,7 +419,7 @@ fn meter_pane(store: Rc<Store>) -> View {
                         th.surface_container_highest,
                         repose_core::Px(0.0),
                     );
-                    let seg = |from: f32, to: f32, color| {
+                    let mut seg = |from: f32, to: f32, color| {
                         if f > from {
                             let hi = f.min(to);
                             scope.draw_rect(
