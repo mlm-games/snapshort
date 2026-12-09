@@ -772,11 +772,13 @@ fn keyframes_panel_content(store: Rc<Store>) -> View {
             ),
         );
     }
-    rows.push(match add_row.len() {
-        0 => Box(Modifier::new().width(Dp(1.0)).height(Dp(1.0))),
-        1 => add_row.into_iter().next().unwrap(),
-        _ => Row(Modifier::new().gap(Dp(4.0))).child(add_row),
-    });
+    rows.push(
+        FlowRow(
+            Modifier::new().fill_max_width(),
+            repose_ui::FlowRowConfig::default(),
+        )
+        .child(add_row),
+    );
     rows.push(v_spacer(4.0));
     rows.push(
         Text("Click a time to move the playhead there. The diamond toggles a key at the playhead.")
