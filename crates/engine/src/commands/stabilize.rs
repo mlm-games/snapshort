@@ -57,7 +57,7 @@ fn run_stabilize<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
             }
         };
         let smoothness = params::f64_p(p, "smoothness")
-            .or(existing_smoothness)
+            .or_else(|| existing_smoothness.map(|v| v as f64))
             .unwrap_or(0.5)
             .clamp(0.0, 1.0) as f32;
 
@@ -273,11 +273,20 @@ fn estimate_shift(a: &[f32], b: &[f32], w: usize, h: usize) -> (f64, f64) {
         cross[i] = if mag > 1e-12 { (re / mag, im / mag) } else { (0.0, 0.0) };
     }
     fft2(&mut cross, fw, fh, true);
+    // Restrict the peak to plausible inter-frame motion (+-1/6 frame):
+    // periodic test patterns otherwise alias to distant false peaks.
+    let max_sx = (w / 6).max(2) as i64;
+    let max_sy = (h / 6).max(2) as i64;
     let mut bx = 0usize;
     let mut by = 0usize;
     let mut bv = f64::NEG_INFINITY;
     for y in 0..fh {
         for x in 0..fw {
+            let sx = x as i64 - if x > fw / 2 { fw as i64 } else { 0 };
+            let sy = y as i64 - if y > fh / 2 { fh as i64 } else { 0 };
+            if sx.abs() > max_sx || sy.abs() > max_sy {
+                continue;
+            }
             let (re, im) = cross[y * fw + x];
             let v = re * re + im * im;
             if v > bv {

@@ -139,7 +139,7 @@ fn run_voices<'a>(s: &'a Session, _p: &'a Value) -> RunFuture<'a> {
     })
 }
 
-fn run_script<'a>(_s: &'a Session, p: &'a Value) -> RunFuture<'a> {
+fn run_script<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
     Box::pin(async move {
         let text = params::require_str(p, "text", "tts.script")?;
         let params = params_of(p)?;
@@ -156,7 +156,7 @@ fn run_script<'a>(_s: &'a Session, p: &'a Value) -> RunFuture<'a> {
     })
 }
 
-fn run_preview<'a>(_s: &'a Session, p: &'a Value) -> RunFuture<'a> {
+fn run_preview<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
     Box::pin(async move {
         let text = params::require_str(p, "text", "tts.preview")?;
         let params = params_of(p)?;
