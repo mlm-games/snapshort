@@ -28,6 +28,24 @@ pub fn specs() -> Vec<crate::commands::CommandSpec> {
             run_derive
         ),
         cmd!(
+            "transcript.asr",
+            "Transcribe Timeline Audio",
+            [],
+            None::<&'static str>,
+            "{\"model\": string, \"language\": string, \"diarize\": bool}",
+            has_project,
+            run_asr
+        ),
+        cmd!(
+            "transcript.captions",
+            "Captions From Transcript",
+            [],
+            None::<&'static str>,
+            "{}",
+            has_project,
+            run_captions
+        ),
+        cmd!(
             "transcript.import",
             "Import a Transcript",
             [],
@@ -119,6 +137,102 @@ fn run_derive<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
             "durationSeconds": mixed.samples.len() as f64
                 / (mixed.sample_rate as f64 * mixed.channels.max(1) as f64),
         }))
+    })
+}
+
+fn run_asr<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
+    Box::pin(async move {
+        let model_id = params::str_p(p, "model")
+            .unwrap_or(snapshort_speech::models::DEFAULT_MODEL)
+            .to_string();
+        let info = snapshort_speech::models::find(&model_id).ok_or_else(|| {
+            EngineError::bad("transcript.asr", format!("unknown speech model `{model_id}`"))
+        })?;
+        let timeline = s
+            .services()
+            .project
+            .current_timeline()
+            .await
+            .ok_or(EngineError::NoProject)?;
+        let (volumes, master) = super::audio::volumes_of(s, p).await;
+        let mixed = s
+            .services()
+            .audio
+            .mix(&timeline, &volumes, master)
+            .map_err(EngineError::from)?;
+        let pcm = snapshort_speech::to_mono_16k(
+            &mixed.samples,
+            mixed.channels as usize,
+            mixed.sample_rate,
+        );
+        if pcm.is_empty() {
+            return Err(EngineError::bad(
+                "transcript.asr",
+                "timeline mix produced no audio to transcribe",
+            ));
+        }
+        let models_dir = s.data_dir().join("models");
+        if !snapshort_speech::models::installed(&models_dir, info) {
+            tracing::info!(model = %model_id, "downloading speech model");
+            snapshort_speech::models::download(&models_dir, info, &mut |done, total, name| {
+                tracing::info!(file = name, done, total, "speech model download");
+                true
+            })
+            .map_err(|e| EngineError::Other(e.to_string()))?;
+        }
+        let transcriber = snapshort_speech::load(&models_dir, &model_id)
+            .map_err(|e| EngineError::Other(e.to_string()))?;
+        let opts = snapshort_speech::Options {
+            language: params::str_p(p, "language").map(str::to_string),
+            diarize: params::bool_p(p, "diarize").unwrap_or(false),
+            ..Default::default()
+        };
+        let mut last_pct = 0u32;
+        let mut last_stage = String::new();
+        let mut progress = |f: f32, stage: &str| -> bool {
+            let pct = (f.clamp(0.0, 1.0) * 100.0) as u32;
+            if pct != last_pct || stage != last_stage.as_str() {
+                tracing::info!(stage, pct, "transcribing");
+                last_pct = pct;
+                last_stage = stage.to_string();
+            }
+            true
+        };
+        let transcript = transcriber
+            .transcribe(&pcm, &opts, &mut progress)
+            .map_err(|e| EngineError::Other(e.to_string()))?;
+        let count = transcript.words.len();
+        let language = transcript.language.clone();
+        s.set_transcript(transcript.words).await;
+        Ok(json!({
+            "count": count,
+            "model": model_id,
+            "language": language,
+            "source": transcriber.id(),
+        }))
+    })
+}
+
+fn run_captions<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
+    Box::pin(async move {
+        let _ = p;
+        let words = s.transcript().await;
+        if words.is_empty() {
+            return Err(EngineError::bad(
+                "transcript.captions",
+                "no transcript words yet; run `transcript.asr` first".to_string(),
+            ));
+        }
+        let cues = snapshort_usecases::words_to_cues(&words);
+        let timeline = s
+            .services()
+            .project
+            .current_timeline()
+            .await
+            .ok_or(EngineError::NoProject)?;
+        let commands = snapshort_usecases::caption_clip_commands(&timeline, &cues);
+        super::apply_batch(s, commands, "Captions From Transcript").await?;
+        Ok(json!({"cues": cues.len(), "words": words.len()}))
     })
 }
 

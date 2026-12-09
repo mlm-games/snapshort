@@ -158,6 +158,39 @@ pub const fn available() -> bool {
     cfg!(feature = "whisper")
 }
 
+/// Interleaved samples at any rate/channel count to mono 16 kHz f32, the
+/// recogniser input format. Linear-interpolation resampling: at speech
+/// bandwidths the aliasing cost is inaudible to the model.
+pub fn to_mono_16k(samples: &[f32], channels: usize, sample_rate: u32) -> Vec<f32> {
+    let ch = channels.max(1);
+    let frames = samples.len() / ch;
+    if frames == 0 {
+        return Vec::new();
+    }
+    let mut mono = Vec::with_capacity(frames);
+    for f in 0..frames {
+        let mut sum = 0.0f32;
+        for c in 0..ch {
+            sum += samples[f * ch + c];
+        }
+        mono.push(sum / ch as f32);
+    }
+    if sample_rate == SAMPLE_RATE || sample_rate == 0 {
+        return mono;
+    }
+    let out_len = (frames as f64 * SAMPLE_RATE as f64 / sample_rate as f64) as usize;
+    let mut out = Vec::with_capacity(out_len);
+    for i in 0..out_len {
+        let pos = i as f64 * sample_rate as f64 / SAMPLE_RATE as f64;
+        let j = pos.floor() as usize;
+        let frac = (pos - j as f64) as f32;
+        let a = mono[j.min(frames - 1)];
+        let b = mono[(j + 1).min(frames - 1)];
+        out.push(a + (b - a) * frac);
+    }
+    out
+}
+
 pub fn downmix(channels: &[Vec<f32>]) -> Vec<f32> {
     let n = channels.iter().map(Vec::len).min().unwrap_or(0);
     if channels.len() == 1 {
@@ -376,6 +409,22 @@ mod tests {
             f.transcribe(&[], &Options::default(), &mut |_, _| false),
             Err(SpeechError::Cancelled)
         );
+    }
+
+    #[test]
+    fn mono_16k_downmixes_and_resamples() {
+        // 48 kHz stereo ramp: one second in, one second of 16 kHz out.
+        let mut samples = Vec::new();
+        for i in 0..48_000 {
+            samples.push(i as f32 / 48_000.0);
+            samples.push(i as f32 / 48_000.0);
+        }
+        let out = to_mono_16k(&samples, 2, 48_000);
+        assert_eq!(out.len(), 16_000);
+        assert!(out[8_000].is_finite());
+        assert!(to_mono_16k(&[], 2, 48_000).is_empty());
+        let same = to_mono_16k(&[0.5, -0.5], 1, 16_000);
+        assert_eq!(same, vec![0.5, -0.5]);
     }
 
     #[test]

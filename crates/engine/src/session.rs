@@ -211,7 +211,10 @@ impl Session {
         self.transcript.lock().unwrap().clone()
     }
     pub async fn set_transcript(&self, words: Vec<snapshort_edit::Word>) {
+        let count = words.len();
         *self.transcript.lock().unwrap() = words;
+        self.event_bus
+            .emit(snapshort_usecases::AppEvent::TranscriptChanged { count });
     }
     pub async fn note_markers_changed(&self) {
         self.emit_markers_changed().await;

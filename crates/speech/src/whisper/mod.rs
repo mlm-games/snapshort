@@ -61,12 +61,37 @@ impl Whisper {
             std::fs::read(dir.join(n))
                 .map_err(|e| SpeechError::Model(format!("{}: {e}", dir.join(n).display())))
         };
-        let cfg: Config = serde_json::from_slice(&read("config.json")?)
+        Self::from_parts(
+            id,
+            &read("config.json")?,
+            &read("generation_config.json")?,
+            &read("tokenizer.json")?,
+            read("model.safetensors")?,
+        )
+    }
+
+    pub fn load_from_bytes(
+        id: &str,
+        config: &[u8],
+        generation_config: &[u8],
+        tokenizer: &[u8],
+        weights: Vec<u8>,
+    ) -> Result<Self, SpeechError> {
+        Self::from_parts(id, config, generation_config, tokenizer, weights)
+    }
+
+    fn from_parts(
+        id: &str,
+        config: &[u8],
+        generation_config: &[u8],
+        tokenizer: &[u8],
+        weights: Vec<u8>,
+    ) -> Result<Self, SpeechError> {
+        let cfg: Config = serde_json::from_slice(config)
             .map_err(|e| SpeechError::Model(format!("config.json: {e}")))?;
         let gen_cfg: serde_json::Value =
-            serde_json::from_slice(&read("generation_config.json")?).unwrap_or_default();
-        let tok = Tokenizer::from_json(&String::from_utf8_lossy(&read("tokenizer.json")?))?;
-        let weights = read("model.safetensors")?;
+            serde_json::from_slice(generation_config).unwrap_or_default();
+        let tok = Tokenizer::from_json(&String::from_utf8_lossy(tokenizer))?;
         let alignment_heads = gen_cfg["alignment_heads"]
             .as_array()
             .map(|a| {

@@ -73,6 +73,10 @@ pub struct AppState {
     /// Template library names, refreshed by `template.list` and friends.
     pub templates: repose_core::signal::Signal<Vec<String>>,
     pub templates_requested: repose_core::signal::Signal<bool>,
+    /// Selected Whisper model id for ASR (Captions panel).
+    pub asr_model: repose_core::signal::Signal<String>,
+    /// Transcript word count (ASR / derive / import), 0 = no transcript.
+    pub transcript_count: repose_core::signal::Signal<usize>,
     /// Latest stereo peaks (linear) with decay, for the timeline VU meter.
     pub meters: repose_core::signal::Signal<(f32, f32)>,
     pub timeline_meters: repose_core::signal::Signal<bool>,
@@ -273,6 +277,8 @@ impl Store {
                 timeline_linkage: signal(true),
                 templates: signal(Vec::new()),
                 templates_requested: signal(false),
+                asr_model: signal("whisper-tiny".to_string()),
+                transcript_count: signal(0),
                 meters: signal((0.0, 0.0)),
                 timeline_meters: signal(true),
                 preview_axis: signal(false),
@@ -1035,6 +1041,9 @@ impl Store {
                 if !message.is_empty() {
                     self.state.status_msg.set(message);
                 }
+            }
+            AppEvent::TranscriptChanged { count } => {
+                self.state.transcript_count.set(count);
             }
             AppEvent::Meters { left, right } => {
                 let (pl, pr) = self.state.meters.get();

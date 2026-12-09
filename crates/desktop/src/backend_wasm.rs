@@ -46,6 +46,11 @@ fn image_ext(name: &str) -> bool {
         .any(|e| name.ends_with(e))
 }
 
+enum AsrMsg {
+    Done(Vec<snapshort_speech::Word>),
+    Failed(String),
+}
+
 enum TemplateMsg {
     Listed(Vec<String>),
     Saved(String),
@@ -68,6 +73,9 @@ pub struct WasmBackend {
     restore_rx: flume::Receiver<Vec<u8>>,
     template_tx: flume::Sender<TemplateMsg>,
     template_rx: flume::Receiver<TemplateMsg>,
+    asr_tx: flume::Sender<AsrMsg>,
+    asr_rx: flume::Receiver<AsrMsg>,
+    transcript_words: Vec<snapshort_speech::Word>,
     status_tx: flume::Sender<String>,
     status_rx: flume::Receiver<String>,
     last_autosave: Option<web_time::Instant>,
@@ -77,6 +85,7 @@ impl WasmBackend {
     pub fn new(restore_rx: flume::Receiver<Vec<u8>>) -> Self {
         let (status_tx, status_rx) = flume::unbounded();
         let (template_tx, template_rx) = flume::unbounded();
+        let (asr_tx, asr_rx) = flume::unbounded();
         Self {
             editor: None,
             assets: HashMap::new(),
@@ -89,6 +98,9 @@ impl WasmBackend {
             restore_rx,
             template_tx,
             template_rx,
+            asr_tx,
+            asr_rx,
+            transcript_words: Vec::new(),
             status_tx,
             status_rx,
             last_autosave: None,
@@ -137,6 +149,21 @@ impl WasmBackend {
                         .set(format!("Template not found: {name}"));
                 }
                 TemplateMsg::Failed(message) => {
+                    store.state.status_msg.set(message);
+                }
+            }
+        }
+        while let Ok(msg) = self.asr_rx.try_recv() {
+            match msg {
+                AsrMsg::Done(words) => {
+                    let count = words.len();
+                    self.transcript_words = words;
+                    store.handle_event(AppEvent::TranscriptChanged { count });
+                    store.state.status_msg.set(format!(
+                        "Transcribed {count} words - Make captions to add them"
+                    ));
+                }
+                AsrMsg::Failed(message) => {
                     store.state.status_msg.set(message);
                 }
             }
@@ -235,6 +262,11 @@ impl WasmBackend {
             }
             BackendCommand::Select { .. } => {
                 // The web shell has no agent driving a selection.
+            }
+            BackendCommand::RunJson { id, params }
+                if id == "transcript.asr" || id == "transcript.captions" =>
+            {
+                self.handle_asr_command(store, &id, &params);
             }
             BackendCommand::RunJson { id, params } if id.starts_with("template.") => {
                 self.handle_template_command(store, &id, &params);
@@ -744,6 +776,101 @@ impl WasmBackend {
         }
     }
 
+    fn handle_asr_command(&mut self, store: &Store, id: &str, params: &serde_json::Value) {
+        if id == "transcript.captions" {
+            if self.transcript_words.is_empty() {
+                store.state.status_msg.set(
+                    "No transcript yet - transcribe the timeline first".into(),
+                );
+                return;
+            }
+            let cues = snapshort_usecases::words_to_cues(&self.transcript_words);
+            let srt = snapshort_usecases::cues_to_srt(&cues);
+            self.import_caption_bytes(store, "transcript.srt", srt.into_bytes());
+            return;
+        }
+        let model_id = params
+            .get("model")
+            .and_then(|v| v.as_str())
+            .map(str::to_string)
+            .unwrap_or_else(|| store.state.asr_model.get());
+        let Some(info) = snapshort_speech::models::find(&model_id) else {
+            store
+                .state
+                .status_msg
+                .set(format!("Unknown speech model `{model_id}`"));
+            return;
+        };
+        let Some(editor) = self.editor.as_ref() else {
+            store.state.status_msg.set("No project open".into());
+            return;
+        };
+        let project = editor.project.clone();
+        let mixer =
+            match miniter_audio::mix::RealtimeMixer::new_with_source_map(&project, Some(&self.media_bytes)) {
+                Ok(m) => m,
+                Err(e) => {
+                    store.state.status_msg.set(format!("Transcribe failed: {e}"));
+                    return;
+                }
+            };
+        let frames = mixer.duration_frames();
+        if frames == 0 {
+            store
+                .state
+                .status_msg
+                .set("Timeline has no audio to transcribe".into());
+            return;
+        }
+        let samples = mixer.render_window(0, frames);
+        let pcm = snapshort_speech::to_mono_16k(
+            &samples,
+            mixer.channels() as usize,
+            mixer.sample_rate(),
+        );
+        if pcm.is_empty() {
+            store
+                .state
+                .status_msg
+                .set("Timeline has no audio to transcribe".into());
+            return;
+        }
+        let language = params
+            .get("language")
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+        let diarize = params
+            .get("diarize")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let status_tx = self.status_tx.clone();
+        let asr_tx = self.asr_tx.clone();
+        let model_id_owned = model_id.clone();
+        store
+            .state
+            .status_msg
+            .set(format!("Transcribing with {model_id}..."));
+        web_workers::spawn_async_unified(move || async move {
+            match transcribe_downloaded(
+                &model_id_owned,
+                info,
+                &pcm,
+                language,
+                diarize,
+                status_tx,
+            )
+            .await
+            {
+                Ok(words) => {
+                    let _ = asr_tx.send(AsrMsg::Done(words));
+                }
+                Err(e) => {
+                    let _ = asr_tx.send(AsrMsg::Failed(e));
+                }
+            }
+        });
+    }
+
     fn spawn_template_list(&self) {
         let tx = self.template_tx.clone();
         web_workers::spawn_async_unified(move || async move {
@@ -908,3 +1035,113 @@ impl WasmBackend {
         self.save_to_opfs(store, name, markers, download);
     }
 }
+
+async fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
+    use wasm_bindgen::JsCast as _;
+    let window = web_sys::window().ok_or_else(|| "no window".to_string())?;
+    let promise = window
+        .fetch_with_str(url)
+        .map_err(|e| format!("fetch {url}: {e:?}"))?;
+    let resp = wasm_bindgen_futures::JsFuture::from(promise)
+        .await
+        .map_err(|e| format!("fetch {url}: {e:?}"))?;
+    let resp: web_sys::Response = resp
+        .dyn_into()
+        .map_err(|e| format!("fetch {url}: bad response {e:?}"))?;
+    if !resp.ok() {
+        return Err(format!("fetch {url}: HTTP {}", resp.status()));
+    }
+    let buf = wasm_bindgen_futures::JsFuture::from(
+        resp.array_buffer()
+            .map_err(|e| format!("fetch {url}: {e:?}"))?,
+    )
+    .await
+    .map_err(|e| format!("fetch {url}: {e:?}"))?;
+    Ok(js_sys::Uint8Array::new(&buf).to_vec())
+}
+
+async fn transcribe_downloaded(
+    id: &str,
+    info: &'static snapshort_speech::models::ModelInfo,
+    pcm: &[f32],
+    language: Option<String>,
+    diarize: bool,
+    status_tx: flume::Sender<String>,
+) -> Result<Vec<snapshort_speech::Word>, String> {
+    use sha2::Digest as _;
+    use snapshort_speech::Transcriber as _;
+    let mut parts: Vec<Vec<u8>> = Vec::with_capacity(info.files.len());
+    for f in info.files {
+        let stored = crate::wasm_persist::read_model_file(id, f.name).await;
+        let bytes = match stored {
+            Some(b) if b.len() as u64 == f.size => b,
+            _ => {
+                let _ = status_tx.send(format!("Downloading Whisper model {id}: {}...", f.name));
+                let fetched = fetch_bytes(f.url).await?;
+                if fetched.len() as u64 != f.size {
+                    return Err(format!(
+                        "downloaded {} size mismatch: got {} want {}",
+                        f.name,
+                        fetched.len(),
+                        f.size
+                    ));
+                }
+                let digest = sha2::Sha256::digest(&fetched);
+                let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+                if hex != f.sha256 {
+                    return Err(format!("{} failed SHA-256 check", f.name));
+                }
+                crate::wasm_persist::write_model_file(id, f.name, &fetched).await?;
+                fetched
+            }
+        };
+        parts.push(bytes);
+    }
+    let take = |parts: &mut Vec<Vec<u8>>, name: &str| -> Vec<u8> {
+        info.files
+            .iter()
+            .position(|f| f.name == name)
+            .and_then(|i| {
+                if i < parts.len() {
+                    Some(parts.remove(i))
+                } else {
+                    None
+                }
+            })
+            .unwrap_or_default()
+    };
+    let config = take(&mut parts, "config.json");
+    let generation = take(&mut parts, "generation_config.json");
+    let tokenizer = take(&mut parts, "tokenizer.json");
+    let weights = take(&mut parts, "model.safetensors");
+    let whisper = snapshort_speech::whisper::Whisper::load_from_bytes(
+        id,
+        &config,
+        &generation,
+        &tokenizer,
+        weights,
+    )
+    .map_err(|e| e.to_string())?;
+    let opts = snapshort_speech::Options {
+        language,
+        diarize,
+        ..Default::default()
+    };
+    let _ = status_tx.send("Transcribing...".into());
+    let mut last_pct = 0u32;
+    let mut last_stage = String::new();
+    let mut progress = |frac: f32, stage: &str| -> bool {
+        let pct = (frac.clamp(0.0, 1.0) * 100.0) as u32;
+        if pct != last_pct || stage != last_stage.as_str() {
+            let _ = status_tx.send(format!("Transcribing... {pct}% {stage}"));
+            last_pct = pct;
+            last_stage = stage.to_string();
+        }
+        true
+    };
+    let transcript = whisper
+        .transcribe(pcm, &opts, &mut progress)
+        .map_err(|e| e.to_string())?;
+    Ok(transcript.words)
+}
+

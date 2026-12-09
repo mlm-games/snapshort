@@ -987,6 +987,107 @@ fn captions_panel_content(store: Rc<Store>) -> View {
     );
     rows.push(v_spacer(8.0));
 
+    // ASR auto-captions: Whisper over the timeline mix, then word cues
+    // become caption clips. The model downloads once (151-967 MB by size)
+    // and is cached (OPFS on web, data dir on desktop).
+    let asr_model = store.state.asr_model.get();
+    let word_count = store.state.transcript_count.get();
+    rows.push(
+        Text("Auto-captions (Whisper)")
+            .size(th.typography.label_large)
+            .color(th.on_surface),
+    );
+    rows.push(v_spacer(4.0));
+    let mut model_chips: Vec<View> = Vec::new();
+    for (id, label) in [
+        ("whisper-tiny", "Tiny \u00b7 153 MB"),
+        ("whisper-base", "Base \u00b7 293 MB"),
+        ("whisper-small", "Small \u00b7 969 MB"),
+    ] {
+        let store_chip = store.clone();
+        let chip_id = id.to_string();
+        let active = asr_model == id;
+        model_chips.push(material3::TextButton(
+            Modifier::new(),
+            move || {
+                store_chip.state.asr_model.set(chip_id.clone());
+            },
+            Default::default(),
+            move || {
+                Text(if active {
+                    format!("{label} \u00b7 active")
+                } else {
+                    label.to_string()
+                })
+                .size(th.typography.label_small)
+            },
+        ));
+    }
+    rows.push(
+        FlowRow(
+            Modifier::new().fill_max_width(),
+            repose_ui::FlowRowConfig::default(),
+        )
+        .child(model_chips),
+    );
+    rows.push(v_spacer(4.0));
+    rows.push(
+        FlowRow(
+            Modifier::new().fill_max_width(),
+            repose_ui::FlowRowConfig::default(),
+        )
+        .child(vec![
+            material3::TextButton(
+                Modifier::new(),
+                {
+                    let store = store.clone();
+                    move || {
+                        store.run_engine_command(
+                            "transcript.asr",
+                            serde_json::json!({ "model": store.state.asr_model.get() }),
+                        );
+                    }
+                },
+                Default::default(),
+                || {
+                    Row(Modifier::new().align_items(repose_core::AlignItems::CENTER)).child((
+                        Icon(Icons::mic).size(Sp(14.0)),
+                        h_spacer(4.0),
+                        Text("Transcribe timeline audio").size(th.typography.label_small),
+                    ))
+                },
+            ),
+            material3::TextButton(
+                Modifier::new(),
+                {
+                    let store = store.clone();
+                    move || {
+                        store.run_engine_command("transcript.captions", serde_json::json!({}));
+                    }
+                },
+                Default::default(),
+                || {
+                    Row(Modifier::new().align_items(repose_core::AlignItems::CENTER)).child((
+                        Icon(Icons::subtitle).size(Sp(14.0)),
+                        h_spacer(4.0),
+                        Text("Make captions").size(th.typography.label_small),
+                    ))
+                },
+            ),
+        ]),
+    );
+    rows.push(v_spacer(4.0));
+    rows.push(
+        Text(if word_count > 0 {
+            format!("{word_count} transcript words ready - Make captions adds them as clips.")
+        } else {
+            "No transcript yet - Transcribe runs Whisper over the timeline mix.".to_string()
+        })
+        .size(th.typography.body_small)
+        .color(th.on_surface_variant),
+    );
+    rows.push(v_spacer(10.0));
+
     let mut caption_clips: Vec<(i64, bool, Clip)> = Vec::new();
     if let Some(timeline) = &timeline {
         for track in &timeline.tracks {

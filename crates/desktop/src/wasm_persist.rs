@@ -17,9 +17,37 @@ pub mod keys {
     pub fn template_key(name: &str) -> String {
         format!("{DIR_TEMPLATES}/{name}.snap")
     }
+
+    pub fn model_key(id: &str, name: &str) -> String {
+        format!("models/{id}/{name}")
+    }
 }
 
 /// Create the OPFS project directories. Call once at startup.
+/// Read a downloaded speech-model file, if present.
+pub async fn read_model_file(id: &str, name: &str) -> Option<Vec<u8>> {
+    ropfs::read(&keys::model_key(id, name)).await.ok()
+}
+
+/// Byte length of a stored model file (0 when absent).
+pub async fn model_file_len(id: &str, name: &str) -> u64 {
+    ropfs::metadata(&keys::model_key(id, name))
+        .await
+        .ok()
+        .and_then(|m| m.len)
+        .unwrap_or(0)
+}
+
+/// Store a downloaded speech-model file.
+pub async fn write_model_file(id: &str, name: &str, data: &[u8]) -> Result<(), String> {
+    ropfs::ensure_dir(&format!("models/{id}"))
+        .await
+        .map_err(|e| format!("OPFS mkdir models/{id}: {e}"))?;
+    ropfs::write(&keys::model_key(id, name), data)
+        .await
+        .map_err(|e| format!("OPFS write model {id}/{name}: {e}"))
+}
+
 pub async fn init() -> Result<(), String> {
     ropfs::ensure_dir(keys::DIR_PROJECTS)
         .await

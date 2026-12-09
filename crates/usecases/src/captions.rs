@@ -87,6 +87,114 @@ pub fn cues_to_srt(cues: &[CaptionCue]) -> String {
     out
 }
 
+
+/// Group transcript words into caption cues: a new cue starts after a long
+/// pause, when the cue runs long, or when the next word would overflow the
+/// line. Cue ends are extended to a readable minimum duration.
+pub fn words_to_cues(words: &[snapshort_edit::Word]) -> Vec<CaptionCue> {
+    const MAX_CUE_US: i64 = 7_000_000;
+    const MAX_PAUSE_US: i64 = 800_000;
+    const MAX_CHARS: usize = 42;
+    const MIN_CUE_US: i64 = 400_000;
+
+    let mut cues: Vec<CaptionCue> = Vec::new();
+    let mut text = String::new();
+    let mut start_us: i64 = 0;
+    let mut end_us: i64 = 0;
+    for word in words {
+        let word_text = word.text.trim();
+        if word_text.is_empty() {
+            continue;
+        }
+        let flush = !text.is_empty()
+            && (word.start_us - end_us >= MAX_PAUSE_US
+                || word.start_us - start_us >= MAX_CUE_US
+                || text.len() + 1 + word_text.len() > MAX_CHARS);
+        if flush || text.is_empty() {
+            if !text.is_empty() {
+                cues.push(CaptionCue {
+                    start_us,
+                    end_us: end_us.max(start_us + MIN_CUE_US),
+                    text: std::mem::take(&mut text),
+                });
+            }
+            start_us = word.start_us;
+        }
+        if !text.is_empty() {
+            text.push(' ');
+        }
+        text.push_str(word_text);
+        end_us = word.end_us.max(word.start_us);
+    }
+    if !text.is_empty() {
+        cues.push(CaptionCue {
+            start_us,
+            end_us: end_us.max(start_us + MIN_CUE_US),
+            text,
+        });
+    }
+    cues
+}
+
+/// Edit commands that place cues as text clips on the first unlocked text
+/// track (creating a "Captions" track when none exists). Shared by SRT
+/// import and ASR caption generation so both land identically.
+pub fn caption_clip_commands(
+    timeline: &miniter_domain::Timeline,
+    cues: &[CaptionCue],
+) -> Vec<miniter_usecases::EditCommand> {
+    use miniter_domain::{
+        BlendMode, Clip, ClipId, ClipKind, MediaDuration, TextOverlay, TextStyle, Timestamp,
+        TrackId, TrackKind,
+    };
+    let mut cmds = Vec::with_capacity(cues.len() + 1);
+    let text_track_id = match timeline
+        .tracks
+        .iter()
+        .find(|t| t.kind == TrackKind::Text && !t.locked)
+        .map(|t| t.id)
+    {
+        Some(id) => id,
+        None => {
+            let id = TrackId::new();
+            cmds.push(miniter_usecases::EditCommand::AddTrack {
+                kind: TrackKind::Text,
+                name: "Captions".to_string(),
+                track_id: Some(id),
+            });
+            id
+        }
+    };
+    for cue in cues {
+        let duration_us = (cue.end_us - cue.start_us).max(100_000);
+        let duration = MediaDuration::from_micros(duration_us);
+        cmds.push(miniter_usecases::EditCommand::AddClip {
+            track_id: text_track_id,
+            clip: Clip {
+                id: ClipId::new(),
+                timeline_start: Timestamp(cue.start_us.max(0)),
+                timeline_duration: duration,
+                source_start: MediaDuration::ZERO,
+                source_end: duration,
+                source_total_duration: duration,
+                speed: 1.0,
+                volume: 1.0,
+                opacity: 1.0,
+                muted: false,
+                transition_in: None,
+                transition_out: None,
+                kind: ClipKind::Text(TextOverlay {
+                    text: cue.text.clone(),
+                    style: TextStyle::default(),
+                }),
+                keyframes: Default::default(),
+                blend_mode: BlendMode::Normal,
+            },
+        });
+    }
+    cmds
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -105,6 +213,26 @@ mod tests {
         assert_eq!(cues.len(), 1);
         assert_eq!(cues[0].start_us, 5_000_000);
         assert_eq!(cues[0].text, "VTT cue");
+    }
+
+    #[test]
+    fn words_group_into_cues() {
+        let words = vec![
+            snapshort_edit::Word::new("Ask", 0, 300_000),
+            snapshort_edit::Word::new("not", 350_000, 600_000),
+            // 1.2 s pause: new cue.
+            snapshort_edit::Word::new("what", 1_800_000, 2_100_000),
+            snapshort_edit::Word::new("your", 2_150_000, 2_400_000),
+            snapshort_edit::Word::new("country", 2_500_000, 2_900_000),
+        ];
+        let cues = words_to_cues(&words);
+        assert_eq!(cues.len(), 2);
+        assert_eq!(cues[0].text, "Ask not");
+        assert_eq!(cues[0].start_us, 0);
+        assert_eq!(cues[0].end_us, 600_000);
+        assert_eq!(cues[1].text, "what your country");
+        assert_eq!(cues[1].start_us, 1_800_000);
+        assert!(words_to_cues(&[]).is_empty());
     }
 
     #[test]

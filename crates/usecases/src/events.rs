@@ -142,6 +142,11 @@ pub enum AppEvent {
         message: String,
     },
 
+    /// Transcript word count changed (ASR, speech-run derive, or import).
+    TranscriptChanged {
+        count: usize,
+    },
+
     /// The master audio chain changed (effects added, reordered or cleared).
     AudioChainChanged {
         chain: Vec<AudioEffectData>,

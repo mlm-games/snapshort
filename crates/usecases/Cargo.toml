@@ -7,6 +7,7 @@ edition.workspace = true
 miniter-domain.workspace = true
 miniter-usecases.workspace = true
 snapshort-infra-media.workspace = true
+snapshort-edit.workspace = true
 
 flume.workspace = true
 
