@@ -545,15 +545,6 @@ pub fn track_lane(
             let store = store.clone();
             let scroll_state_xy = scroll_state_xy.clone();
             move |event: DropEvent| {
-                #[cfg(target_arch = "wasm32")]
-                web_sys::console::log_1(&wasm_bindgen::JsValue::from_str(&format!(
-                    "DBG drop posx={:.0} trim={} roll={} clip={} slip={}",
-                    event.position.x,
-                    event.payload.downcast_ref::<TrimPayload>().is_some(),
-                    event.payload.downcast_ref::<RollPayload>().is_some(),
-                    event.payload.downcast_ref::<ClipDragPayload>().is_some(),
-                    event.payload.downcast_ref::<SlipPayload>().is_some()
-                )));
                 store.state.drag_hover_track.set(None);
                 let (scroll_x, _scroll_y) = scroll_state_xy.get();
 
