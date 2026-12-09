@@ -51,6 +51,7 @@ pub const PANEL_CAPTIONS: PanelId = 12;
 pub const PANEL_MARKERS: PanelId = 13;
 pub const PANEL_TRANSITIONS: PanelId = 14;
 pub const PANEL_TEXT_STYLES: PanelId = 15;
+pub const PANEL_SPEED: PanelId = 16;
 
 /// Create all dockable panels with their content factories
 pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
@@ -188,6 +189,15 @@ pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
             content: {
                 let store = store.clone();
                 Rc::new(move || text_styles_panel_content(store.clone()))
+            },
+        },
+        DockPanel {
+            id: PANEL_SPEED,
+            icon: Some('\u{E9E4}'),
+            title: "Speed".into(),
+            content: {
+                let store = store.clone();
+                Rc::new(move || speed_panel_content(store.clone()))
             },
         },
     ]
@@ -1528,6 +1538,544 @@ fn text_styles_panel_content(store: Rc<Store>) -> View {
         ),
     )
 }
+
+const SPEED_LOG_MIN: f32 = -4.0;
+const SPEED_LOG_MAX: f32 = 4.0;
+
+fn speed_value_at_y(frac_y: f32) -> f32 {
+    let log = SPEED_LOG_MIN + frac_y.clamp(0.0, 1.0) * (SPEED_LOG_MAX - SPEED_LOG_MIN);
+    2f32.powf(log).clamp(0.0625, 16.0)
+}
+
+fn frac_y_for_speed(speed: f32) -> f32 {
+    let log = speed.max(0.0625).log2().clamp(SPEED_LOG_MIN, SPEED_LOG_MAX);
+    (log - SPEED_LOG_MIN) / (SPEED_LOG_MAX - SPEED_LOG_MIN)
+}
+
+fn speed_plot_rect(w: f32, h: f32) -> (f32, f32, f32, f32) {
+    (w * 0.10, h * 0.08, w * 0.98, h * 0.88)
+}
+
+fn speed_key_index(clip: &Clip, offset_us: i64) -> Option<usize> {
+    clip.keyframes
+        .keyframes
+        .iter()
+        .position(|k| k.param == "speed" && k.offset.as_micros() == offset_us)
+}
+
+fn speed_panel_content(store: Rc<Store>) -> View {
+    let th = theme();
+    let clip_id = store.state.selected_clip_id.get();
+    let timeline = store.state.timeline.get();
+    let clip = clip_id
+        .zip(timeline.as_ref())
+        .and_then(|(id, tl)| tl.tracks.iter().find_map(|t| t.clip_by_id(id)).cloned());
+    let Some(clip) = clip else {
+        return placeholder_panel(
+            "No clip selected",
+            "Select a video or audio clip to edit its speed curve.",
+            Icons::speed,
+        );
+    };
+    if !matches!(clip.kind, ClipKind::Video(_) | ClipKind::Audio(_)) {
+        return placeholder_panel(
+            "Speed needs video or audio",
+            "The selected clip has no speed curve to edit.",
+            Icons::speed,
+        );
+    }
+    let clip_id = clip.id;
+    let duration_us = clip.timeline_duration.as_micros().max(1);
+    let start_us = clip.timeline_start.0;
+    let playhead = store.state.playhead.get().0;
+    let base_speed = clip.speed as f32;
+    let speed_keys: Vec<(usize, i64, f32)> = clip
+        .keyframes
+        .keyframes
+        .iter()
+        .enumerate()
+        .filter(|(_, k)| k.param == "speed")
+        .map(|(i, k)| (i, k.offset.as_micros(), k.value))
+        .collect();
+    let selected_offset = store.state.speed_selected_offset.get();
+
+    let mut rows: Vec<View> = Vec::new();
+    rows.push(
+        Row(Modifier::new()
+            .fill_max_width()
+            .align_items(repose_core::AlignItems::CENTER))
+        .child(vec![
+            Text(super::timeline::geometry::clip_label(&clip))
+                .size(th.typography.title_small)
+                .color(th.on_surface),
+            Box(Modifier::new().flex_grow(1.0)),
+            Text(super::timeline::geometry::format_ruler_time(duration_us))
+                .size(th.typography.body_small)
+                .color(th.on_surface_variant),
+        ]),
+    );
+    rows.push(v_spacer(8.0));
+
+    let draw_clip = clip.clone();
+    let graph_down_store = store.clone();
+    let graph_move_store = store.clone();
+    let graph_up_store = store.clone();
+    let graph_draw_store = store.clone();
+    let graph = Box(Modifier::new()
+        .fill_max_width()
+        .height(Dp(180.0))
+        .background(th.surface_container_highest.with_alpha(120))
+        .border(Dp(1.0), th.outline_variant, Dp(6.0))
+        .clip_rounded(Dp(6.0))
+        .on_pointer_down(move |event| {
+            let pos = event.position;
+            let (w, h) = *graph_down_store.state.speed_graph_px.borrow();
+            if w <= 0.0 || h <= 0.0 {
+                return;
+            }
+            let (x0, y0, x1, y1) = speed_plot_rect(w, h);
+            let frac_x = ((pos.x - x0) / (x1 - x0)).clamp(0.0, 1.0);
+            let frac_y = ((y1 - pos.y) / (y1 - y0)).clamp(0.0, 1.0);
+            let offset_us = (frac_x * duration_us as f32).round() as i64;
+            match speed_keys_nearest(&draw_clip, pos, w, h, duration_us) {
+                Some((_, key_offset)) => {
+                    graph_down_store
+                        .state
+                        .speed_drag
+                        .borrow_mut()
+                        .replace((clip_id, key_offset));
+                    graph_down_store.state.speed_selected_offset.set(Some(key_offset));
+                }
+                None => {
+                    let value = speed_value_at_y(frac_y);
+                    graph_down_store.dispatch_edit(EditCommand::AddKeyframe {
+                        clip_id,
+                        keyframe: miniter_domain::Keyframe {
+                            param: "speed".to_string(),
+                            offset: MediaDuration::from_micros(offset_us),
+                            value,
+                            easing: Default::default(),
+                        },
+                    });
+                    graph_down_store
+                        .state
+                        .speed_drag
+                        .borrow_mut()
+                        .replace((clip_id, offset_us));
+                    graph_down_store.state.speed_selected_offset.set(Some(offset_us));
+                }
+            }
+        })
+        .on_pointer_move(move |event| {
+            let drag = graph_move_store.state.speed_drag.borrow().clone();
+            let Some((drag_clip, drag_offset)) = drag else {
+                return;
+            };
+            if drag_clip != clip_id {
+                return;
+            }
+            let (w, h) = *graph_move_store.state.speed_graph_px.borrow();
+            if w <= 0.0 || h <= 0.0 {
+                return;
+            }
+            let (x0, y0, x1, y1) = speed_plot_rect(w, h);
+            let pos = event.position;
+            let frac_x = ((pos.x - x0) / (x1 - x0)).clamp(0.0, 1.0);
+            let frac_y = ((y1 - pos.y) / (y1 - y0)).clamp(0.0, 1.0);
+            let new_offset = (frac_x * duration_us as f32).round() as i64;
+            let new_value = speed_value_at_y(frac_y);
+            let Some(timeline_now) = graph_move_store.state.timeline.get() else {
+                return;
+            };
+            let Some(clip_now) = timeline_now
+                .tracks
+                .iter()
+                .find_map(|t| t.clip_by_id(clip_id))
+            else {
+                return;
+            };
+            let Some(index) = speed_key_index(clip_now, drag_offset) else {
+                return;
+            };
+            let old_easing = clip_now.keyframes.keyframes[index].easing;
+            graph_move_store.dispatch_edit_labeled(
+                "Speed key",
+                EditCommand::UpdateKeyframe {
+                    clip_id,
+                    index,
+                    keyframe: miniter_domain::Keyframe {
+                        param: "speed".to_string(),
+                        offset: MediaDuration::from_micros(new_offset),
+                        value: new_value,
+                        easing: old_easing,
+                    },
+                },
+            );
+            *graph_move_store.state.speed_drag.borrow_mut() = Some((clip_id, new_offset));
+            graph_move_store.state.speed_selected_offset.set(Some(new_offset));
+        })
+        .on_pointer_up(move |_| {
+            *graph_up_store.state.speed_drag.borrow_mut() = None;
+        }))
+    .child(repose_canvas::Canvas(
+        Modifier::new().fill_max_size(),
+        move |scope: &mut repose_canvas::DrawScope| {
+            *graph_draw_store.state.speed_graph_px.borrow_mut() =
+                (scope.size.width, scope.size.height);
+            draw_speed_graph(
+                scope,
+                &draw_clip,
+                duration_us,
+                start_us,
+                playhead,
+                selected_offset,
+            );
+        },
+    ));
+    rows.push(graph);
+    rows.push(v_spacer(4.0));
+    rows.push(
+        Text("Drag points to retime. Click empty graph to add a key.")
+            .size(th.typography.body_small)
+            .color(th.on_surface_variant),
+    );
+    rows.push(v_spacer(10.0));
+
+    let mut preset_row: Vec<View> = Vec::new();
+    for (label, value) in [
+        ("0.25x slow-mo", 0.25f64),
+        ("0.5x", 0.5),
+        ("1x normal", 1.0),
+        ("2x", 2.0),
+        ("4x", 4.0),
+    ] {
+        let store_btn = store.clone();
+        let key_indices: Vec<usize> = speed_keys.iter().map(|(i, _, _)| *i).collect();
+        preset_row.push(material3::TextButton(
+            Modifier::new(),
+            move || {
+                let mut cmds: Vec<EditCommand> = Vec::new();
+                let mut desc = key_indices.clone();
+                desc.sort_unstable_by(|a, b| b.cmp(a));
+                for idx in desc {
+                    cmds.push(EditCommand::RemoveKeyframe {
+                        clip_id,
+                        index: idx,
+                    });
+                }
+                cmds.push(EditCommand::SetClipSpeed {
+                    clip_id,
+                    speed: value,
+                });
+                crate::views::timeline::geometry::dispatch_batch(&store_btn, "Speed preset", cmds);
+            },
+            Default::default(),
+            move || Text(label.to_string()).size(th.typography.label_small),
+        ));
+    }
+    rows.push(
+        FlowRow(
+            Modifier::new().fill_max_width(),
+            repose_ui::FlowRowConfig::default(),
+        )
+        .child(preset_row),
+    );
+
+    let remove_enabled = selected_offset
+        .map(|off| speed_key_index(&clip, off).is_some())
+        .unwrap_or(false);
+    rows.push(
+        Row(Modifier::new()
+            .fill_max_width()
+            .align_items(repose_core::AlignItems::CENTER))
+        .child(vec![
+            material3::TextButton(
+                Modifier::new(),
+                {
+                    let store = store.clone();
+                    move || {
+                        let Some(off) = store.state.speed_selected_offset.get() else {
+                            return;
+                        };
+                        let Some(tl) = store.state.timeline.get() else {
+                            return;
+                        };
+                        let Some(c) = tl
+                            .tracks
+                            .iter()
+                            .find_map(|t| t.clip_by_id(clip_id))
+                        else {
+                            return;
+                        };
+                        if let Some(index) = speed_key_index(c, off) {
+                            store.dispatch_edit(EditCommand::RemoveKeyframe {
+                                clip_id,
+                                index,
+                            });
+                            store.state.speed_selected_offset.set(None);
+                        }
+                    }
+                },
+                material3::ButtonConfig {
+                    enabled: remove_enabled,
+                    ..Default::default()
+                },
+                || {
+                    Row(Modifier::new().align_items(repose_core::AlignItems::CENTER)).child((
+                        Icon(Icons::close).size(Sp(14.0)),
+                        h_spacer(4.0),
+                        Text("Remove key").size(th.typography.label_small),
+                    ))
+                },
+            ),
+            Box(Modifier::new().flex_grow(1.0)),
+            material3::TextButton(
+                Modifier::new(),
+                {
+                    let store = store.clone();
+                    let clip_for_key = clip.clone();
+                    move || {
+                        let local = (store.state.playhead.get().0 - start_us).clamp(0, duration_us);
+                        let evaluated = clip_for_key
+                            .keyframes
+                            .evaluate("speed", MediaDuration::from_micros(local))
+                            .unwrap_or(clip_for_key.speed as f32);
+                        store.dispatch_edit(EditCommand::AddKeyframe {
+                            clip_id,
+                            keyframe: miniter_domain::Keyframe {
+                                param: "speed".to_string(),
+                                offset: MediaDuration::from_micros(local),
+                                value: evaluated.clamp(0.0625, 16.0),
+                                easing: Default::default(),
+                            },
+                        });
+                        store.state.speed_selected_offset.set(Some(local));
+                    }
+                },
+                Default::default(),
+                || {
+                    Row(Modifier::new().align_items(repose_core::AlignItems::CENTER)).child((
+                        Icon(Icons::diamond).size(Sp(14.0)),
+                        h_spacer(4.0),
+                        Text("Key at playhead").size(th.typography.label_small),
+                    ))
+                },
+            ),
+        ]),
+    );
+
+    if speed_keys.is_empty() {
+        rows.push(v_spacer(6.0));
+        rows.push(
+            Row(Modifier::new()
+                .fill_max_width()
+                .align_items(repose_core::AlignItems::CENTER))
+            .child(vec![
+                Text("Base speed")
+                    .size(th.typography.body_small)
+                    .color(th.on_surface_variant),
+                h_spacer(8.0),
+                material3::Slider(
+                    base_speed,
+                    (0.1, 4.0),
+                    Some(0.05),
+                    {
+                        let store = store.clone();
+                        move |v| {
+                            store.dispatch_edit_labeled(
+                                "Speed",
+                                EditCommand::SetClipSpeed {
+                                    clip_id,
+                                    speed: v as f64,
+                                },
+                            );
+                        }
+                    },
+                    Default::default(),
+                )
+                .modifier(Modifier::new().flex_grow(1.0)),
+                h_spacer(8.0),
+                Text(format!("{base_speed:.2}x"))
+                    .size(th.typography.body_small)
+                    .color(th.on_surface),
+            ]),
+        );
+    }
+
+    if !speed_keys.is_empty() {
+        rows.push(v_spacer(10.0));
+        rows.push(
+            Text("Speed keys")
+                .size(th.typography.label_large)
+                .color(th.on_surface),
+        );
+        rows.push(v_spacer(4.0));
+        for (_, offset_us, value) in &speed_keys {
+            let at_us = start_us + *offset_us;
+            let selected = selected_offset == Some(*offset_us);
+            let store_row = store.clone();
+            rows.push(
+                Row(Modifier::new()
+                    .fill_max_width()
+                    .height(Dp(26.0))
+                    .padding_values(repose_core::PaddingValues {
+                        left: Dp(6.0),
+                        right: Dp(6.0),
+                        top: Dp(2.0),
+                        bottom: Dp(2.0),
+                    })
+                    .background(if selected {
+                        th.primary_container
+                    } else {
+                        th.surface_container_highest.with_alpha(80)
+                    })
+                    .clip_rounded(Dp(4.0))
+                    .align_items(repose_core::AlignItems::CENTER)
+                    .clickable()
+                    .on_pointer_down(move |_| {
+                        store_row.state.playhead.set(Timestamp(at_us));
+                        store_row.dispatch_playback(PlaybackCommand::Seek {
+                            timestamp: Timestamp(at_us),
+                        });
+                    }))
+                .child(vec![
+                    Icon(Icons::diamond).size(Sp(12.0)).color(th.primary),
+                    h_spacer(6.0),
+                    Text(super::timeline::geometry::format_ruler_time(at_us))
+                        .size(th.typography.body_small)
+                        .color(th.primary),
+                    h_spacer(8.0),
+                    Text(format!("{value:.2}x"))
+                        .size(th.typography.body_small)
+                        .color(th.on_surface),
+                ]),
+            );
+            rows.push(v_spacer(3.0));
+        }
+    }
+
+    PanelSurface(
+        ScrollArea(
+            Modifier::new().fill_max_size(),
+            remember_scroll_state("speed_scroll"),
+            Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
+        ),
+    )
+}
+
+fn speed_keys_nearest(
+    clip: &Clip,
+    pos: repose_core::Vec2,
+    w: f32,
+    h: f32,
+    duration_us: i64,
+) -> Option<(usize, i64)> {
+    let (x0, y0, x1, y1) = speed_plot_rect(w, h);
+    let mut best: Option<(f32, usize, i64)> = None;
+    for (index, key) in clip
+        .keyframes
+        .keyframes
+        .iter()
+        .enumerate()
+        .filter(|(_, k)| k.param == "speed")
+    {
+        let kx = x0 + (key.offset.as_micros() as f32 / duration_us as f32) * (x1 - x0);
+        let ky = y1 - frac_y_for_speed(key.value) * (y1 - y0);
+        let dist = ((pos.x - kx).powi(2) + (pos.y - ky).powi(2)).sqrt();
+        if dist <= 22.0 && best.as_ref().map(|(d, _, _)| dist < *d).unwrap_or(true) {
+            best = Some((dist, index, key.offset.as_micros()));
+        }
+    }
+    best.map(|(_, i, o)| (i, o))
+}
+
+fn draw_speed_graph(
+    scope: &mut repose_canvas::DrawScope,
+    clip: &Clip,
+    duration_us: i64,
+    start_us: i64,
+    playhead_us: i64,
+    selected_offset: Option<i64>,
+) {
+    let w = scope.size.width;
+    let h = scope.size.height;
+    let (x0, y0, x1, y1) = speed_plot_rect(w, h);
+    let th = theme();
+    let grid = th.outline_variant;
+    let label_color = th.on_surface_variant;
+
+    for speed in [0.25f32, 0.5, 1.0, 2.0, 4.0, 8.0] {
+        let y = y1 - frac_y_for_speed(speed) * (y1 - y0);
+        scope.draw_line(
+            repose_core::Vec2 { x: x0, y },
+            repose_core::Vec2 { x: x1, y },
+            grid,
+            repose_core::Px(1.0),
+            repose_core::StrokeCap::Round,
+        );
+        scope.draw_text(
+            format!("{speed}"),
+            repose_core::Vec2 { x: 2.0, y: y - 8.0 },
+            label_color,
+            repose_core::Px(20.0),
+        );
+    }
+
+    let to_px = |offset_us: i64, value: f32| -> repose_core::Vec2 {
+        repose_core::Vec2 {
+            x: x0 + (offset_us as f32 / duration_us.max(1) as f32) * (x1 - x0),
+            y: y1 - frac_y_for_speed(value) * (y1 - y0),
+        }
+    };
+    let speed_at = |t_us: i64| -> f32 {
+        clip.keyframes
+            .evaluate("speed", MediaDuration::from_micros(t_us))
+            .unwrap_or(clip.speed as f32)
+            .clamp(0.0625, 16.0)
+    };
+
+    let steps = 72;
+    let mut prev = to_px(0, speed_at(0));
+    for i in 1..=steps {
+        let t = (duration_us as f32 * i as f32 / steps as f32).round() as i64;
+        let p = to_px(t, speed_at(t));
+        scope.draw_line(prev, p, th.primary, repose_core::Px(3.0), repose_core::StrokeCap::Round);
+        prev = p;
+    }
+
+    for key in clip
+        .keyframes
+        .keyframes
+        .iter()
+        .filter(|k| k.param == "speed")
+    {
+        let center = to_px(key.offset.as_micros(), key.value);
+        let selected = selected_offset == Some(key.offset.as_micros());
+        let radius = if selected { 9.0 } else { 7.0 };
+        scope.draw_circle(center, radius, th.primary);
+        scope.draw_circle_stroke(
+            center,
+            radius,
+            th.on_primary,
+            repose_core::Px(2.5),
+            repose_core::StrokeCap::Round,
+            repose_core::StrokeCap::Round,
+        );
+    }
+
+    let local = playhead_us - start_us;
+    if local >= 0 && local <= duration_us {
+        let x = x0 + (local as f32 / duration_us.max(1) as f32) * (x1 - x0);
+        scope.draw_line(
+            repose_core::Vec2 { x, y: y0 },
+            repose_core::Vec2 { x, y: y1 },
+            colors::PLAYHEAD,
+            repose_core::Px(2.0),
+            repose_core::StrokeCap::Round,
+        );
+    }
+}
+
 
 fn inspector_panel_content(store: Rc<Store>) -> View {
     inspector::inspector_panel(store)
