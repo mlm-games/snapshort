@@ -37,6 +37,41 @@ fn asset_for_path(
         .cloned()
 }
 
+/// Drag payload for a grab on a clip edge: a roll when the Roll tool is
+/// active and a contiguous neighbour shares the cut, otherwise a trim.
+/// Used by the edge handle overlays and by the body drag start (the
+/// overlays are absolute-positioned and do not reliably win hit-testing,
+/// so the body itself must recognise edge grabs).
+fn edge_drag_payload(store: &Store, clip_id: ClipId, is_start: bool) -> Option<DragPayload> {
+    if store.state.timeline_tool.get() == TimelineTool::Roll
+        && let Some(timeline) = store.state.timeline.get()
+        && let Some((left_id, right_id)) =
+            super::geometry::contiguous_neighbor(&timeline, clip_id, is_start)
+    {
+        let cut_us = if is_start {
+            timeline
+                .tracks
+                .iter()
+                .find_map(|t| t.clip_by_id(right_id))
+                .map(|c| c.timeline_start.0)
+                .unwrap_or(0)
+        } else {
+            timeline
+                .tracks
+                .iter()
+                .find_map(|t| t.clip_by_id(left_id))
+                .map(|c| c.timeline_end().0)
+                .unwrap_or(0)
+        };
+        return Some(as_drag_payload(RollPayload {
+            left_id,
+            right_id,
+            cut_us,
+        }));
+    }
+    Some(as_drag_payload(TrimPayload { clip_id, is_start }))
+}
+
 fn kind_icon(kind: TrackKind) -> repose_material::Symbol {
     match kind {
         TrackKind::Video => Icons::movie,
@@ -153,16 +188,26 @@ pub fn clip_view(
             if locked {
                 return None;
             }
-            match store_for_body_drag.state.timeline_tool.get() {
-                TimelineTool::Blade | TimelineTool::Roll => return None,
-                _ => {}
+            let tool = store_for_body_drag.state.timeline_tool.get();
+            if tool == TimelineTool::Blade {
+                return None;
             }
             // `DragStart.position` is window physical px; the clip's leading
             // edge and the offset derived from it are logical points.
             let (scroll_x, _) = scroll_for_drag.get();
             let pointer_dp = px_to_points(event.position.x);
             let clip_window_dp = panel_origin.x + TRACK_HEADER_WIDTH + x - px_to_points(scroll_x);
-            let grab_offset_us = scale.x_to_us((pointer_dp - clip_window_dp).max(0.0));
+            let grab_dp = (pointer_dp - clip_window_dp).max(0.0);
+            let grab_offset_us = scale.x_to_us(grab_dp);
+            if grab_dp <= TRIM_HANDLE_WIDTH {
+                return edge_drag_payload(&store_for_body_drag, clip_id, true);
+            }
+            if grab_dp >= render_w - TRIM_HANDLE_WIDTH {
+                return edge_drag_payload(&store_for_body_drag, clip_id, false);
+            }
+            if tool == TimelineTool::Roll {
+                return None;
+            }
             if store_for_body_drag.state.timeline_tool.get() == TimelineTool::Slip {
                 return Some(as_drag_payload(SlipPayload {
                     clip_id,
@@ -226,27 +271,7 @@ pub fn clip_view(
             if locked {
                 return None;
             }
-            if store_for_left_trim.state.timeline_tool.get() == TimelineTool::Roll
-                && let Some(timeline) = store_for_left_trim.state.timeline.get()
-                && let Some((left_id, right_id)) =
-                    super::geometry::contiguous_neighbor(&timeline, clip_id, true)
-            {
-                let cut_us = timeline
-                    .tracks
-                    .iter()
-                    .find_map(|t| t.clip_by_id(right_id))
-                    .map(|c| c.timeline_start.0)
-                    .unwrap_or(0);
-                return Some(as_drag_payload(RollPayload {
-                    left_id,
-                    right_id,
-                    cut_us,
-                }));
-            }
-            Some(as_drag_payload(TrimPayload {
-                clip_id,
-                is_start: true,
-            }))
+            edge_drag_payload(&store_for_left_trim, clip_id, true)
         })
         .on_drag_end(move |_| {}));
 
@@ -267,27 +292,7 @@ pub fn clip_view(
             if locked {
                 return None;
             }
-            if store_for_right_trim.state.timeline_tool.get() == TimelineTool::Roll
-                && let Some(timeline) = store_for_right_trim.state.timeline.get()
-                && let Some((left_id, right_id)) =
-                    super::geometry::contiguous_neighbor(&timeline, clip_id, false)
-            {
-                let cut_us = timeline
-                    .tracks
-                    .iter()
-                    .find_map(|t| t.clip_by_id(left_id))
-                    .map(|c| c.timeline_end().0)
-                    .unwrap_or(0);
-                return Some(as_drag_payload(RollPayload {
-                    left_id,
-                    right_id,
-                    cut_us,
-                }));
-            }
-            Some(as_drag_payload(TrimPayload {
-                clip_id,
-                is_start: false,
-            }))
+            edge_drag_payload(&store_for_right_trim, clip_id, false)
         })
         .on_drag_end(move |_| {}));
 
