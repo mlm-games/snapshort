@@ -200,6 +200,10 @@ pub fn clip_view(
             let grab_dp = (pointer_dp - clip_window_dp).max(0.0);
             let grab_offset_us = scale.x_to_us(grab_dp);
             let edge_zone = (render_w * 0.20).clamp(12.0, 40.0);
+            store_for_body_drag.state.status_msg.set(format!(
+                "DBG ptr={pointer_dp:.0} clipwin={clip_window_dp:.0} grab={grab_dp:.0} render_w={render_w:.0} zone={edge_zone:.0} posx={:.0}",
+                event.position.x
+            ));
             if grab_dp <= edge_zone {
                 return edge_drag_payload(&store_for_body_drag, clip_id, true);
             }
