@@ -22,7 +22,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-fn flag_get(store: &Store, key: &str) -> bool {
+pub(crate) fn flag_get(store: &Store, key: &str) -> bool {
     store
         .state
         .inspector_flags
@@ -32,7 +32,7 @@ fn flag_get(store: &Store, key: &str) -> bool {
         .unwrap_or(false)
 }
 
-fn flag_set(store: &Store, key: &str, val: bool) {
+pub(crate) fn flag_set(store: &Store, key: &str, val: bool) {
     store
         .state
         .inspector_flags

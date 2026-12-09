@@ -175,6 +175,14 @@ impl Session {
     pub fn services(&self) -> &Services {
         &self.services
     }
+    pub fn templates_dir(&self) -> std::path::PathBuf {
+        self.data_dir().join("templates")
+    }
+
+    pub fn emit_templates_changed(&self, names: Vec<String>, message: String) {
+        self.event_bus.emit(AppEvent::TemplatesChanged { names, message });
+    }
+
     pub fn data_dir(&self) -> &std::path::Path {
         &self.services.data_dir
     }

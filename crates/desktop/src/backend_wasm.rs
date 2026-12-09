@@ -46,6 +46,14 @@ fn image_ext(name: &str) -> bool {
         .any(|e| name.ends_with(e))
 }
 
+enum TemplateMsg {
+    Listed(Vec<String>),
+    Saved(String),
+    Deleted(String),
+    Loaded(String, Option<Vec<u8>>),
+    Failed(String),
+}
+
 pub struct WasmBackend {
     editor: Option<EditorState>,
     assets: HashMap<AssetId, Asset>,
@@ -58,6 +66,8 @@ pub struct WasmBackend {
     last_tick: Option<web_time::Instant>,
     tick_acc_us: i64,
     restore_rx: flume::Receiver<Vec<u8>>,
+    template_tx: flume::Sender<TemplateMsg>,
+    template_rx: flume::Receiver<TemplateMsg>,
     status_tx: flume::Sender<String>,
     status_rx: flume::Receiver<String>,
     last_autosave: Option<web_time::Instant>,
@@ -66,6 +76,7 @@ pub struct WasmBackend {
 impl WasmBackend {
     pub fn new(restore_rx: flume::Receiver<Vec<u8>>) -> Self {
         let (status_tx, status_rx) = flume::unbounded();
+        let (template_tx, template_rx) = flume::unbounded();
         Self {
             editor: None,
             assets: HashMap::new(),
@@ -76,6 +87,8 @@ impl WasmBackend {
             last_tick: None,
             tick_acc_us: 0,
             restore_rx,
+            template_tx,
+            template_rx,
             status_tx,
             status_rx,
             last_autosave: None,
@@ -96,6 +109,37 @@ impl WasmBackend {
         }
         if let Ok(data) = self.restore_rx.try_recv() {
             self.open_json(store, "autosave".to_string(), &data);
+        }
+        while let Ok(msg) = self.template_rx.try_recv() {
+            match msg {
+                TemplateMsg::Listed(names) => {
+                    store.handle_event(AppEvent::TemplatesChanged {
+                        names,
+                        message: String::new(),
+                    });
+                }
+                TemplateMsg::Saved(name) => {
+                    store.state.status_msg.set(format!("Template saved: {name}"));
+                    self.spawn_template_list();
+                }
+                TemplateMsg::Deleted(name) => {
+                    store.state.status_msg.set(format!("Template deleted: {name}"));
+                    self.spawn_template_list();
+                }
+                TemplateMsg::Loaded(name, Some(bytes)) => {
+                    self.open_json(store, name.clone(), &bytes);
+                    store.state.status_msg.set(format!("Template loaded: {name}"));
+                }
+                TemplateMsg::Loaded(name, None) => {
+                    store
+                        .state
+                        .status_msg
+                        .set(format!("Template not found: {name}"));
+                }
+                TemplateMsg::Failed(message) => {
+                    store.state.status_msg.set(message);
+                }
+            }
         }
         self.advance_playback(store);
         self.maybe_autosave(store);
@@ -191,6 +235,9 @@ impl WasmBackend {
             }
             BackendCommand::Select { .. } => {
                 // The web shell has no agent driving a selection.
+            }
+            BackendCommand::RunJson { id, params } if id.starts_with("template.") => {
+                self.handle_template_command(store, &id, &params);
             }
             BackendCommand::RunJson { .. } => {
                 // JSON commands run on the native session.
@@ -687,6 +734,100 @@ impl WasmBackend {
                 .state
                 .status_msg
                 .set(format!("Caption import failed: {e}")),
+        }
+    }
+
+    fn spawn_template_list(&self) {
+        let tx = self.template_tx.clone();
+        web_workers::spawn_async_unified(move || async move {
+            let names = crate::wasm_persist::list_templates().await;
+            let _ = tx.send(TemplateMsg::Listed(names));
+        });
+    }
+
+    fn handle_template_command(
+        &mut self,
+        store: &Store,
+        id: &str,
+        params: &serde_json::Value,
+    ) {
+        let name = params
+            .get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        match id {
+            "template.list" => self.spawn_template_list(),
+            "template.save" => {
+                if name.is_empty() || name.contains('/') || name.contains("\\") || name.contains("..") {
+                    store
+                        .state
+                        .status_msg
+                        .set("Template name must be a plain file name".into());
+                    return;
+                }
+                if self.editor.is_none() {
+                    store.state.status_msg.set("No project open".into());
+                    return;
+                }
+                let markers: Vec<TimelineMarkerData> = store
+                    .state
+                    .timeline_markers
+                    .get()
+                    .into_iter()
+                    .map(|m| TimelineMarkerData {
+                        timestamp_us: m.timestamp_us,
+                        label: m.label,
+                        color: m.color,
+                        duration_us: 0,
+                    })
+                    .collect();
+                let Some(bytes) = self.serialize_snapshot(markers) else {
+                    store.state.status_msg.set("No project open".into());
+                    return;
+                };
+                let tx = self.template_tx.clone();
+                web_workers::spawn_async_unified(move || async move {
+                    match crate::wasm_persist::save_template(&name, &bytes).await {
+                        Ok(()) => {
+                            let _ = tx.send(TemplateMsg::Saved(name));
+                        }
+                        Err(e) => {
+                            let _ = tx.send(TemplateMsg::Failed(format!(
+                                "Template save failed: {e}"
+                            )));
+                        }
+                    }
+                });
+            }
+            "template.instantiate" => {
+                let tx = self.template_tx.clone();
+                web_workers::spawn_async_unified(move || async move {
+                    let bytes = crate::wasm_persist::load_template(&name).await;
+                    let _ = tx.send(TemplateMsg::Loaded(name, bytes));
+                });
+            }
+            "template.delete" => {
+                if name.is_empty() {
+                    store.state.status_msg.set("Template name is empty".into());
+                    return;
+                }
+                let tx = self.template_tx.clone();
+                web_workers::spawn_async_unified(move || async move {
+                    match crate::wasm_persist::delete_template(&name).await {
+                        Ok(()) => {
+                            let _ = tx.send(TemplateMsg::Deleted(name));
+                        }
+                        Err(e) => {
+                            let _ = tx.send(TemplateMsg::Failed(format!(
+                                "Template delete failed: {e}"
+                            )));
+                        }
+                    }
+                });
+            }
+            _ => {}
         }
     }
 

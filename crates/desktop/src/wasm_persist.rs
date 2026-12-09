@@ -6,11 +6,16 @@
 
 pub mod keys {
     pub const DIR_PROJECTS: &str = "projects";
+    pub const DIR_TEMPLATES: &str = "templates";
     pub const FILE_AUTOSAVE: &str = "autosave.json";
     pub const FILE_RECENT: &str = "recent.json";
 
     pub fn project_key(name: &str) -> String {
         format!("{DIR_PROJECTS}/{name}")
+    }
+
+    pub fn template_key(name: &str) -> String {
+        format!("{DIR_TEMPLATES}/{name}.snap")
     }
 }
 
@@ -19,7 +24,43 @@ pub async fn init() -> Result<(), String> {
     ropfs::ensure_dir(keys::DIR_PROJECTS)
         .await
         .map_err(|e| format!("OPFS init: {e}"))?;
+    ropfs::ensure_dir(keys::DIR_TEMPLATES)
+        .await
+        .map_err(|e| format!("OPFS init: {e}"))?;
     Ok(())
+}
+
+/// Write a named project template snapshot.
+pub async fn save_template(name: &str, data: &[u8]) -> Result<(), String> {
+    let key = keys::template_key(name);
+    ropfs::write(&key, data)
+        .await
+        .map_err(|e| format!("OPFS write {key}: {e}"))
+}
+
+/// Read a named template snapshot, if any.
+pub async fn load_template(name: &str) -> Option<Vec<u8>> {
+    ropfs::read(&keys::template_key(name)).await.ok()
+}
+
+/// Template names (file stems), sorted.
+pub async fn list_templates() -> Vec<String> {
+    let Ok(entries) = ropfs::list_dir(keys::DIR_TEMPLATES).await else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .into_iter()
+        .filter_map(|e| e.strip_suffix(".snap").map(str::to_string))
+        .collect();
+    names.sort();
+    names
+}
+
+/// Delete a named template.
+pub async fn delete_template(name: &str) -> Result<(), String> {
+    ropfs::remove(&keys::template_key(name))
+        .await
+        .map_err(|e| format!("OPFS remove template {name}: {e}"))
 }
 
 /// Write a project snapshot to browser storage.

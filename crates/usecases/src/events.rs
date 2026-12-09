@@ -135,6 +135,13 @@ pub enum AppEvent {
         markers: Vec<TimelineMarkerData>,
     },
 
+    /// The template library changed (or was listed). `message` carries a
+    /// human status line for save/delete/load, empty for a plain listing.
+    TemplatesChanged {
+        names: Vec<String>,
+        message: String,
+    },
+
     /// The master audio chain changed (effects added, reordered or cleared).
     AudioChainChanged {
         chain: Vec<AudioEffectData>,

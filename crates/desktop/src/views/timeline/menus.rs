@@ -813,7 +813,7 @@ pub fn window_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
     use repose_docking::PanelId;
 
     // (label, panel, icon, sibling panel whose tabs group hosts it)
-    let panels: [(&str, PanelId, repose_material::Symbol, PanelId); 18] = [
+    let panels: [(&str, PanelId, repose_material::Symbol, PanelId); 19] = [
         ("Project", PANEL_PROJECT, Icons::folder_open, PANEL_PROJECT),
         ("Media Browser", PANEL_MEDIA_BROWSER, Icons::search, PANEL_PROJECT),
         ("Source Monitor", PANEL_SOURCE_MONITOR, Icons::visibility, PANEL_PROJECT),
@@ -832,6 +832,7 @@ pub fn window_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
         ("Speed", PANEL_SPEED, Icons::speed, PANEL_INSPECTOR),
         ("Sounds", PANEL_SOUNDS, Icons::music_note, PANEL_TIMELINE),
         ("Stickers", PANEL_STICKERS, Icons::burst_mode, PANEL_TIMELINE),
+        ("Templates", PANEL_TEMPLATES, Icons::bookmark_add, PANEL_PROJECT),
     ];
 
     let mut items: Vec<DropdownMenuEntry> = Vec::with_capacity(panels.len() + 2);

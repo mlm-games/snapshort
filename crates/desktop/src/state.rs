@@ -70,6 +70,9 @@ pub struct AppState {
     /// Linkage: split video+audio twins select, move, trim and delete
     /// together (Concat's Linkage switch, on by default).
     pub timeline_linkage: repose_core::signal::Signal<bool>,
+    /// Template library names, refreshed by `template.list` and friends.
+    pub templates: repose_core::signal::Signal<Vec<String>>,
+    pub templates_requested: repose_core::signal::Signal<bool>,
     /// Latest stereo peaks (linear) with decay, for the timeline VU meter.
     pub meters: repose_core::signal::Signal<(f32, f32)>,
     pub timeline_meters: repose_core::signal::Signal<bool>,
@@ -268,6 +271,8 @@ impl Store {
                 timeline_tool: signal(TimelineTool::Select),
                 timeline_magnetic: signal(false),
                 timeline_linkage: signal(true),
+                templates: signal(Vec::new()),
+                templates_requested: signal(false),
                 meters: signal((0.0, 0.0)),
                 timeline_meters: signal(true),
                 preview_axis: signal(false),
@@ -1024,6 +1029,12 @@ impl Store {
                 self.state.status_msg.set("Stopped".into());
                 let (l, r) = self.state.meters.get();
                 self.state.meters.set((l * 0.3, r * 0.3));
+            }
+            AppEvent::TemplatesChanged { names, message } => {
+                self.state.templates.set(names);
+                if !message.is_empty() {
+                    self.state.status_msg.set(message);
+                }
             }
             AppEvent::Meters { left, right } => {
                 let (pl, pr) = self.state.meters.get();

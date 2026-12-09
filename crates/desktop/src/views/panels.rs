@@ -54,6 +54,7 @@ pub const PANEL_TEXT_STYLES: PanelId = 15;
 pub const PANEL_SPEED: PanelId = 16;
 pub const PANEL_SOUNDS: PanelId = 17;
 pub const PANEL_STICKERS: PanelId = 18;
+pub const PANEL_TEMPLATES: PanelId = 19;
 
 /// Create all dockable panels with their content factories
 pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
@@ -200,6 +201,15 @@ pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
             content: {
                 let store = store.clone();
                 Rc::new(move || speed_panel_content(store.clone()))
+            },
+        },
+        DockPanel {
+            id: PANEL_TEMPLATES,
+            icon: Some('\u{E598}'),
+            title: "Templates".into(),
+            content: {
+                let store = store.clone();
+                Rc::new(move || templates_panel_content(store.clone()))
             },
         },
         DockPanel {
@@ -2297,6 +2307,181 @@ fn stickers_panel_content(store: Rc<Store>) -> View {
         ScrollArea(
             Modifier::new().fill_max_size(),
             remember_scroll_state("stickers_scroll"),
+            Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
+        ),
+    )
+}
+
+fn templates_panel_content(store: Rc<Store>) -> View {
+    let th = theme();
+    if !store.state.templates_requested.get() {
+        store.state.templates_requested.set(true);
+        store.run_engine_command("template.list", serde_json::json!({}));
+    }
+    let names = store.state.templates.get();
+    let dirty = store.state.project_dirty.get();
+
+    let mut rows: Vec<View> = Vec::new();
+    rows.push(
+        Text("Save the current project setup as a template, then instantiate it anytime as a new project.")
+            .size(th.typography.body_small)
+            .color(th.on_surface_variant),
+    );
+    rows.push(v_spacer(10.0));
+
+    const NAME_FIELD_KEY: u64 = 0x54454D50;
+    let name_state = get_textfield_state(NAME_FIELD_KEY).unwrap_or_else(|| {
+        let st = Rc::new(RefCell::new(TextFieldState::new()));
+        set_textfield_state(NAME_FIELD_KEY, st.clone());
+        st
+    });
+    let store_save = store.clone();
+    let name_for_save = name_state.clone();
+    rows.push(
+        Row(Modifier::new()
+            .fill_max_width()
+            .align_items(repose_core::AlignItems::CENTER)
+            .gap(Dp(6.0)))
+        .child(vec![
+            BasicTextField(
+                name_state,
+                Modifier::new()
+                    .flex_grow(1.0)
+                    .height(Dp(32.0))
+                    .background(th.surface_variant.with_alpha(80))
+                    .border(Dp(1.0), th.outline, Dp(6.0))
+                    .padding(Dp(6.0)),
+                "Template name…",
+                TextFieldConfig::default(),
+            ),
+            material3::TextButton(
+                Modifier::new(),
+                move || {
+                    let name = name_for_save.borrow().text.trim().to_string();
+                    if name.is_empty() {
+                        store_save
+                            .state
+                            .status_msg
+                            .set("Name the template first".into());
+                        return;
+                    }
+                    store_save.run_engine_command(
+                        "template.save",
+                        serde_json::json!({ "name": name }),
+                    );
+                },
+                Default::default(),
+                || {
+                    Row(Modifier::new().align_items(repose_core::AlignItems::CENTER)).child((
+                        Icon(Icons::bookmark_add).size(Sp(16.0)),
+                        h_spacer(4.0),
+                        Text("Save template").size(th.typography.label_small),
+                    ))
+                },
+            ),
+        ]),
+    );
+    rows.push(v_spacer(12.0));
+
+    if names.is_empty() {
+        rows.push(
+            Text("No templates yet — save the current project above.")
+                .size(th.typography.body_small)
+                .color(th.on_surface_variant),
+        );
+    } else {
+        for name in &names {
+            let store_use = store.clone();
+            let store_del = store.clone();
+            let arm_key = format!("tpl_arm:{name}");
+            let armed = super::inspector::flag_get(&store, &arm_key);
+            let name_use = name.clone();
+            let name_del = name.clone();
+            rows.push(
+                Row(Modifier::new()
+                    .fill_max_width()
+                    .height(Dp(36.0))
+                    .padding_values(repose_core::PaddingValues {
+                        left: Dp(8.0),
+                        right: Dp(4.0),
+                        top: Dp(4.0),
+                        bottom: Dp(4.0),
+                    })
+                    .background(th.surface_container_highest.with_alpha(120))
+                    .clip_rounded(Dp(6.0))
+                    .align_items(repose_core::AlignItems::CENTER))
+                .child(vec![
+                    Icon(Icons::bookmark_add)
+                        .size(Sp(16.0))
+                        .color(th.primary),
+                    h_spacer(8.0),
+                    Text(name.clone())
+                        .size(th.typography.body_small)
+                        .color(th.on_surface)
+                        .single_line()
+                        .overflow_ellipsize()
+                        .modifier(Modifier::new().flex_grow(1.0)),
+                    material3::TextButton(
+                        Modifier::new(),
+                        move || {
+                            if dirty && !super::inspector::flag_get(&store_use, &arm_key) {
+                                super::inspector::flag_set(&store_use, &arm_key, true);
+                                store_use.state.status_msg.set(format!(
+                                    "Click Use again to replace the current project with `{name_use}`"
+                                ));
+                                return;
+                            }
+                            super::inspector::flag_set(&store_use, &arm_key, false);
+                            store_use.run_engine_command(
+                                "template.instantiate",
+                                serde_json::json!({ "name": name_use }),
+                            );
+                        },
+                        Default::default(),
+                        move || {
+                            Text(if armed { "Replace?" } else { "Use" })
+                                .size(th.typography.label_small)
+                        },
+                    ),
+                    material3::IconButton(
+                        Icon(Icons::close).size(Sp(16.0)).color(th.on_surface_variant),
+                        move || {
+                            store_del.run_engine_command(
+                                "template.delete",
+                                serde_json::json!({ "name": name_del }),
+                            );
+                        },
+                        Default::default(),
+                    ),
+                ]),
+            );
+            rows.push(v_spacer(4.0));
+        }
+    }
+
+    rows.push(v_spacer(6.0));
+    rows.push(
+        material3::TextButton(
+            Modifier::new(),
+            {
+                let store = store.clone();
+                move || store.run_engine_command("template.list", serde_json::json!({}))
+            },
+            Default::default(),
+            || {
+                Row(Modifier::new().align_items(repose_core::AlignItems::CENTER)).child((
+                    Icon(Icons::sync).size(Sp(14.0)),
+                    h_spacer(4.0),
+                    Text("Refresh list").size(th.typography.label_small),
+                ))
+            },
+        ),
+    );
+
+    PanelSurface(
+        ScrollArea(
+            Modifier::new().fill_max_size(),
+            remember_scroll_state("templates_scroll"),
             Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
         ),
     )
