@@ -2842,7 +2842,16 @@ fn sequences_panel_content(store: Rc<Store>) -> View {
                 .color(th.on_surface)
                 .single_line()
                 .overflow_ellipsize()
-                .modifier(Modifier::new().flex_grow(1.0)),
+                .modifier(Modifier::new().flex_grow(1.0))
+                .clickable()
+                .on_pointer_down(move |_| {
+                    if !is_active {
+                        store_switch.run_engine_command(
+                            "sequence.switch",
+                            serde_json::json!({ "name": name_switch }),
+                        );
+                    }
+                }),
         ];
         if is_active {
             row_children.push(
@@ -2878,16 +2887,7 @@ fn sequences_panel_content(store: Rc<Store>) -> View {
                     th.surface_container_highest.with_alpha(120)
                 })
                 .clip_rounded(Dp(6.0))
-                .align_items(repose_core::AlignItems::CENTER)
-                .clickable()
-                .on_pointer_down(move |_| {
-                    if !is_active {
-                        store_switch.run_engine_command(
-                            "sequence.switch",
-                            serde_json::json!({ "name": name_switch }),
-                        );
-                    }
-                }))
+                .align_items(repose_core::AlignItems::CENTER))
             .child(row_children),
         );
         rows.push(v_spacer(4.0));
