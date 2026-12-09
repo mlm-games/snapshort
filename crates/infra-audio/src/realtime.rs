@@ -146,6 +146,11 @@ mod desktop {
             Timestamp::from_micros(frames_to_micros(frame, self.sample_rate))
         }
 
+        /// Stereo peaks rendered since the last call (resets trackers).
+        pub fn peaks(&self) -> (f32, f32) {
+            self.shared.mixer.take_peaks()
+        }
+
         pub fn seek(&self, timestamp: Timestamp) {
             self.shared.anchor_frame.store(
                 micros_to_frames(timestamp.0, self.sample_rate),
@@ -416,6 +421,11 @@ mod wasm_engine {
                 self.position_frame(),
                 self.shared.rate,
             ))
+        }
+
+        /// Stereo peaks rendered since the last call (resets trackers).
+        pub fn peaks(&self) -> (f32, f32) {
+            self.shared.mixer.take_peaks()
         }
 
         pub fn seek(&self, timestamp: Timestamp) {

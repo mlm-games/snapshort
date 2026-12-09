@@ -425,6 +425,10 @@ impl WasmBackend {
                     });
                 }
             }
+            if let Some(engine) = &self.audio {
+                let (left, right) = engine.peaks();
+                store.handle_event(AppEvent::Meters { left, right });
+            }
             repose_core::request_frame();
             return;
         }

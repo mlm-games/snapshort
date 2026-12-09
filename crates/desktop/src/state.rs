@@ -70,6 +70,9 @@ pub struct AppState {
     /// Linkage: split video+audio twins select, move, trim and delete
     /// together (Concat's Linkage switch, on by default).
     pub timeline_linkage: repose_core::signal::Signal<bool>,
+    /// Latest stereo peaks (linear) with decay, for the timeline VU meter.
+    pub meters: repose_core::signal::Signal<(f32, f32)>,
+    pub timeline_meters: repose_core::signal::Signal<bool>,
     /// Preview Axis: while on, hovering the ruler/lanes previews that
     /// position on the program monitor without moving the playhead.
     pub preview_axis: repose_core::signal::Signal<bool>,
@@ -265,6 +268,8 @@ impl Store {
                 timeline_tool: signal(TimelineTool::Select),
                 timeline_magnetic: signal(false),
                 timeline_linkage: signal(true),
+                meters: signal((0.0, 0.0)),
+                timeline_meters: signal(true),
                 preview_axis: signal(false),
                 preview_axis_us: signal(None),
                 speed_graph_px: Rc::new(RefCell::new((0.0, 0.0))),
@@ -1011,10 +1016,21 @@ impl Store {
             AppEvent::PlaybackPaused => {
                 self.state.playback_state.set("Paused".into());
                 self.state.status_msg.set("Paused".into());
+                let (l, r) = self.state.meters.get();
+                self.state.meters.set((l * 0.3, r * 0.3));
             }
             AppEvent::PlaybackStopped => {
                 self.state.playback_state.set("Stopped".into());
                 self.state.status_msg.set("Stopped".into());
+                let (l, r) = self.state.meters.get();
+                self.state.meters.set((l * 0.3, r * 0.3));
+            }
+            AppEvent::Meters { left, right } => {
+                let (pl, pr) = self.state.meters.get();
+                self.state.meters.set((
+                    left.max(pl * 0.98).clamp(0.0, 1.5),
+                    right.max(pr * 0.98).clamp(0.0, 1.5),
+                ));
             }
 
             AppEvent::PreviewFrameReady {

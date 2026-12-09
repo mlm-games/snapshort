@@ -83,6 +83,14 @@ pub enum AppEvent {
         dropped_total: u32,
     },
 
+    // Playback events
+    /// Instantaneous stereo peaks (linear 0.0..=1.0) from the realtime
+    /// mixer's rendered windows, for UI meters.
+    Meters {
+        left: f32,
+        right: f32,
+    },
+
     // Preview events
     PreviewFrameReady {
         timestamp: Timestamp,

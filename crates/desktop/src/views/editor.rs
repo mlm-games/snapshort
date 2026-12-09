@@ -487,6 +487,20 @@ fn tools_row(store: Rc<Store>) -> View {
             None,
             Default::default(),
         ),
+        material3::FilterChip(
+            store.state.timeline_meters.get(),
+            {
+                let store = store.clone();
+                move || {
+                    let on = store.state.timeline_meters.get();
+                    store.state.timeline_meters.set(!on);
+                }
+            },
+            Text("Meters").size(theme().typography.label_large),
+            Some(Icon(Icons::equalizer).size(Sp(16.0))),
+            None,
+            Default::default(),
+        ),
         ToolIcon(
             "add-text",
             Icons::text_fields,

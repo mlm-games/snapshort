@@ -220,8 +220,11 @@ pub fn timeline_panel(store: Rc<Store>) -> View {
         axis_overlay(store.clone(), scale, scroll_x),
     ));
 
-    let content =
-        Row(Modifier::new().fill_max_size().flex_grow(1.0)).child((header_pane, body_stack));
+    let mut content_children: Vec<View> = vec![header_pane, body_stack];
+    if store.state.timeline_meters.get() {
+        content_children.push(meter_pane(store.clone()));
+    }
+    let content = Row(Modifier::new().fill_max_size().flex_grow(1.0)).child(content_children);
 
     let main =
         Column(Modifier::new().fill_max_size().background(colors::BG_DARK)).child((ruler, content));
@@ -368,6 +371,106 @@ fn snap_guide_overlay(store: Rc<Store>, scale: TimelineScale, scroll_dp: f32) ->
     )
 }
 
+/// Stereo VU meter column at the timeline's right edge: peak bars on a
+/// -60..0 dB scale with a held-peak line (Concat's tray meters).
+fn meter_pane(store: Rc<Store>) -> View {
+    let th = theme();
+    let (left, right) = store.state.meters.get();
+    let peak_db = |p: f32| -> f32 {
+        if p <= 0.001 {
+            -60.0
+        } else {
+            (20.0 * p.log10()).max(-60.0)
+        }
+    };
+    let frac = |p: f32| -> f32 { ((peak_db(p) + 60.0) / 60.0).clamp(0.0, 1.0) };
+    let (fl, fr) = (frac(left), frac(right));
+    let readout = if left.max(right) <= 0.001 {
+        "-60 dB".to_string()
+    } else {
+        format!("{:.0} dB", peak_db(left.max(right)))
+    };
+    Column(Modifier::new()
+        .width(Dp(56.0))
+        .fill_max_height()
+        .background(colors::BG_PANEL)
+        .border(Dp(1.0), colors::BORDER, Dp(0.0)))
+    .child((
+        repose_canvas::Canvas(
+            Modifier::new().fill_max_width().flex_grow(1.0),
+            move |scope: &mut repose_canvas::DrawScope| {
+                let w = scope.size.width;
+                let h = scope.size.height;
+                let y_top = 6.0;
+                let y_bot = (h - 6.0).max(y_top + 1.0);
+                let span = y_bot - y_top;
+                let bar_w = w * 0.20;
+                let xs = [w * 0.14, w * 0.40];
+                let frac_y = |f: f32| y_bot - f * span;
+                for (i, f) in [fl, fr].into_iter().enumerate() {
+                    let x = xs[i];
+                    scope.draw_rect(
+                        repose_core::Rect {
+                            x,
+                            y: y_top,
+                            w: bar_w,
+                            h: span,
+                        },
+                        th.surface_container_highest,
+                        repose_core::Px(0.0),
+                    );
+                    let seg = |from: f32, to: f32, color| {
+                        if f > from {
+                            let hi = f.min(to);
+                            scope.draw_rect(
+                                repose_core::Rect {
+                                    x,
+                                    y: frac_y(hi),
+                                    w: bar_w,
+                                    h: frac_y(from) - frac_y(hi),
+                                },
+                                color,
+                                repose_core::Px(0.0),
+                            );
+                        }
+                    };
+                    seg(0.0, 0.7, colors::SUCCESS);
+                    seg(0.7, 0.9, colors::WARNING);
+                    seg(0.9, 1.0, colors::ERROR);
+                    if f > 0.0 {
+                        scope.draw_rect(
+                            repose_core::Rect {
+                                x: x - 2.0,
+                                y: frac_y(f),
+                                w: bar_w + 4.0,
+                                h: 2.0,
+                            },
+                            th.on_surface,
+                            repose_core::Px(0.0),
+                        );
+                    }
+                }
+                for (label, f) in [("0", 1.0f32), ("-18", 0.7), ("-60", 0.0)] {
+                    scope.draw_text(
+                        label,
+                        repose_core::Vec2 {
+                            x: w * 0.66,
+                            y: frac_y(f) - 4.0,
+                        },
+                        th.on_surface_variant,
+                        repose_core::Px(16.0),
+                    );
+                }
+            },
+        ),
+        Text(readout)
+            .size(th.typography.label_small)
+            .color(th.on_surface_variant)
+            .modifier(Modifier::new().fill_max_width().height(Dp(18.0))),
+    ))
+}
+
+fn empty_state
 fn empty_state(message: &str) -> View {
     let th = theme();
     Box(Modifier::new()

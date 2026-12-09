@@ -143,12 +143,17 @@ impl Session {
         };
         let clock_engine = engine.clone();
         let seek_engine = engine.clone();
+        let peaks_engine = engine.clone();
         self.services
             .playback
             .set_audio_clock(
                 Some(Arc::new(move || Some(clock_engine.position()))),
                 Some(Arc::new(move |ts: Timestamp| seek_engine.seek(ts))),
             )
+            .await;
+        self.services
+            .playback
+            .set_audio_peaks(Some(Arc::new(move || peaks_engine.peaks())))
             .await;
         let at = self.services.playback.current_timestamp().await;
         engine.seek(at);
@@ -164,6 +169,7 @@ impl Session {
         if let Some(engine) = taken {
             engine.pause();
             self.services.playback.set_audio_clock(None, None).await;
+            self.services.playback.set_audio_peaks(None).await;
         }
     }
     pub fn services(&self) -> &Services {

@@ -29,6 +29,7 @@ pub struct PlaybackService {
     /// into the audio engine.
     audio_clock: Arc<RwLock<Option<Arc<dyn Fn() -> Option<Timestamp> + Send + Sync>>>>,
     audio_seek: Arc<RwLock<Option<Arc<dyn Fn(Timestamp) + Send + Sync>>>>,
+    audio_peaks: Arc<RwLock<Option<Arc<dyn Fn() -> (f32, f32) + Send + Sync>>>>,
 }
 
 impl PlaybackService {
@@ -43,6 +44,7 @@ impl PlaybackService {
             generation: Arc::new(AtomicU64::new(0)),
             audio_clock: Arc::new(RwLock::new(None)),
             audio_seek: Arc::new(RwLock::new(None)),
+            audio_peaks: Arc::new(RwLock::new(None)),
         }
     }
 
@@ -53,6 +55,13 @@ impl PlaybackService {
     ) {
         *self.audio_clock.write().await = clock;
         *self.audio_seek.write().await = seek;
+    }
+
+    pub async fn set_audio_peaks(
+        &self,
+        peaks: Option<Arc<dyn Fn() -> (f32, f32) + Send + Sync>>,
+    ) {
+        *self.audio_peaks.write().await = peaks;
     }
 
     pub async fn set_fps(&self, fps: i64) {
@@ -78,6 +87,7 @@ impl PlaybackService {
         let generation = self.generation.clone();
         let event_bus = self.event_bus.clone();
         let audio_clock = self.audio_clock.clone();
+        let audio_peaks = self.audio_peaks.clone();
 
         tokio::spawn(async move {
             let mut dropped_total: u32 = 0;
@@ -113,6 +123,10 @@ impl PlaybackService {
                             timestamp: clamped,
                             dropped_total,
                         });
+                        if let Some(peaks) = audio_peaks.read().await.clone() {
+                            let (left, right) = peaks();
+                            event_bus.emit(AppEvent::Meters { left, right });
+                        }
                         if should_stop {
                             *state.write().await = PlayState::Stopped;
                             event_bus.emit(AppEvent::PlaybackStopped);

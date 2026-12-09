@@ -1564,7 +1564,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1817,7 +1817,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3407,9 +3407,9 @@ checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
 
 [[package]]
 name = "miniter-audio"
-version = "0.1.16"
+version = "0.1.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4424e3448a60239b8fadc6d602b55030f22af73edd5bd1dd5685b33d013fdebe"
+checksum = "0a5c45e6500f03d6730b38c6694d300300b3ebe4c716b6352dd7881eada57e85"
 dependencies = [
  "log",
  "miniter-domain",
@@ -3421,9 +3421,9 @@ dependencies = [
 
 [[package]]
 name = "miniter-domain"
-version = "0.1.16"
+version = "0.1.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "82fd1ab3d250970deb414faa0553b9b851e2945ebd4d1fd43fff807d785cdd57"
+checksum = "714207be3178d980e9bb7507e1a568685523ec626996b95371d912792893ca9d"
 dependencies = [
  "serde",
  "serde_json",
@@ -3434,9 +3434,9 @@ dependencies = [
 
 [[package]]
 name = "miniter-media-native"
-version = "0.1.16"
+version = "0.1.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bb393f54f5273fffd5bd37de74f961f4a882de5e6cf242ed4d345d13e353c70e"
+checksum = "8613fa60c6e752689418f7e9cede95fb813f9abaef924edb12c96cf7e8d628a4"
 dependencies = [
  "av-ivf",
  "bytemuck",
@@ -3476,9 +3476,9 @@ dependencies = [
 
 [[package]]
 name = "miniter-render-plan"
-version = "0.1.16"
+version = "0.1.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "394bad0ecf04f6473cd56e6bc84809013a1923d3480b2362c62c86bc8ab819d0"
+checksum = "23721b25f06bc4129d2cece82752c921037ff99ca62163b4f1dc92bd0e639a56"
 dependencies = [
  "log",
  "miniter-domain",
@@ -3488,9 +3488,9 @@ dependencies = [
 
 [[package]]
 name = "miniter-usecases"
-version = "0.1.16"
+version = "0.1.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dfdb4070e34af5369b62bf3e6ca69aeb312ff4f9155a1ed1250186638d001fa2"
+checksum = "2686cca977a9525e066281344ebf9121dbe8595ab8d26e25da10bf81c214b780"
 dependencies = [
  "log",
  "miniter-domain",
@@ -3712,7 +3712,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5762,7 +5762,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5818,7 +5818,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7018,10 +7018,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix 1.1.4",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -8175,7 +8175,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
