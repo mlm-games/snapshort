@@ -16,7 +16,7 @@
 use crate::state::{BackendCommand, Store};
 use miniter_domain::{
     AudioClip, BlendMode, Clip, ClipKind, MediaDuration, Project, TextOverlay, TextStyle,
-    Timestamp, TrackId, TrackKind,
+    Timestamp, TrackId, TrackKind, VideoFilter,
 };
 use miniter_usecases::reducer::{EditorState, dispatch_labeled, redo, undo};
 use snapshort_usecases::{
@@ -27,6 +27,13 @@ use std::collections::HashMap;
 const PLAYBACK_FPS: f64 = 24.0;
 const STEP_US: i64 = (1_000_000.0 / PLAYBACK_FPS) as i64;
 const AUTOSAVE_INTERVAL_MS: u128 = 30_000;
+const SUBJECT_MODEL_ID: &str = "u2netp";
+const SUBJECT_MODEL_FILE: &str = "u2netp.onnx";
+const SUBJECT_MODEL_URL: &str =
+    "https://huggingface.co/nfa04/u2netp-onnx/resolve/main/u2netp.onnx";
+const SUBJECT_MODEL_SHA256: &str =
+    "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8";
+const SUBJECT_MODEL_SIZE: u64 = 4_574_861;
 
 fn video_ext(name: &str) -> bool {
     ["mp4", "mkv", "webm", "mov", "avi"]
@@ -72,6 +79,11 @@ enum AsrMsg {
     Failed(String),
 }
 
+enum SubjectMsg {
+    Ready,
+    Failed(String),
+}
+
 enum TemplateMsg {
     Listed(Vec<String>),
     Saved(String),
@@ -98,6 +110,9 @@ pub struct WasmBackend {
     asr_rx: flume::Receiver<AsrMsg>,
     transcript_words: Vec<snapshort_speech::Word>,
     narration_seq: u64,
+    subject_model: u8,
+    subject_tx: flume::Sender<SubjectMsg>,
+    subject_rx: flume::Receiver<SubjectMsg>,
     sounds_tx: flume::Sender<SoundsMsg>,
     sounds_rx: flume::Receiver<SoundsMsg>,
     tts_tx: flume::Sender<TtsMsg>,
@@ -115,6 +130,7 @@ impl WasmBackend {
         let (asr_tx, asr_rx) = flume::unbounded();
         let (sounds_tx, sounds_rx) = flume::unbounded();
         let (tts_tx, tts_rx) = flume::unbounded();
+        let (subject_tx, subject_rx) = flume::unbounded();
         Self {
             editor: None,
             assets: HashMap::new(),
@@ -131,6 +147,9 @@ impl WasmBackend {
             asr_rx,
             transcript_words: Vec::new(),
             narration_seq: 0,
+            subject_model: 0,
+            subject_tx,
+            subject_rx,
             sounds_tx,
             sounds_rx,
             tts_tx,
@@ -154,6 +173,22 @@ impl WasmBackend {
         while let Ok(cmd) = cmd_rx.try_recv() {
             self.apply(store, cmd);
         }
+        while let Ok(msg) = self.subject_rx.try_recv() {
+            match msg {
+                SubjectMsg::Ready => {
+                    self.subject_model = 2;
+                    store
+                        .state
+                        .status_msg
+                        .set("Subject segmentation ready".to_string());
+                }
+                SubjectMsg::Failed(message) => {
+                    self.subject_model = 3;
+                    store.state.status_msg.set(message);
+                }
+            }
+        }
+        self.ensure_subject_model();
         if let Ok(data) = self.restore_rx.try_recv() {
             self.open_json(store, "autosave".to_string(), &data);
         }
@@ -1235,6 +1270,89 @@ impl WasmBackend {
             }
             _ => {}
         }
+    }
+
+
+    fn has_subject_blur(&self) -> bool {
+        let Some(editor) = self.editor.as_ref() else {
+            return false;
+        };
+        editor
+            .project
+            .timeline
+            .tracks
+            .iter()
+            .flat_map(|track| track.clips.iter())
+            .any(|clip| {
+                matches!(
+                    &clip.kind,
+                    ClipKind::Video(video)
+                        if video
+                            .filters
+                            .iter()
+                            .any(|effect| matches!(effect.filter, VideoFilter::SubjectBlur { .. }))
+                )
+            })
+    }
+
+    fn ensure_subject_model(&mut self) {
+        if self.subject_model != 0 || !self.has_subject_blur() {
+            return;
+        }
+        if miniter_media_native::subject_model_ready() {
+            self.subject_model = 2;
+            return;
+        }
+        self.subject_model = 1;
+        let status_tx = self.status_tx.clone();
+        let subject_tx = self.subject_tx.clone();
+        let _ = status_tx.send("Downloading subject segmentation model...".to_string());
+        web_workers::spawn_async_unified(move || async move {
+            use sha2::Digest as _;
+            let fetched = async {
+                match crate::wasm_persist::read_model_file(SUBJECT_MODEL_ID, SUBJECT_MODEL_FILE)
+                    .await
+                {
+                    Some(bytes) if bytes.len() as u64 == SUBJECT_MODEL_SIZE => Ok(bytes),
+                    _ => {
+                        let bytes = fetch_bytes(SUBJECT_MODEL_URL).await?;
+                        if bytes.len() as u64 != SUBJECT_MODEL_SIZE {
+                            return Err(format!(
+                                "subject model size mismatch: got {} want {}",
+                                bytes.len(),
+                                SUBJECT_MODEL_SIZE
+                            ));
+                        }
+                        let digest = sha2::Sha256::digest(&bytes);
+                        let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+                        if hex != SUBJECT_MODEL_SHA256 {
+                            return Err("subject model failed SHA-256 check".to_string());
+                        }
+                        crate::wasm_persist::write_model_file(
+                            SUBJECT_MODEL_ID,
+                            SUBJECT_MODEL_FILE,
+                            &bytes,
+                        )
+                        .await?;
+                        Ok(bytes)
+                    }
+                }
+            }
+            .await;
+            let _ = match fetched {
+                Ok(bytes) if miniter_media_native::register_subject_model(bytes) => {
+                    subject_tx.send(SubjectMsg::Ready)
+                }
+                Ok(_) => subject_tx.send(SubjectMsg::Failed(
+                    "Subject segmentation model failed to load".to_string(),
+                )),
+                Err(e) => {
+                    subject_tx.send(SubjectMsg::Failed(format!(
+                        "Subject model download failed: {e}"
+                    )))
+                }
+            };
+        });
     }
 
     fn spawn_neural_tts(

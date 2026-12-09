@@ -236,6 +236,7 @@ fn filter_label(filter: &VideoFilter) -> &'static str {
         VideoFilter::Enhance { .. } => "Enhance",
         VideoFilter::Stabilize { .. } => "Stabilize",
         VideoFilter::BackgroundBlur { .. } => "Background Blur",
+        VideoFilter::SubjectBlur { .. } => "Subject Blur",
         VideoFilter::Sepia => "Sepia",
         VideoFilter::Hue { .. } => "Hue",
         VideoFilter::Crop { .. } => "Crop",
@@ -344,6 +345,10 @@ fn filter_param_sliders(filter: &VideoFilter) -> Vec<ParamSliderDef> {
             ParamSliderDef { label: "Radius", value: *radius, min: 0.0, max: 50.0, step: Some(0.5) },
             ParamSliderDef { label: "Tolerance", value: *tolerance, min: 0.0, max: 1.0, step: Some(0.01) },
             ParamSliderDef { label: "Softness", value: *softness, min: 0.0, max: 1.0, step: Some(0.01) },
+        ],
+        VideoFilter::SubjectBlur { radius, feather } => vec![
+            ParamSliderDef { label: "Radius", value: *radius, min: 0.0, max: 50.0, step: Some(0.5) },
+            ParamSliderDef { label: "Feather", value: *feather, min: 0.0, max: 1.0, step: Some(0.01) },
         ],
         VideoFilter::Sepia => vec![],
         VideoFilter::Hue { degrees } => vec![ParamSliderDef {
@@ -548,6 +553,11 @@ fn filter_apply_value(filter: &VideoFilter, idx: usize, new_val: f32) -> VideoFi
                 softness: v[2],
                 radius: v[0],
             }
+        }
+        VideoFilter::SubjectBlur { radius, feather } => {
+            let mut v = [*radius, *feather];
+            v[idx] = new_val;
+            VideoFilter::SubjectBlur { radius: v[0], feather: v[1] }
         }
         VideoFilter::Stabilize { offsets, .. } => VideoFilter::Stabilize {
             smoothness: new_val,
@@ -1524,6 +1534,7 @@ fn add_filter_dropdown(
         ("Enhance", || VideoFilter::Enhance { brightness: 0.05, contrast: 1.08, saturation: 1.12, sharpness: 0.35 }),
         ("Stabilize", || VideoFilter::Stabilize { smoothness: 0.5, offsets: Vec::new() }),
         ("Background Blur", || VideoFilter::BackgroundBlur { key_color: "FF00FF00".to_string(), tolerance: 0.25, softness: 0.1, radius: 12.0 }),
+        ("Subject Blur (ML)", || VideoFilter::SubjectBlur { radius: 18.0, feather: 0.35 }),
         ("Brightness", || VideoFilter::Brightness { value: 0.0 }),
         ("Contrast", || VideoFilter::Contrast { value: 1.0 }),
         ("Saturation", || VideoFilter::Saturation { value: 1.0 }),

@@ -17,6 +17,7 @@ web-time.workspace = true
 miniter-domain.workspace = true
 uuid.workspace = true
 miniter-usecases.workspace = true
+miniter-media-native.workspace = true
 snapshort-usecases.workspace = true
 serde_json.workspace = true
 snapshort-ui-core.workspace = true
