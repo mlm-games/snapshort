@@ -1075,7 +1075,8 @@ async fn transcribe_downloaded(
 ) -> Result<Vec<snapshort_speech::Word>, String> {
     use sha2::Digest as _;
     use snapshort_speech::Transcriber as _;
-    let mut parts: Vec<Vec<u8>> = Vec::with_capacity(info.files.len());
+    let mut parts: std::collections::HashMap<&'static str, Vec<u8>> =
+        std::collections::HashMap::with_capacity(info.files.len());
     for f in info.files {
         let stored = crate::wasm_persist::read_model_file(id, f.name).await;
         let bytes = match stored {
@@ -1100,25 +1101,12 @@ async fn transcribe_downloaded(
                 fetched
             }
         };
-        parts.push(bytes);
+        parts.insert(f.name, bytes);
     }
-    let take = |parts: &mut Vec<Vec<u8>>, name: &str| -> Vec<u8> {
-        info.files
-            .iter()
-            .position(|f| f.name == name)
-            .and_then(|i| {
-                if i < parts.len() {
-                    Some(parts.remove(i))
-                } else {
-                    None
-                }
-            })
-            .unwrap_or_default()
-    };
-    let config = take(&mut parts, "config.json");
-    let generation = take(&mut parts, "generation_config.json");
-    let tokenizer = take(&mut parts, "tokenizer.json");
-    let weights = take(&mut parts, "model.safetensors");
+    let config = parts.remove("config.json").unwrap_or_default();
+    let generation = parts.remove("generation_config.json").unwrap_or_default();
+    let tokenizer = parts.remove("tokenizer.json").unwrap_or_default();
+    let weights = parts.remove("model.safetensors").unwrap_or_default();
     let whisper = snapshort_speech::whisper::Whisper::load_from_bytes(
         id,
         &config,
