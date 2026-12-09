@@ -1420,26 +1420,19 @@ fn filter_row(
     if matches!(effect.filter, VideoFilter::Stabilize { .. }) {
         let store_a = store.clone();
         children.push(
-            Row(Modifier::new()
-                .fill_max_width()
-                .padding_values(PaddingValues { left: Dp(12.0), right: Dp(4.0), top: Dp(0.0), bottom: Dp(0.0) })
-                .align_items(AlignItems::CENTER))
-            .child(vec![
-                Box(Modifier::new().flex_grow(1.0)),
-                material3::TextButton(
-                    Modifier::new().height(Dp(24.0)),
-                    move || {
-                        #[cfg(target_arch = "wasm32")]
-                        web_sys::console::log_1(&wasm_bindgen::JsValue::from_str("DBG5 analyze clicked"));
-                        store_a.run_engine_command(
-                            "clip.stabilize",
-                            serde_json::json!({ "clipId": clip_id.0.to_string() }),
-                        );
-                    },
-                    Default::default(),
-                    || Text("Analyze motion").size(Sp(10.0)),
-                ),
-            ]),
+            material3::TextButton(
+                Modifier::new().height(Dp(24.0)),
+                move || {
+                    #[cfg(target_arch = "wasm32")]
+                    web_sys::console::log_1(&wasm_bindgen::JsValue::from_str("DBG5 analyze clicked"));
+                    store_a.run_engine_command(
+                        "clip.stabilize",
+                        serde_json::json!({ "clipId": clip_id.0.to_string() }),
+                    );
+                },
+                Default::default(),
+                || Text("Analyze motion").size(Sp(10.0)),
+            ),
         );
     }
 
