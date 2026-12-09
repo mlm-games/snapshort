@@ -15,8 +15,8 @@ use repose_ui::{
 };
 use miniter_domain::filter::{VideoEffect, VideoFilter};
 use miniter_domain::{
-    AudioClip, BlurKind, Clip, ClipId, ClipKind, MediaDuration, TextAlignment, TextStyle,
-    Timestamp, Transition, TransitionKind, VideoClip,
+    AudioClip, BlurKind, Clip, ClipId, ClipKind, MediaDuration, TextAlignment,
+    TextStyle as DomainTextStyle, Timestamp, Transition, TransitionKind, VideoClip,
 };
 use miniter_usecases::EditCommand;
 use snapshort_usecases::{OutputFormat, QualityPreset};
@@ -1356,13 +1356,13 @@ fn transitions_panel_content(store: Rc<Store>) -> View {
     )
 }
 
-fn text_style_presets() -> Vec<(&'static str, &'static str, TextStyle)> {
-    let base = TextStyle::default();
+fn text_style_presets() -> Vec<(&'static str, &'static str, DomainTextStyle)> {
+    let base = DomainTextStyle::default();
     vec![
         (
             "Title",
             "Title",
-            TextStyle {
+            DomainTextStyle {
                 font_size: 48.0,
                 bold: true,
                 position_y: 0.85,
@@ -1373,7 +1373,7 @@ fn text_style_presets() -> Vec<(&'static str, &'static str, TextStyle)> {
         (
             "Lower Third",
             "Lower third",
-            TextStyle {
+            DomainTextStyle {
                 font_size: 28.0,
                 alignment: TextAlignment::Left,
                 position_x: 0.08,
@@ -1385,7 +1385,7 @@ fn text_style_presets() -> Vec<(&'static str, &'static str, TextStyle)> {
         (
             "Subtitle",
             "Subtitle",
-            TextStyle {
+            DomainTextStyle {
                 font_size: 24.0,
                 position_y: 0.92,
                 outline_color: Some("FF000000".to_string()),
@@ -1396,7 +1396,7 @@ fn text_style_presets() -> Vec<(&'static str, &'static str, TextStyle)> {
         (
             "Caption",
             "Caption",
-            TextStyle {
+            DomainTextStyle {
                 font_size: 22.0,
                 position_y: 0.9,
                 background_color: Some("CC000000".to_string()),
@@ -1406,7 +1406,7 @@ fn text_style_presets() -> Vec<(&'static str, &'static str, TextStyle)> {
         (
             "Heading",
             "Heading",
-            TextStyle {
+            DomainTextStyle {
                 font_size: 36.0,
                 bold: true,
                 alignment: TextAlignment::Left,
@@ -1418,7 +1418,7 @@ fn text_style_presets() -> Vec<(&'static str, &'static str, TextStyle)> {
         (
             "Big Bold",
             "Big text",
-            TextStyle {
+            DomainTextStyle {
                 font_size: 64.0,
                 bold: true,
                 color: "FFFFFF00".to_string(),
@@ -1430,7 +1430,7 @@ fn text_style_presets() -> Vec<(&'static str, &'static str, TextStyle)> {
         (
             "Mono",
             "Mono",
-            TextStyle {
+            DomainTextStyle {
                 font_family: "monospace".to_string(),
                 font_size: 20.0,
                 alignment: TextAlignment::Left,
@@ -1442,7 +1442,7 @@ fn text_style_presets() -> Vec<(&'static str, &'static str, TextStyle)> {
         (
             "Italic Note",
             "Note",
-            TextStyle {
+            DomainTextStyle {
                 font_size: 20.0,
                 italic: true,
                 position_y: 0.88,
