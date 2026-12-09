@@ -414,6 +414,11 @@ impl Store {
             return;
         }
         if !self.state.axis_burst.get() {
+            #[cfg(target_arch = "wasm32")]
+            web_sys::console::log_1(&wasm_bindgen::JsValue::from_str(&format!(
+                "DBG6 burst start us={us} restore={}",
+                self.state.playhead.get().0
+            )));
             self.state
                 .axis_burst_restore_us
                 .set(self.state.playhead.get().0);
@@ -436,6 +441,8 @@ impl Store {
             .borrow()
             .is_some_and(|t| t.elapsed() > std::time::Duration::from_millis(500));
         if stale {
+            #[cfg(target_arch = "wasm32")]
+            web_sys::console::log_1(&wasm_bindgen::JsValue::from_str("DBG6 watchdog fire"));
             self.axis_leave();
         }
     }
