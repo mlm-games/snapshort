@@ -316,32 +316,14 @@ fn axis_overlay(store: Rc<Store>, scale: TimelineScale, scroll_dp: f32) -> View 
         return Box(Modifier::new().width(Dp(1.0)).height(Dp(1.0)).hit_passthrough());
     }
     let x = scale.us_to_x(axis_us) - scroll_dp;
-    store.state.status_msg.set(format!("AXISLINE x={x} us={axis_us}"));
-    repose_canvas::Canvas(
-        Modifier::new().fill_max_height().width(Dp(2.0)),
-        move |scope: &mut repose_canvas::DrawScope| {
-            let height = scope.size.height;
-            scope.draw_rect(
-                repose_core::Rect {
-                    x: 0.0,
-                    y: 0.0,
-                    w: 2.0,
-                    h: height,
-                },
-                colors::ACCENT_CYAN,
-                Px(0.0),
-            );
-        },
-    )
-    .modifier(
-        Modifier::new()
-            .width(Dp(2.0))
-            .fill_max_height()
-            .absolute()
-            .offset(Some(Dp(x - 1.0)), Some(Dp(0.0)), None, None)
-            .z_index(88.0)
-            .hit_passthrough(),
-    )
+    Box(Modifier::new()
+        .width(Dp(2.0))
+        .fill_max_height()
+        .background(colors::ACCENT_CYAN)
+        .absolute()
+        .offset(Some(Dp(x - 1.0)), Some(Dp(0.0)), None, None)
+        .z_index(88.0)
+        .hit_passthrough())
 }
 
 /// Dashed cyan snap guide, full lane-stack height, drawn while dragging; in
