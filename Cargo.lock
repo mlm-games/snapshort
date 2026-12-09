@@ -3407,9 +3407,9 @@ checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
 
 [[package]]
 name = "miniter-audio"
-version = "0.1.21"
+version = "0.1.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "29ed4583694937ac87e4ff53fa6335b3a2abfee13b06940edb9012c91e7dfbbf"
+checksum = "1291653da7f817b23bdd4b9097c602e697e98b4018b050702dfba700b0b46209"
 dependencies = [
  "log",
  "miniter-domain",
@@ -3421,9 +3421,9 @@ dependencies = [
 
 [[package]]
 name = "miniter-domain"
-version = "0.1.21"
+version = "0.1.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "852e88be962b8b56773ec3da5962996a2a2e70b99f8562ea303c42922dfea45f"
+checksum = "c8714291d28c92f91f338db1f451a713949140d2fd94c85c95d71ad58b682cee"
 dependencies = [
  "serde",
  "serde_json",
@@ -3434,9 +3434,9 @@ dependencies = [
 
 [[package]]
 name = "miniter-media-native"
-version = "0.1.21"
+version = "0.1.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dac0685a659462524f61ff3b61a4d5858515c99af74d704433964791f7cf4cdc"
+checksum = "8d7399edc1c63d3d3a497ffe40f6bf3bd8c4cea079cdf92ac57c9829cc59a870"
 dependencies = [
  "av-ivf",
  "bytemuck",
@@ -3476,9 +3476,9 @@ dependencies = [
 
 [[package]]
 name = "miniter-render-plan"
-version = "0.1.21"
+version = "0.1.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1d74b299f2af1ede33491b217880a6e25a7e6a860365fd7ab24b9e340d1ac8db"
+checksum = "68a7c1e64fdcf9e3aa8b760fce52247698cbe8f696e3abe119408e17fd709865"
 dependencies = [
  "log",
  "miniter-domain",
@@ -3488,9 +3488,9 @@ dependencies = [
 
 [[package]]
 name = "miniter-usecases"
-version = "0.1.21"
+version = "0.1.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3347d228246a8e432427a845e382de735c79eed477fe368503abe72728e9a32a"
+checksum = "8551c84dc1fec80d01ec4cd70bcce0a5d3015e0bcff36dadd0c1c285161fdd86"
 dependencies = [
  "log",
  "miniter-domain",

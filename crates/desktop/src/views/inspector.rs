@@ -235,6 +235,7 @@ fn filter_label(filter: &VideoFilter) -> &'static str {
         VideoFilter::Sharpen { .. } => "Sharpen",
         VideoFilter::Enhance { .. } => "Enhance",
         VideoFilter::Stabilize { .. } => "Stabilize",
+        VideoFilter::BackgroundBlur { .. } => "Background Blur",
         VideoFilter::Sepia => "Sepia",
         VideoFilter::Hue { .. } => "Hue",
         VideoFilter::Crop { .. } => "Crop",
@@ -334,6 +335,16 @@ fn filter_param_sliders(filter: &VideoFilter) -> Vec<ParamSliderDef> {
             max: 1.0,
             step: Some(0.01),
         }],
+        VideoFilter::BackgroundBlur {
+            radius,
+            tolerance,
+            softness,
+            ..
+        } => vec![
+            ParamSliderDef { label: "Radius", value: *radius, min: 0.0, max: 50.0, step: Some(0.5) },
+            ParamSliderDef { label: "Tolerance", value: *tolerance, min: 0.0, max: 1.0, step: Some(0.01) },
+            ParamSliderDef { label: "Softness", value: *softness, min: 0.0, max: 1.0, step: Some(0.01) },
+        ],
         VideoFilter::Sepia => vec![],
         VideoFilter::Hue { degrees } => vec![ParamSliderDef {
             label: "Degrees",
@@ -523,6 +534,21 @@ fn filter_apply_value(filter: &VideoFilter, idx: usize, new_val: f32) -> VideoFi
             VideoFilter::Blur { radius: new_val, kind: *kind, angle: *angle }
         }
         VideoFilter::Sharpen { .. } => VideoFilter::Sharpen { amount: new_val },
+        VideoFilter::BackgroundBlur {
+            key_color,
+            tolerance,
+            softness,
+            radius,
+        } => {
+            let mut v = [*radius, *tolerance, *softness];
+            v[idx] = new_val;
+            VideoFilter::BackgroundBlur {
+                key_color: key_color.clone(),
+                tolerance: v[1],
+                softness: v[2],
+                radius: v[0],
+            }
+        }
         VideoFilter::Stabilize { offsets, .. } => VideoFilter::Stabilize {
             smoothness: new_val,
             offsets: offsets.clone(),
@@ -1497,6 +1523,7 @@ fn add_filter_dropdown(
     let filters: &[(&str, fn() -> VideoFilter)] = &[
         ("Enhance", || VideoFilter::Enhance { brightness: 0.05, contrast: 1.08, saturation: 1.12, sharpness: 0.35 }),
         ("Stabilize", || VideoFilter::Stabilize { smoothness: 0.5, offsets: Vec::new() }),
+        ("Background Blur", || VideoFilter::BackgroundBlur { key_color: "FF00FF00".to_string(), tolerance: 0.25, softness: 0.1, radius: 12.0 }),
         ("Brightness", || VideoFilter::Brightness { value: 0.0 }),
         ("Contrast", || VideoFilter::Contrast { value: 1.0 }),
         ("Saturation", || VideoFilter::Saturation { value: 1.0 }),
