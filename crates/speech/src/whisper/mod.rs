@@ -324,7 +324,7 @@ impl Transcriber for Whisper {
             return Err(SpeechError::Cancelled);
         }
         let trace = std::env::var_os("SNAPSHORT_SPEECH_TRACE").is_some();
-        let clock = std::time::Instant::now();
+        let clock = web_time::Instant::now();
         let (frames, mel) = crate::mel::log_mel(&padded, n_mels);
         if trace {
             eprintln!("mel {:.3}s", clock.elapsed().as_secs_f64());
