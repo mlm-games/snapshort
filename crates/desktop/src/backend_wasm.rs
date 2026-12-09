@@ -20,7 +20,7 @@ use miniter_domain::{
 };
 use miniter_usecases::reducer::{EditorState, dispatch_labeled, redo, undo};
 use snapshort_usecases::{
-    AppEvent, Asset, AssetId, AssetType, ProjectSnapshot, TimelineMarkerData,
+    AppEvent, Asset, AssetId, AssetType, ProjectSnapshot, SequenceStore, TimelineMarkerData,
 };
 use std::collections::HashMap;
 
@@ -77,6 +77,7 @@ pub struct WasmBackend {
     asr_rx: flume::Receiver<AsrMsg>,
     transcript_words: Vec<snapshort_speech::Word>,
     narration_seq: u64,
+    sequences: SequenceStore,
     status_tx: flume::Sender<String>,
     status_rx: flume::Receiver<String>,
     last_autosave: Option<web_time::Instant>,
@@ -103,6 +104,7 @@ impl WasmBackend {
             asr_rx,
             transcript_words: Vec::new(),
             narration_seq: 0,
+            sequences: SequenceStore::new(),
             status_tx,
             status_rx,
             last_autosave: None,
@@ -265,6 +267,9 @@ impl WasmBackend {
             BackendCommand::Select { .. } => {
                 // The web shell has no agent driving a selection.
             }
+            BackendCommand::RunJson { id, params } if id.starts_with("sequence.") => {
+                self.handle_sequence_command(store, &id, &params);
+            }
             BackendCommand::RunJson { id, params }
                 if id == "tts.preview" || id == "tts.addToTimeline" =>
             {
@@ -311,6 +316,7 @@ impl WasmBackend {
                 let project = Project::new(&name);
                 let timeline = project.timeline.clone();
                 self.editor = Some(EditorState::new(project.clone()));
+                self.sequences = SequenceStore::new();
                 self.assets.clear();
                 self.media_bytes.clear();
                 self.audio = None;
@@ -588,6 +594,10 @@ impl WasmBackend {
                 return;
             }
         };
+        self.sequences = SequenceStore::from_snapshot_fields(
+            snapshot.sequences.clone(),
+            snapshot.active_sequence.clone(),
+        );
         let mut assets = HashMap::new();
         for asset in snapshot.assets {
             assets.insert(asset.id, asset);
@@ -608,6 +618,7 @@ impl WasmBackend {
         store.handle_event(AppEvent::AssetsLoaded {
             assets: self.assets.values().cloned().collect(),
         });
+        self.emit_sequences_changed(store);
         if !stripped.is_empty() {
             store.handle_event(AppEvent::EffectsStripped {
                 filters: stripped.filters,
@@ -780,6 +791,118 @@ impl WasmBackend {
                 .state
                 .status_msg
                 .set(format!("Caption import failed: {e}")),
+        }
+    }
+
+    fn emit_sequences_changed(&self, store: &Store) {
+        store.handle_event(AppEvent::SequencesChanged {
+            names: self.sequences.names(),
+            active: self.sequences.active().to_string(),
+        });
+    }
+
+    fn sequence_fail(&self, store: &Store, msg: String) {
+        store
+            .state
+            .status_msg
+            .set(format!("Sequence failed: {msg}"));
+    }
+
+    fn handle_sequence_command(&mut self, store: &Store, id: &str, params: &serde_json::Value) {
+        let name_of = |key: &str| {
+            params
+                .get(key)
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string()
+        };
+        match id {
+            "sequence.list" => self.emit_sequences_changed(store),
+            "sequence.create" => match self.sequences.create(&name_of("name")) {
+                Ok(()) => {
+                    self.emit_sequences_changed(store);
+                    store.state.status_msg.set(format!(
+                        "Sequence created: {}",
+                        self.sequences.names().last().cloned().unwrap_or_default()
+                    ));
+                }
+                Err(e) => self.sequence_fail(store, e),
+            },
+            "sequence.duplicate" => {
+                let new_name = name_of("newName");
+                let source = {
+                    let given = name_of("name");
+                    if given.is_empty() {
+                        self.sequences.active().to_string()
+                    } else {
+                        given
+                    }
+                };
+                let Some(editor) = self.editor.as_ref() else {
+                    store.state.status_msg.set("No project open".into());
+                    return;
+                };
+                match self
+                    .sequences
+                    .duplicate(&source, &new_name, &editor.project.timeline)
+                {
+                    Ok(()) => {
+                        self.emit_sequences_changed(store);
+                        store
+                            .state
+                            .status_msg
+                            .set(format!("Sequence duplicated: {new_name}"));
+                    }
+                    Err(e) => self.sequence_fail(store, e),
+                }
+            }
+            "sequence.switch" => {
+                let name = name_of("name");
+                let Some(editor) = self.editor.as_ref() else {
+                    store.state.status_msg.set("No project open".into());
+                    return;
+                };
+                match self
+                    .sequences
+                    .switch(&name, &editor.project.timeline.clone())
+                {
+                    Ok(target) => {
+                        let mut project = editor.project.clone();
+                        project.timeline = target;
+                        self.editor = Some(EditorState::new(project));
+                        self.audio = None;
+                        self.audio_dirty = true;
+                        self.stop_playback(store);
+                        self.emit_timeline(store);
+                        self.emit_sequences_changed(store);
+                        store
+                            .state
+                            .status_msg
+                            .set(format!("Sequence: {name}"));
+                    }
+                    Err(e) => self.sequence_fail(store, e),
+                }
+            }
+            "sequence.delete" => match self.sequences.delete(&name_of("name")) {
+                Ok(()) => {
+                    self.emit_sequences_changed(store);
+                    store
+                        .state
+                        .status_msg
+                        .set(format!("Sequence deleted: {}", name_of("name")));
+                }
+                Err(e) => self.sequence_fail(store, e),
+            },
+            "sequence.rename" => {
+                match self
+                    .sequences
+                    .rename(&name_of("name"), &name_of("newName"))
+                {
+                    Ok(()) => self.emit_sequences_changed(store),
+                    Err(e) => self.sequence_fail(store, e),
+                }
+            }
+            _ => {}
         }
     }
 
@@ -1125,11 +1248,14 @@ impl WasmBackend {
 
     pub fn serialize_snapshot(&self, markers: Vec<TimelineMarkerData>) -> Option<Vec<u8>> {
         let editor = self.editor.as_ref()?;
-        let snapshot = ProjectSnapshot::new(
+        let mut snapshot = ProjectSnapshot::new(
             editor.project.clone(),
             self.assets.values().cloned().collect(),
             markers,
         );
+        let (extras, active) = self.sequences.to_snapshot_fields(&editor.project.timeline);
+        snapshot.sequences = extras;
+        snapshot.active_sequence = active;
         serde_json::to_vec_pretty(&snapshot).ok()
     }
 

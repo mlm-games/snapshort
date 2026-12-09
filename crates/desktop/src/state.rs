@@ -80,6 +80,10 @@ pub struct AppState {
     /// Voiceover panel: selected TTS voice id and speaking pace.
     pub tts_voice: repose_core::signal::Signal<String>,
     pub tts_pace: repose_core::signal::Signal<f32>,
+    /// Sequence list + active sequence (Sequences panel).
+    pub sequences: repose_core::signal::Signal<Vec<String>>,
+    pub active_sequence: repose_core::signal::Signal<String>,
+    pub sequences_requested: repose_core::signal::Signal<bool>,
     /// Latest stereo peaks (linear) with decay, for the timeline VU meter.
     pub meters: repose_core::signal::Signal<(f32, f32)>,
     pub timeline_meters: repose_core::signal::Signal<bool>,
@@ -284,6 +288,9 @@ impl Store {
                 transcript_count: signal(0),
                 tts_voice: signal(snapshort_tts::default_voice_id().to_string()),
                 tts_pace: signal(1.0),
+                sequences: signal(Vec::new()),
+                active_sequence: signal(String::new()),
+                sequences_requested: signal(false),
                 meters: signal((0.0, 0.0)),
                 timeline_meters: signal(true),
                 preview_axis: signal(false),
@@ -1046,6 +1053,10 @@ impl Store {
                 if !message.is_empty() {
                     self.state.status_msg.set(message);
                 }
+            }
+            AppEvent::SequencesChanged { names, active } => {
+                self.state.sequences.set(names);
+                self.state.active_sequence.set(active);
             }
             AppEvent::TranscriptChanged { count } => {
                 self.state.transcript_count.set(count);

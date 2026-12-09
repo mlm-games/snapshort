@@ -5,7 +5,7 @@ use crate::project_snapshot::{
 };
 use snapshort_usecases::{
     AppError, AppEvent, AppResult, Asset, AssetId, AudioEffectData, EventBus, MixerState,
-    ProjectCommand, TimelineMarkerData,
+    ProjectCommand, SequenceStore, TimelineMarkerData,
 };
 use game_utils::storage::{FsStorage, Storage};
 use miniter_domain::{Project, Timeline, Timestamp};
@@ -26,6 +26,7 @@ pub struct ProjectService {
     project_path: Arc<RwLock<Option<PathBuf>>>,
     audio_chain: Arc<RwLock<Vec<AudioEffectData>>>,
     mixer: Arc<RwLock<MixerState>>,
+    sequences: Arc<RwLock<SequenceStore>>,
     data_dir: PathBuf,
 }
 
@@ -48,6 +49,7 @@ impl ProjectService {
             project_path: Arc::new(RwLock::new(None)),
             audio_chain: Arc::new(RwLock::new(Vec::new())),
             mixer: Arc::new(RwLock::new(MixerState::default())),
+            sequences: Arc::new(RwLock::new(SequenceStore::new())),
             data_dir,
         }
     }
@@ -294,6 +296,7 @@ impl ProjectService {
         // and gains are project state, not app settings.
         *self.audio_chain.write().await = Vec::new();
         *self.mixer.write().await = MixerState::default();
+        *self.sequences.write().await = SequenceStore::new();
 
         let timeline = project.timeline.clone();
         self.event_bus.emit(AppEvent::ProjectCreated {
@@ -338,6 +341,10 @@ impl ProjectService {
             assets.insert(asset.id, asset);
         }
 
+        *self.sequences.write().await = SequenceStore::from_snapshot_fields(
+            snapshot.sequences.clone(),
+            snapshot.active_sequence.clone(),
+        );
         let editor = EditorState::new(snapshot.project.clone());
         *self.editor.write().await = Some(editor);
         *self.assets.write().await = assets;
@@ -370,10 +377,95 @@ impl ProjectService {
         let editor = self.editor.read().await.as_ref().cloned()?;
         let assets: Vec<Asset> = self.assets.read().await.values().cloned().collect();
         let path = self.project_path.read().await.clone();
-        Some((
-            path,
-            ProjectSnapshot::new(editor.project, assets, Vec::new()),
-        ))
+        let mut snapshot = ProjectSnapshot::new(editor.project, assets, Vec::new());
+        self.populate_sequences(&mut snapshot).await;
+        Some((path, snapshot))
+    }
+
+    async fn populate_sequences(&self, snapshot: &mut ProjectSnapshot) {
+        let store = self.sequences.read().await;
+        let (extras, active) = store.to_snapshot_fields(&snapshot.project.timeline);
+        snapshot.sequences = extras;
+        snapshot.active_sequence = active;
+    }
+
+    fn emit_sequences_changed(&self, store: &SequenceStore) {
+        self.event_bus.emit(AppEvent::SequencesChanged {
+            names: store.names(),
+            active: store.active().to_string(),
+        });
+    }
+
+    /// (active name, all sequence names in list order).
+    pub async fn sequence_names(&self) -> (String, Vec<String>) {
+        let store = self.sequences.read().await;
+        (store.active().to_string(), store.names())
+    }
+
+    pub async fn create_sequence(&self, name: &str) -> AppResult<()> {
+        let mut store = self.sequences.write().await;
+        store
+            .create(name)
+            .map_err(AppError::InvalidInput)?;
+        self.emit_sequences_changed(&store);
+        Ok(())
+    }
+
+    pub async fn duplicate_sequence(&self, source: &str, new_name: &str) -> AppResult<()> {
+        let editor = self
+            .editor
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or_else(|| AppError::InvalidInput("No project open".into()))?;
+        let mut store = self.sequences.write().await;
+        store
+            .duplicate(source, new_name, &editor.project.timeline)
+            .map_err(AppError::InvalidInput)?;
+        self.emit_sequences_changed(&store);
+        Ok(())
+    }
+
+    pub async fn switch_sequence(&self, name: &str) -> AppResult<()> {
+        let mut store = self.sequences.write().await;
+        let mut editor_guard = self.editor.write().await;
+        let editor = editor_guard
+            .as_mut()
+            .ok_or_else(|| AppError::InvalidInput("No project open".into()))?;
+        let target = store
+            .switch(name, &editor.project.timeline)
+            .map_err(AppError::InvalidInput)?;
+        let mut project = editor.project.clone();
+        project.timeline = target.clone();
+        *editor = EditorState::new(project);
+        self.emit_sequences_changed(&store);
+        self.event_bus.emit(AppEvent::TimelineUpdated { timeline: target });
+        self.event_bus.emit(AppEvent::UndoStackChanged {
+            can_undo: false,
+            can_redo: false,
+            undo_label: None,
+            redo_label: None,
+        });
+        Ok(())
+    }
+
+    pub async fn delete_sequence(&self, name: &str) -> AppResult<()> {
+        let mut store = self.sequences.write().await;
+        store
+            .delete(name)
+            .map_err(AppError::InvalidInput)?;
+        self.emit_sequences_changed(&store);
+        Ok(())
+    }
+
+    pub async fn rename_sequence(&self, old: &str, new_name: &str) -> AppResult<()> {
+        let mut store = self.sequences.write().await;
+        store
+            .rename(old, new_name)
+            .map_err(AppError::InvalidInput)?;
+        self.emit_sequences_changed(&store);
+        Ok(())
     }
 
     /// A restorable autosave, if one exists and is newer than the last
@@ -461,6 +553,7 @@ impl ProjectService {
         let mut snapshot = ProjectSnapshot::new(editor.project.clone(), assets, markers);
         snapshot.audio_chain = self.audio_chain.read().await.clone();
         snapshot.mixer = self.mixer.read().await.clone();
+        self.populate_sequences(&mut snapshot).await;
         Ok(snapshot)
     }
 
@@ -513,6 +606,7 @@ impl ProjectService {
         *self.project_path.write().await = None;
         *self.audio_chain.write().await = Vec::new();
         *self.mixer.write().await = MixerState::default();
+        *self.sequences.write().await = SequenceStore::new();
 
         self.event_bus.emit(AppEvent::ProjectClosed);
         self.event_bus.emit(AppEvent::AudioChainChanged {

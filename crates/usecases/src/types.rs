@@ -205,6 +205,183 @@ pub struct ProjectSnapshot {
     /// Track gains and the master gain, saved with the project.
     #[serde(default)]
     pub mixer: MixerState,
+    /// Non-active sequences (the active sequence's timeline lives in
+    /// `project.timeline`), in list order.
+    #[serde(default)]
+    pub sequences: Vec<StoredSequence>,
+    /// Name of the active sequence; empty means the default first sequence.
+    #[serde(default)]
+    pub active_sequence: String,
+}
+
+/// One named sequence's timeline, stored in the snapshot.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct StoredSequence {
+    pub name: String,
+    pub timeline: miniter_domain::Timeline,
+}
+
+pub const DEFAULT_SEQUENCE_NAME: &str = "Sequence 1";
+
+/// The project's sequences: every name in list order, plus which one is
+/// active. The active sequence's live timeline lives in the editor's
+/// project; this store holds its last-stashed copy and all others.
+#[derive(Debug, Clone)]
+pub struct SequenceStore {
+    active: String,
+    list: Vec<StoredSequence>,
+}
+
+impl Default for SequenceStore {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SequenceStore {
+    pub fn new() -> Self {
+        Self {
+            active: DEFAULT_SEQUENCE_NAME.to_string(),
+            list: vec![StoredSequence {
+                name: DEFAULT_SEQUENCE_NAME.to_string(),
+                timeline: miniter_domain::Timeline::with_defaults(),
+            }],
+        }
+    }
+
+    pub fn from_snapshot_fields(stored: Vec<StoredSequence>, active: String) -> Self {
+        let active = if active.trim().is_empty() {
+            DEFAULT_SEQUENCE_NAME.to_string()
+        } else {
+            active
+        };
+        let mut list = stored;
+        if !list.iter().any(|s| s.name == active) {
+            list.push(StoredSequence {
+                name: active.clone(),
+                timeline: miniter_domain::Timeline::with_defaults(),
+            });
+        }
+        Self { active, list }
+    }
+
+    pub fn to_snapshot_fields(
+        &self,
+        active_timeline: &miniter_domain::Timeline,
+    ) -> (Vec<StoredSequence>, String) {
+        let mut list = self.list.clone();
+        if let Some(entry) = list.iter_mut().find(|s| s.name == self.active) {
+            entry.timeline = active_timeline.clone();
+        }
+        list.retain(|s| s.name != self.active);
+        (list, self.active.clone())
+    }
+
+    pub fn active(&self) -> &str {
+        &self.active
+    }
+
+    pub fn names(&self) -> Vec<String> {
+        self.list.iter().map(|s| s.name.clone()).collect()
+    }
+
+    fn clean_name(&self, name: &str) -> Result<String, String> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err("sequence name is empty".to_string());
+        }
+        Ok(name.to_string())
+    }
+
+    pub fn stash(&mut self, active_timeline: &miniter_domain::Timeline) {
+        if let Some(entry) = self.list.iter_mut().find(|s| s.name == self.active) {
+            entry.timeline = active_timeline.clone();
+        }
+    }
+
+    pub fn create(&mut self, name: &str) -> Result<(), String> {
+        let name = self.clean_name(name)?;
+        if self.list.iter().any(|s| s.name == name) {
+            return Err(format!("sequence `{name}` already exists"));
+        }
+        self.list.push(StoredSequence {
+            name,
+            timeline: miniter_domain::Timeline::with_defaults(),
+        });
+        Ok(())
+    }
+
+    pub fn duplicate(
+        &mut self,
+        source: &str,
+        new_name: &str,
+        active_timeline: &miniter_domain::Timeline,
+    ) -> Result<(), String> {
+        let new_name = self.clean_name(new_name)?;
+        if self.list.iter().any(|s| s.name == new_name) {
+            return Err(format!("sequence `{new_name}` already exists"));
+        }
+        let timeline = if source == self.active {
+            active_timeline.clone()
+        } else {
+            self.list
+                .iter()
+                .find(|s| s.name == source)
+                .map(|s| s.timeline.clone())
+                .ok_or_else(|| format!("no sequence `{source}`"))?
+        };
+        self.list.push(StoredSequence {
+            name: new_name,
+            timeline,
+        });
+        Ok(())
+    }
+
+    pub fn delete(&mut self, name: &str) -> Result<(), String> {
+        if name == self.active {
+            return Err("the active sequence cannot be deleted".to_string());
+        }
+        let before = self.list.len();
+        self.list.retain(|s| s.name != name);
+        if self.list.len() == before {
+            return Err(format!("no sequence `{name}`"));
+        }
+        Ok(())
+    }
+
+    pub fn rename(&mut self, old: &str, new_name: &str) -> Result<(), String> {
+        let new_name = self.clean_name(new_name)?;
+        if self.list.iter().any(|s| s.name == new_name) {
+            return Err(format!("sequence `{new_name}` already exists"));
+        }
+        let Some(entry) = self.list.iter_mut().find(|s| s.name == old) else {
+            return Err(format!("no sequence `{old}`"));
+        };
+        entry.name = new_name.clone();
+        if self.active == old {
+            self.active = new_name;
+        }
+        Ok(())
+    }
+
+    pub fn switch(
+        &mut self,
+        name: &str,
+        active_timeline: &miniter_domain::Timeline,
+    ) -> Result<miniter_domain::Timeline, String> {
+        if name == self.active {
+            return Ok(active_timeline.clone());
+        }
+        let target = self
+            .list
+            .iter()
+            .find(|s| s.name == name)
+            .map(|s| s.timeline.clone())
+            .ok_or_else(|| format!("no sequence `{name}`"))?;
+        self.stash(active_timeline);
+        self.active = name.to_string();
+        Ok(target)
+    }
 }
 
 impl ProjectSnapshot {
@@ -222,6 +399,8 @@ impl ProjectSnapshot {
             timeline_markers,
             audio_chain: Vec::new(),
             mixer: MixerState::default(),
+            sequences: Vec::new(),
+            active_sequence: String::new(),
         }
     }
 }
@@ -254,6 +433,43 @@ mod tests {
             waveform: None,
         });
         asset
+    }
+
+
+    #[test]
+    fn sequence_store_switch_stashes_and_restores() {
+        let mut store = SequenceStore::new();
+        assert_eq!(store.active(), "Sequence 1");
+        assert_eq!(store.names(), vec!["Sequence 1".to_string()]);
+
+        store.create("B-roll").unwrap();
+        assert!(store.create("B-roll").is_err());
+        assert!(store.create("  ").is_err());
+
+        let active_tl = miniter_domain::Timeline {
+            tracks: vec![miniter_domain::Track::new(miniter_domain::TrackKind::Video, "V")],
+        };
+        let blank = store.switch("B-roll", &active_tl).unwrap();
+        assert_eq!(blank.tracks.len(), 3);
+        assert_eq!(store.active(), "B-roll");
+
+        let back = store.switch("Sequence 1", &blank).unwrap();
+        assert_eq!(back.tracks.len(), 1);
+        assert_eq!(back.tracks[0].name, "V");
+
+        assert!(store.delete("Sequence 1").is_err());
+        store.delete("B-roll").unwrap();
+        assert_eq!(store.names(), vec!["Sequence 1".to_string()]);
+
+        store.rename("Sequence 1", "Main").unwrap();
+        assert_eq!(store.active(), "Main");
+        let (extras, active) = store.to_snapshot_fields(&back);
+        assert!(extras.is_empty());
+        assert_eq!(active, "Main");
+
+        let restored = SequenceStore::from_snapshot_fields(extras, active);
+        assert_eq!(restored.active(), "Main");
+        assert_eq!(restored.names(), vec!["Main".to_string()]);
     }
 
     #[test]

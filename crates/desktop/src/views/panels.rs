@@ -56,6 +56,7 @@ pub const PANEL_SOUNDS: PanelId = 17;
 pub const PANEL_STICKERS: PanelId = 18;
 pub const PANEL_TEMPLATES: PanelId = 19;
 pub const PANEL_VOICEOVER: PanelId = 20;
+pub const PANEL_SEQUENCES: PanelId = 21;
 
 /// Create all dockable panels with their content factories
 pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
@@ -202,6 +203,15 @@ pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
             content: {
                 let store = store.clone();
                 Rc::new(move || speed_panel_content(store.clone()))
+            },
+        },
+        DockPanel {
+            id: PANEL_SEQUENCES,
+            icon: Some('\u{E53D}'),
+            title: "Sequences".into(),
+            content: {
+                let store = store.clone();
+                Rc::new(move || sequences_panel_content(store.clone()))
             },
         },
         DockPanel {
@@ -2787,6 +2797,191 @@ fn voiceover_panel_content(store: Rc<Store>) -> View {
         ScrollArea(
             Modifier::new().fill_max_size(),
             remember_scroll_state("voiceover_scroll"),
+            Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
+        ),
+    )
+}
+
+fn sequences_panel_content(store: Rc<Store>) -> View {
+    let th = theme();
+    if !store.state.sequences_requested.get() {
+        store.state.sequences_requested.set(true);
+        store.run_engine_command("sequence.list", serde_json::json!({}));
+    }
+    let names = store.state.sequences.get();
+    let active = store.state.active_sequence.get();
+
+    let mut rows: Vec<View> = Vec::new();
+    rows.push(
+        Text("Sequences share the project's assets and markers, each with its own timeline. Click a sequence to switch to it.")
+            .size(th.typography.body_small)
+            .color(th.on_surface_variant),
+    );
+    rows.push(v_spacer(10.0));
+
+    if names.is_empty() {
+        rows.push(
+            Text("No sequences yet.")
+                .size(th.typography.body_small)
+                .color(th.on_surface_variant),
+        );
+    }
+    for name in &names {
+        let is_active = *name == active;
+        let store_switch = store.clone();
+        let name_switch = name.clone();
+        let store_delete = store.clone();
+        let name_delete = name.clone();
+        let mut row_children: Vec<View> = vec![
+            Icon(Icons::layers)
+                .size(Sp(16.0))
+                .color(th.primary),
+            h_spacer(8.0),
+            Text(name.clone())
+                .size(th.typography.body_small)
+                .color(th.on_surface)
+                .single_line()
+                .overflow_ellipsize()
+                .modifier(Modifier::new().flex_grow(1.0)),
+        ];
+        if is_active {
+            row_children.push(
+                Text("active")
+                    .size(th.typography.label_small)
+                    .color(th.primary),
+            );
+        } else {
+            row_children.push(material3::IconButton(
+                Icon(Icons::close).size(Sp(16.0)).color(th.on_surface_variant),
+                move || {
+                    store_delete.run_engine_command(
+                        "sequence.delete",
+                        serde_json::json!({ "name": name_delete }),
+                    );
+                },
+                Default::default(),
+            ));
+        }
+        rows.push(
+            Row(Modifier::new()
+                .fill_max_width()
+                .height(Dp(36.0))
+                .padding_values(repose_core::PaddingValues {
+                    left: Dp(8.0),
+                    right: Dp(4.0),
+                    top: Dp(4.0),
+                    bottom: Dp(4.0),
+                })
+                .background(if is_active {
+                    th.primary_container
+                } else {
+                    th.surface_container_highest.with_alpha(120)
+                })
+                .clip_rounded(Dp(6.0))
+                .align_items(repose_core::AlignItems::CENTER)
+                .clickable()
+                .on_pointer_down(move |_| {
+                    if !is_active {
+                        store_switch.run_engine_command(
+                            "sequence.switch",
+                            serde_json::json!({ "name": name_switch }),
+                        );
+                    }
+                }))
+            .child(row_children),
+        );
+        rows.push(v_spacer(4.0));
+    }
+
+    rows.push(v_spacer(8.0));
+    const SEQ_NAME_FIELD_KEY: u64 = 0x53455153;
+    let name_state = get_textfield_state(SEQ_NAME_FIELD_KEY).unwrap_or_else(|| {
+        let st = Rc::new(RefCell::new(TextFieldState::new()));
+        set_textfield_state(SEQ_NAME_FIELD_KEY, st.clone());
+        st
+    });
+    rows.push(
+        BasicTextField(
+            name_state.clone(),
+            Modifier::new()
+                .fill_max_width()
+                .height(Dp(32.0))
+                .background(th.surface_variant.with_alpha(80))
+                .border(Dp(1.0), th.outline, Dp(6.0))
+                .padding(Dp(6.0)),
+            "New sequence name...",
+            TextFieldConfig::default(),
+        ),
+    );
+    rows.push(v_spacer(6.0));
+
+    let store_create = store.clone();
+    let name_create = name_state.clone();
+    let store_dup = store.clone();
+    let name_dup = name_state.clone();
+    rows.push(
+        FlowRow(
+            Modifier::new().fill_max_width(),
+            repose_ui::FlowRowConfig::default(),
+        )
+        .child(vec![
+            material3::TextButton(
+                Modifier::new(),
+                move || {
+                    let name = name_create.borrow().text.trim().to_string();
+                    if name.is_empty() {
+                        store_create
+                            .state
+                            .status_msg
+                            .set("Name the sequence first".into());
+                        return;
+                    }
+                    store_create.run_engine_command(
+                        "sequence.create",
+                        serde_json::json!({ "name": name }),
+                    );
+                },
+                Default::default(),
+                || {
+                    Row(Modifier::new().align_items(repose_core::AlignItems::CENTER)).child((
+                        Icon(Icons::add).size(Sp(14.0)),
+                        h_spacer(4.0),
+                        Text("New blank sequence").size(th.typography.label_small),
+                    ))
+                },
+            ),
+            material3::TextButton(
+                Modifier::new(),
+                move || {
+                    let name = name_dup.borrow().text.trim().to_string();
+                    if name.is_empty() {
+                        store_dup
+                            .state
+                            .status_msg
+                            .set("Name the duplicate first".into());
+                        return;
+                    }
+                    store_dup.run_engine_command(
+                        "sequence.duplicate",
+                        serde_json::json!({ "newName": name }),
+                    );
+                },
+                Default::default(),
+                || {
+                    Row(Modifier::new().align_items(repose_core::AlignItems::CENTER)).child((
+                        Icon(Icons::content_copy).size(Sp(14.0)),
+                        h_spacer(4.0),
+                        Text("Duplicate active").size(th.typography.label_small),
+                    ))
+                },
+            ),
+        ]),
+    );
+
+    PanelSurface(
+        ScrollArea(
+            Modifier::new().fill_max_size(),
+            remember_scroll_state("sequences_scroll"),
             Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
         ),
     )

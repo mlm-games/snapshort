@@ -147,6 +147,12 @@ pub enum AppEvent {
         count: usize,
     },
 
+    /// The sequence list or the active sequence changed.
+    SequencesChanged {
+        names: Vec<String>,
+        active: String,
+    },
+
     /// The master audio chain changed (effects added, reordered or cleared).
     AudioChainChanged {
         chain: Vec<AudioEffectData>,
