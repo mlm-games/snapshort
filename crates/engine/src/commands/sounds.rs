@@ -97,7 +97,7 @@ fn download_entry(
     Ok(dest)
 }
 
-fn download_agent() -> ureq::Agent {
+pub(crate) fn download_agent() -> ureq::Agent {
     let provider = std::sync::Arc::new(rustls_rustcrypto::provider());
     ureq::Agent::config_builder()
         .tls_config(

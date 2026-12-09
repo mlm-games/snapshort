@@ -15,7 +15,7 @@ snapshort-infra-render.workspace = true
 snapshort-infra-audio.workspace = true
 snapshort-edit.workspace = true
 snapshort-speech = { workspace = true, features = ["whisper", "download"] }
-snapshort-tts.workspace = true
+snapshort-tts = { workspace = true, features = ["kokoro"] }
 snapshort-captions.workspace = true
 snapshort-interchange.workspace = true
 snapshort-scopes.workspace = true
@@ -25,6 +25,7 @@ thiserror.workspace = true
 image.workspace = true
 tracing.workspace = true
 uuid.workspace = true
+sha2 = "0.10"
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 rustls-rustcrypto = { version = "0.0.2-alpha", optional = false }
 web-time.workspace = true

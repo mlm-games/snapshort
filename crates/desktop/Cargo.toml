@@ -68,6 +68,7 @@ web-sys.workspace = true
 js-sys.workspace = true
 sha2 = "0.10"
 snapshort-speech = { workspace = true, features = ["whisper"] }
+snapshort-tts = { workspace = true, features = ["kokoro"] }
 # Browser file persistence (yadaw wasm_persist.rs pattern).
 ropfs.workspace = true
 

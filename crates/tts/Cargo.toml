@@ -6,6 +6,13 @@ rust-version.workspace = true
 description = "Deterministic speech synthesis: a built-in formant voice that needs no download and runs everywhere"
 license = "MIT OR Apache-2.0"
 
+[features]
+default = []
+kokoro = ["dep:candle-core", "dep:candle-nn", "dep:snapshort-tts-text"]
+
 [dependencies]
 serde.workspace = true
 thiserror.workspace = true
+candle-core = { version = "0.9", default-features = false, optional = true }
+candle-nn = { version = "0.9", default-features = false, optional = true }
+snapshort-tts-text = { workspace = true, optional = true }

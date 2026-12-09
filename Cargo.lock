@@ -6581,7 +6581,10 @@ dependencies = [
 name = "snapshort-tts"
 version = "0.1.2"
 dependencies = [
+ "candle-core",
+ "candle-nn",
  "serde",
+ "snapshort-tts-text",
  "thiserror 2.0.20",
 ]
 

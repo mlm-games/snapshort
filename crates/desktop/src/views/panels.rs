@@ -2726,11 +2726,15 @@ fn voiceover_panel_content(store: Rc<Store>) -> View {
     );
     rows.push(v_spacer(4.0));
     let mut voice_chips: Vec<View> = Vec::new();
-    for v in snapshort_tts::voices() {
+    for v in snapshort_tts::voices_in(None) {
         let store_chip = store.clone();
         let chip_id = v.id.to_string();
         let active = voice_id == v.id;
-        let label = v.name.to_string();
+        let label = if v.engine == "neural" && !v.installed {
+            format!("{} \u{00b7} download", v.name)
+        } else {
+            v.name.to_string()
+        };
         voice_chips.push(material3::TextButton(
             Modifier::new(),
             move || {

@@ -43,9 +43,61 @@ pub fn specs() -> Vec<crate::commands::CommandSpec> {
     ]
 }
 
-fn voice_of(p: &Value) -> std::result::Result<Box<dyn tts::Voice>, EngineError> {
-    let id = params::str_p(p, "voice").unwrap_or("basic-female");
-    tts::voice(id).map_err(|why| EngineError::bad("tts", why.to_string()))
+fn load_voice(
+    s: &Session,
+    p: &Value,
+) -> std::result::Result<Box<dyn tts::Voice>, EngineError> {
+    let id = params::str_p(p, "voice").unwrap_or(tts::default_voice_id());
+    let models_dir = s.data_dir().join("models");
+    match tts::voice_in(id, Some(&models_dir)) {
+        Ok(v) => Ok(v),
+        Err(tts::TtsError::NotInstalled) => {
+            download_neural_package(s)?;
+            tts::voice_in(id, Some(&models_dir))
+                .map_err(|why| EngineError::bad("tts", why.to_string()))
+        }
+        Err(why) => Err(EngineError::bad("tts", why.to_string())),
+    }
+}
+
+fn download_neural_package(s: &Session) -> std::result::Result<(), EngineError> {
+    use sha2::Digest as _;
+    let dir = tts::catalog::package_dir(&s.data_dir().join("models"));
+    std::fs::create_dir_all(&dir).map_err(|e| EngineError::Other(e.to_string()))?;
+    let agent = super::sounds::download_agent();
+    for f in tts::catalog::FILES {
+        let dest = dir.join(f.name);
+        if std::fs::metadata(&dest).map(|m| m.len() == f.size).unwrap_or(false) {
+            continue;
+        }
+        tracing::info!(file = f.name, "downloading natural voice package");
+        let mut body = agent
+            .get(f.url)
+            .call()
+            .map_err(|e| EngineError::bad("tts", format!("{}: {e}", f.url)))?
+            .into_body();
+        let mut bytes = Vec::new();
+        {
+            use std::io::Read as _;
+            body.as_reader()
+                .read_to_end(&mut bytes)
+                .map_err(|e| EngineError::Other(e.to_string()))?;
+        }
+        let sha: String = sha2::Sha256::digest(&bytes)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        if sha != f.sha256 || bytes.len() as u64 != f.size {
+            return Err(EngineError::bad(
+                "tts",
+                format!("{} failed checksum verification", f.name),
+            ));
+        }
+        let part = dir.join(format!("{}.part", f.name));
+        std::fs::write(&part, &bytes).map_err(|e| EngineError::Other(e.to_string()))?;
+        std::fs::rename(&part, &dest).map_err(|e| EngineError::Other(e.to_string()))?;
+    }
+    Ok(())
 }
 
 fn params_of(p: &Value) -> std::result::Result<tts::Params, EngineError> {
@@ -66,9 +118,9 @@ fn track_of(p: &Value) -> std::result::Result<Option<String>, EngineError> {
     }
 }
 
-fn run_voices<'a>(_s: &'a Session, _p: &'a Value) -> RunFuture<'a> {
+fn run_voices<'a>(s: &'a Session, _p: &'a Value) -> RunFuture<'a> {
     Box::pin(async move {
-        let voices: Vec<Value> = tts::voices()
+        let voices: Vec<Value> = tts::voices_in(Some(&s.data_dir().join("models")))
             .into_iter()
             .map(|v| {
                 json!({
@@ -92,7 +144,7 @@ fn run_script<'a>(_s: &'a Session, p: &'a Value) -> RunFuture<'a> {
         let text = params::require_str(p, "text", "tts.script")?;
         let params = params_of(p)?;
         let segments = tts::script::parse(text);
-        let voice = voice_of(p)?;
+        let voice = load_voice(s, p)?;
         let audio = voice
             .synthesize(text, &params)
             .map_err(|why| EngineError::bad("tts.script", why.to_string()))?;
@@ -108,7 +160,7 @@ fn run_preview<'a>(_s: &'a Session, p: &'a Value) -> RunFuture<'a> {
     Box::pin(async move {
         let text = params::require_str(p, "text", "tts.preview")?;
         let params = params_of(p)?;
-        let voice = voice_of(p)?;
+        let voice = load_voice(s, p)?;
         let audio = voice
             .synthesize(text, &params)
             .map_err(|why| EngineError::bad("tts.preview", why.to_string()))?;
@@ -125,7 +177,7 @@ fn run_add<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
         let text = params::require_str(p, "text", "tts.addToTimeline")?;
         let params = params_of(p)?;
         let track = track_of(p)?;
-        let voice = voice_of(p)?;
+        let voice = load_voice(s, p)?;
         let audio = voice
             .synthesize(text, &params)
             .map_err(|why| EngineError::bad("tts.addToTimeline", why.to_string()))?;

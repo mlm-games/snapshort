@@ -11,6 +11,7 @@
 
 pub mod catalog;
 pub mod formant;
+pub mod kokoro;
 pub mod script;
 
 use serde::Serialize;
@@ -130,12 +131,13 @@ pub const LANGUAGES: &[(&str, &str)] = &[("en-US", "English (United States)")];
 
 /// Every voice it knows: the built-in voices, then the neural voices (never installed in this build).
 pub fn voices_in(models_dir: Option<&std::path::Path>) -> Vec<VoiceInfo> {
-    let _ = models_dir;
+    let neural_installed = cfg!(feature = "kokoro")
+        && models_dir.map(catalog::installed).unwrap_or(false);
     formant::VOICES
         .iter()
         .map(|v| v.info)
         .chain(catalog::VOICES.iter().map(|v| VoiceInfo {
-            installed: false,
+            installed: neural_installed,
             ..v.info
         }))
         .collect()
@@ -160,9 +162,23 @@ pub fn voice_in(
     id: &str,
     models_dir: Option<&std::path::Path>,
 ) -> Result<Box<dyn Voice>, TtsError> {
-    if catalog::find(id).is_some() {
-        let _ = models_dir;
-        return Err(TtsError::Unavailable);
+    if let Some(nv) = catalog::find(id) {
+        #[cfg(feature = "kokoro")]
+        {
+            let Some(dir) = models_dir else {
+                return Err(TtsError::Unavailable);
+            };
+            if !catalog::installed(dir) {
+                return Err(TtsError::NotInstalled);
+            }
+            let voice = kokoro::voice::KokoroVoice::load(&catalog::package_dir(dir), nv)?;
+            return Ok(Box::new(voice));
+        }
+        #[cfg(not(feature = "kokoro"))]
+        {
+            let _ = (nv, models_dir);
+            return Err(TtsError::Unavailable);
+        }
     }
     voice(id)
 }

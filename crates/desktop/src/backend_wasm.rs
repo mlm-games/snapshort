@@ -46,6 +46,16 @@ fn image_ext(name: &str) -> bool {
         .any(|e| name.ends_with(e))
 }
 
+enum TtsMsg {
+    Done {
+        file: String,
+        bytes: Vec<u8>,
+        start_us: i64,
+    },
+    PreviewDone(f64),
+    Failed(String),
+}
+
 enum SoundsMsg {
     Listed(Vec<String>),
     Downloaded {
@@ -90,6 +100,8 @@ pub struct WasmBackend {
     narration_seq: u64,
     sounds_tx: flume::Sender<SoundsMsg>,
     sounds_rx: flume::Receiver<SoundsMsg>,
+    tts_tx: flume::Sender<TtsMsg>,
+    tts_rx: flume::Receiver<TtsMsg>,
     sequences: SequenceStore,
     status_tx: flume::Sender<String>,
     status_rx: flume::Receiver<String>,
@@ -102,6 +114,7 @@ impl WasmBackend {
         let (template_tx, template_rx) = flume::unbounded();
         let (asr_tx, asr_rx) = flume::unbounded();
         let (sounds_tx, sounds_rx) = flume::unbounded();
+        let (tts_tx, tts_rx) = flume::unbounded();
         Self {
             editor: None,
             assets: HashMap::new(),
@@ -120,6 +133,8 @@ impl WasmBackend {
             narration_seq: 0,
             sounds_tx,
             sounds_rx,
+            tts_tx,
+            tts_rx,
             sequences: SequenceStore::new(),
             status_tx,
             status_rx,
@@ -237,6 +252,61 @@ impl WasmBackend {
                     self.spawn_sounds_list();
                 }
                 SoundsMsg::Failed(message) => {
+                    store.state.status_msg.set(message);
+                }
+            }
+        }
+        while let Ok(msg) = self.tts_rx.try_recv() {
+            match msg {
+                TtsMsg::PreviewDone(seconds) => {
+                    store.state.status_msg.set(format!(
+                        "Voice preview: {seconds:.1}s ready - Add voiceover to place it"
+                    ));
+                }
+                TtsMsg::Done {
+                    file,
+                    bytes,
+                    start_us,
+                } => {
+                    let ext = file.rsplit('.').next().unwrap_or("wav").to_string();
+                    let meta =
+                        miniter_audio::probe::probe_audio_bytes(&bytes, Some(&ext)).ok();
+                    let duration_us = meta
+                        .as_ref()
+                        .and_then(|m| m.duration_us)
+                        .filter(|d| *d > 0)
+                        .unwrap_or(2_000_000);
+                    let (rate, channels) = meta
+                        .as_ref()
+                        .map(|m| (m.sample_rate, m.channels))
+                        .unwrap_or((24_000, 1));
+                    self.ingest_media_bytes(store, file.clone(), bytes);
+                    match self.add_audio_clip(
+                        store,
+                        &file,
+                        start_us,
+                        duration_us,
+                        rate,
+                        channels,
+                        "Narration",
+                        "Add voiceover",
+                    ) {
+                        Ok(()) => {
+                            let at = start_us.max(0);
+                            store.state.status_msg.set(format!(
+                                "Added {:.1}s voiceover at {}.{}s",
+                                duration_us as f64 / 1e6,
+                                at / 1_000_000,
+                                (at % 1_000_000) / 100_000
+                            ));
+                        }
+                        Err(e) => store
+                            .state
+                            .status_msg
+                            .set(format!("Voiceover failed: {e}")),
+                    }
+                }
+                TtsMsg::Failed(message) => {
                     store.state.status_msg.set(message);
                 }
             }
@@ -1167,6 +1237,143 @@ impl WasmBackend {
         }
     }
 
+    fn spawn_neural_tts(
+        &mut self,
+        store: &Store,
+        id: &str,
+        nv: &'static snapshort_tts::catalog::NeuralVoice,
+        text: String,
+        tts_params: snapshort_tts::Params,
+        params: &serde_json::Value,
+    ) {
+        use sha2::Digest as _;
+        let is_preview = id == "tts.preview";
+        let (file_name, start_us) = if is_preview {
+            (String::new(), 0i64)
+        } else {
+            let Some(editor) = self.editor.as_ref() else {
+                store.state.status_msg.set("No project open".into());
+                return;
+            };
+            let playhead_us = editor.playhead.0;
+            let start_us = match params.get("start") {
+                Some(serde_json::Value::Object(o)) => o
+                    .get("us")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(playhead_us),
+                Some(serde_json::Value::Number(n)) => {
+                    let f = n.as_f64().unwrap_or(0.0);
+                    if f.abs() < 1e6 {
+                        (f * 1e6) as i64
+                    } else {
+                        f as i64
+                    }
+                }
+                _ => playhead_us,
+            };
+            self.narration_seq += 1;
+            (format!("narration-{}.wav", self.narration_seq), start_us)
+        };
+        let status_tx = self.status_tx.clone();
+        let tts_tx = self.tts_tx.clone();
+        let voice_file = nv.file.to_string();
+        store.state.status_msg.set(format!(
+            "Synthesizing with {}...",
+            nv.info.name
+        ));
+        web_workers::spawn_async_unified(move || async move {
+            let fail = |msg: String| {
+                let _ = tts_tx.send(TtsMsg::Failed(format!("Voiceover failed: {msg}")));
+            };
+            let mut pth_bytes: Vec<u8> = Vec::new();
+            let mut voice_bytes: Vec<u8> = Vec::new();
+            let mut dict_bytes: Vec<u8> = Vec::new();
+            for f in snapshort_tts::catalog::FILES {
+                let have = crate::wasm_persist::read_model_file(
+                    snapshort_tts::catalog::PACKAGE_ID,
+                    f.name,
+                )
+                .await;
+                let bytes = match have {
+                    Some(b) if b.len() as u64 == f.size => b,
+                    _ => {
+                        let _ = status_tx.send(format!(
+                            "Downloading natural voices: {}...",
+                            f.name
+                        ));
+                        let fetched = match fetch_bytes(f.url).await {
+                            Ok(b) => b,
+                            Err(e) => {
+                                fail(e);
+                                return;
+                            }
+                        };
+                        if fetched.len() as u64 != f.size {
+                            fail(format!(
+                                "{} size mismatch: got {} want {}",
+                                f.name,
+                                fetched.len(),
+                                f.size
+                            ));
+                            return;
+                        }
+                        let digest = sha2::Sha256::digest(&fetched);
+                        let hex: String =
+                            digest.iter().map(|b| format!("{b:02x}")).collect();
+                        if hex != f.sha256 {
+                            fail(format!("{} failed SHA-256 check", f.name));
+                            return;
+                        }
+                        if let Err(e) = crate::wasm_persist::write_model_file(
+                            snapshort_tts::catalog::PACKAGE_ID,
+                            f.name,
+                            &fetched,
+                        )
+                        .await
+                        {
+                            fail(e);
+                            return;
+                        }
+                        fetched
+                    }
+                };
+                match f.name {
+                    "kokoro-v1_0.pth" => pth_bytes = bytes,
+                    "cmudict.dict" => dict_bytes = bytes,
+                    _ if f.name == voice_file.as_str() => voice_bytes = bytes,
+                    _ => {}
+                }
+            }
+            let voice = match snapshort_tts::kokoro::voice::KokoroVoice::from_bytes(
+                nv.info,
+                &pth_bytes,
+                &voice_bytes,
+                &dict_bytes,
+            ) {
+                Ok(v) => v,
+                Err(e) => {
+                    fail(e.to_string());
+                    return;
+                }
+            };
+            match voice.synthesize(&text, &tts_params) {
+                Ok(audio) => {
+                    if is_preview {
+                        let _ = tts_tx.send(TtsMsg::PreviewDone(audio.seconds()));
+                    } else {
+                        let wav = encode_wav(&audio);
+                        let _ = tts_tx.send(TtsMsg::Done {
+                            file: file_name,
+                            bytes: wav,
+                            start_us,
+                        });
+                    }
+                }
+                Err(e) => fail(e.to_string()),
+            }
+        });
+    }
+
     fn handle_tts_command(&mut self, store: &Store, id: &str, params: &serde_json::Value) {
         let text = params
             .get("text")
@@ -1189,6 +1396,10 @@ impl WasmBackend {
         };
         if let Err(e) = tts_params.check() {
             fail(store, e.to_string());
+            return;
+        }
+        if let Some(nv) = snapshort_tts::catalog::find(voice_id) {
+            self.spawn_neural_tts(store, id, nv, text, tts_params, params);
             return;
         }
         let voice = match snapshort_tts::voice(voice_id) {
