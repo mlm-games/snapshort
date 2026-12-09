@@ -110,6 +110,11 @@ pub enum ActivePicker {
     ExportPath(Picker<PlatformFile>),
     /// A caption file to add as a subtitle track clip.
     ImportSubtitleFile(Picker<PlatformFile>),
+    /// Save picked text content (SRT export) to a chosen destination.
+    SaveText {
+        picker: Picker<PlatformFile>,
+        text: String,
+    },
 }
 
 /// A resolved picker, ready to apply on the UI thread.
@@ -139,6 +144,11 @@ pub enum CompletedPicker {
     ExportPath(std::path::PathBuf),
     /// A caption file to add as a subtitle track clip.
     SubtitleFilePath(std::path::PathBuf),
+    /// Write text to the picked path (SRT export, desktop/Android).
+    SaveTextPath {
+        path: std::path::PathBuf,
+        text: String,
+    },
     Cancelled,
     Failed(String),
 }
@@ -230,6 +240,24 @@ pub fn pick_subtitle_file() -> Picker<PlatformFile> {
         .await
         .map_err(|e| e.to_string())?;
         Ok(result.and_then(|mut files| files.pop()))
+    })
+}
+
+/// Choose a destination for exported text (SRT captions).
+pub fn pick_save_text(suggested_name: &str) -> Picker<PlatformFile> {
+    let suggested = suggested_name.to_string();
+    Picker::new(move || async move {
+        let result = RlobKit::open_file_saver(SaveFileOptions {
+            suggested_name: Some(suggested),
+            extension: Some("srt".to_string()),
+            title: Some("Export Captions".to_string()),
+            initial_directory: None,
+            file_type: Some(custom_type(&["srt"])),
+            ..Default::default()
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+        Ok(result)
     })
 }
 
@@ -369,8 +397,42 @@ pub fn poll_active(picker: &mut ActivePicker) -> Option<CompletedPicker> {
         ActivePicker::ImportSubtitleFile(p) => {
             let file = p.poll()?;
             Some(match file {
+                Ok(Some(f)) => {
+                    #[cfg(target_arch = "wasm32")]
+                    {
+                        match file_bytes(&f) {
+                            Some(data) => CompletedPicker::ImportBytes(vec![(
+                                f.name().to_string(),
+                                data,
+                            )]),
+                            None => CompletedPicker::Failed(format!(
+                                "Could not read {}",
+                                f.name()
+                            )),
+                        }
+                    }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    {
+                        match file_path(&f) {
+                            Some(path) => CompletedPicker::SubtitleFilePath(path),
+                            None => CompletedPicker::Failed(
+                                "Could not read that file's path".into(),
+                            ),
+                        }
+                    }
+                }
+                Ok(None) => CompletedPicker::Cancelled,
+                Err(e) => CompletedPicker::Failed(e),
+            })
+        }
+        ActivePicker::SaveText { picker, text } => {
+            let file = picker.poll()?;
+            Some(match file {
                 Ok(Some(f)) => match file_path(&f) {
-                    Some(path) => CompletedPicker::SubtitleFilePath(path),
+                    Some(path) => CompletedPicker::SaveTextPath {
+                        path,
+                        text: std::mem::take(text),
+                    },
                     None => CompletedPicker::Failed("Could not read that file's path".into()),
                 },
                 Ok(None) => CompletedPicker::Cancelled,

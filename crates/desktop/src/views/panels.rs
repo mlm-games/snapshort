@@ -8,17 +8,22 @@ use repose_docking::{DockKind, DockNode, DockPanel, DockState, PanelId, SplitDir
 use repose_material::Icon;
 use repose_material::material3;
 use repose_ui::scroll::{ScrollArea, remember_scroll_state};
-use repose_ui::{Box, Column, FlowRow, Image, ImageExt, Row, Text, TextStyle, ViewExt};
+use repose_ui::textfield::{get_textfield_state, set_textfield_state};
+use repose_ui::{
+    BasicTextField, Box, Column, FlowRow, Image, ImageExt, Row, Text, TextFieldConfig,
+    TextFieldState, TextStyle, ViewExt,
+};
 use miniter_domain::filter::{VideoEffect, VideoFilter};
 use miniter_domain::{
     AudioClip, BlurKind, Clip, ClipId, ClipKind, MediaDuration, Timestamp, VideoClip,
 };
 use miniter_usecases::EditCommand;
 use snapshort_usecases::{OutputFormat, QualityPreset};
-use snapshort_ui_core::Icons;
+use snapshort_ui_core::{colors, Icons};
 
 use super::chrome::{EmptyState, PanelSurface};
 use snapshort_usecases::{PlaybackCommand, PreviewCommand, RenderCommand};
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use super::inspector;
@@ -40,6 +45,9 @@ pub const PANEL_INSPECTOR: PanelId = 7;
 pub const PANEL_HISTORY: PanelId = 8;
 pub const PANEL_AUDIO_MIXER: PanelId = 9;
 pub const PANEL_EXPORT: PanelId = 10;
+pub const PANEL_KEYFRAMES: PanelId = 11;
+pub const PANEL_CAPTIONS: PanelId = 12;
+pub const PANEL_MARKERS: PanelId = 13;
 
 /// Create all dockable panels with their content factories
 pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
@@ -122,6 +130,30 @@ pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
             content: {
                 let store = store.clone();
                 Rc::new(move || export_panel_content(store.clone()))
+            },
+        },
+        DockPanel {
+            id: PANEL_KEYFRAMES,
+            title: "Keyframes".into(),
+            content: {
+                let store = store.clone();
+                Rc::new(move || keyframes_panel_content(store.clone()))
+            },
+        },
+        DockPanel {
+            id: PANEL_CAPTIONS,
+            title: "Captions".into(),
+            content: {
+                let store = store.clone();
+                Rc::new(move || captions_panel_content(store.clone()))
+            },
+        },
+        DockPanel {
+            id: PANEL_MARKERS,
+            title: "Markers".into(),
+            content: {
+                let store = store.clone();
+                Rc::new(move || markers_panel_content(store.clone()))
             },
         },
     ]
@@ -581,6 +613,564 @@ fn source_monitor_content(store: Rc<Store>) -> View {
                 ),
             )),
         )),
+    )
+}
+
+fn param_range(param: &str, value: f32) -> (f32, f32) {
+    let (min, max) = match param {
+        "speed" => (0.1, 4.0),
+        "volume" => (0.0, 2.0),
+        "opacity" => (0.0, 1.0),
+        "text.position_x" | "text.position_y" => (0.0, 1.0),
+        "text.font_size" => (6.0, 200.0),
+        _ if param.contains("translate") => (-2000.0, 2000.0),
+        _ if param.contains("rotate") => (-180.0, 180.0),
+        _ if param.contains("scale") => (0.0, 4.0),
+        _ => (0.0, 1.0),
+    };
+    (min.min(value), max.max(value))
+}
+
+fn keyframes_panel_content(store: Rc<Store>) -> View {
+    let th = theme();
+    let clip_id = store.state.selected_clip_id.get();
+    let timeline = store.state.timeline.get();
+    let clip = clip_id
+        .zip(timeline.as_ref())
+        .and_then(|(id, tl)| tl.tracks.iter().find_map(|t| t.clip_by_id(id)).cloned());
+    let Some(clip) = clip else {
+        return placeholder_panel(
+            "No clip selected",
+            "Select a clip to see and edit its keyframes.",
+            Icons::diamond,
+        );
+    };
+    let clip_start = clip.timeline_start.0;
+
+    let mut groups: std::collections::BTreeMap<String, Vec<(usize, miniter_domain::Keyframe)>> =
+        std::collections::BTreeMap::new();
+    for (idx, key) in clip.keyframes.keyframes.iter().enumerate() {
+        groups
+            .entry(key.param.clone())
+            .or_default()
+            .push((idx, key.clone()));
+    }
+
+    let mut rows: Vec<View> = Vec::new();
+    rows.push(
+        Text(super::timeline::geometry::clip_label(&clip))
+            .size(th.typography.title_small)
+            .color(th.on_surface),
+    );
+    rows.push(v_spacer(8.0));
+
+    if groups.is_empty() {
+        rows.push(
+            Text("No keyframes yet — add one at the playhead below.")
+                .size(th.typography.body_small)
+                .color(th.on_surface_variant),
+        );
+    }
+
+    for (param, keys) in &groups {
+        rows.push(
+            Text(super::inspector::param_label(param))
+                .size(th.typography.label_large)
+                .color(th.on_surface),
+        );
+        rows.push(v_spacer(2.0));
+        for (index, key) in keys {
+            let index = *index;
+            let key = key.clone();
+            let at_us = clip_start + key.offset.as_micros();
+            let (min, max) = param_range(param, key.value);
+            let store_seek = store.clone();
+            let store_del = store.clone();
+            let store_slider = store.clone();
+            let cid = clip.id;
+            rows.push(
+                Row(Modifier::new()
+                    .fill_max_width()
+                    .height(Dp(28.0))
+                    .align_items(repose_core::AlignItems::CENTER))
+                .child(vec![
+                    Box(Modifier::new()
+                        .clickable()
+                        .on_pointer_down(move |_| {
+                            store_seek.state.playhead.set(Timestamp(at_us));
+                            store_seek.dispatch_playback(PlaybackCommand::Seek {
+                                timestamp: Timestamp(at_us),
+                            });
+                        }))
+                    .child(
+                        Text(super::timeline::geometry::format_ruler_time(at_us))
+                            .size(th.typography.body_small)
+                            .color(th.primary),
+                    ),
+                    h_spacer(8.0),
+                    material3::Slider(
+                        key.value,
+                        (min, max),
+                        None,
+                        move |v| {
+                            let mut updated = key.clone();
+                            updated.value = v;
+                            store_slider.dispatch_edit_labeled(
+                                "Keyframe value",
+                                EditCommand::UpdateKeyframe {
+                                    clip_id: cid,
+                                    index,
+                                    keyframe: updated,
+                                },
+                            );
+                        },
+                        Default::default(),
+                    )
+                    .modifier(Modifier::new().flex_grow(1.0)),
+                    material3::IconButton(
+                        Icon(Icons::close).size(Sp(14.0)),
+                        move || {
+                            store_del.dispatch_edit(EditCommand::RemoveKeyframe {
+                                clip_id: cid,
+                                index,
+                            });
+                        },
+                        Default::default(),
+                    ),
+                ]),
+            );
+        }
+        rows.push(v_spacer(8.0));
+    }
+
+    let mut add_params: Vec<&str> = groups.keys().map(|p| p.as_str()).collect();
+    for common in ["opacity", "volume", "speed"] {
+        if !add_params.contains(&common) {
+            add_params.push(common);
+        }
+    }
+    let mut add_row: Vec<View> = Vec::new();
+    for param in add_params {
+        let store_btn = store.clone();
+        let cid = clip.id;
+        let param_owned = param.to_string();
+        add_row.push(
+            material3::TextButton(
+                Modifier::new(),
+                move || super::inspector::toggle_param_keyframe(&store_btn, cid, &param_owned),
+                Default::default(),
+                {
+                    let label = super::inspector::param_label(param);
+                    move || {
+                        Row(Modifier::new().align_items(repose_core::AlignItems::CENTER)).child((
+                            Icon(Icons::diamond).size(Sp(12.0)),
+                            h_spacer(4.0),
+                            Text(format!("Key {label}")).size(th.typography.label_small),
+                        ))
+                    }
+                },
+            ),
+        );
+    }
+    rows.push(match add_row.len() {
+        0 => Box(Modifier::new().width(Dp(1.0)).height(Dp(1.0))),
+        1 => add_row.into_iter().next().unwrap(),
+        _ => Row(Modifier::new().gap(Dp(4.0))).child(add_row),
+    });
+    rows.push(v_spacer(4.0));
+    rows.push(
+        Text("Click a time to move the playhead there. The diamond toggles a key at the playhead.")
+            .size(th.typography.body_small)
+            .color(th.on_surface_variant),
+    );
+
+    PanelSurface(
+        ScrollArea(
+            Modifier::new().fill_max_size(),
+            remember_scroll_state("keyframes_scroll"),
+            Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
+        ),
+    )
+}
+
+fn collect_caption_cues(
+    timeline: &miniter_domain::Timeline,
+) -> Vec<snapshort_usecases::CaptionCue> {
+    let mut cues = Vec::new();
+    for track in &timeline.tracks {
+        for clip in &track.clips {
+            match &clip.kind {
+                ClipKind::Text(t) => cues.push(snapshort_usecases::CaptionCue {
+                    start_us: clip.timeline_start.0,
+                    end_us: clip.timeline_end().0,
+                    text: t.text.clone(),
+                }),
+                ClipKind::Subtitle(sub) => {
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if let Ok(content) = std::fs::read_to_string(&sub.source_path) {
+                        cues.extend(snapshort_usecases::parse_srt_cues(&content));
+                    }
+                    #[cfg(target_arch = "wasm32")]
+                    let _ = sub;
+                }
+                _ => {}
+            }
+        }
+    }
+    cues.sort_by_key(|c| c.start_us);
+    cues
+}
+
+fn captions_panel_content(store: Rc<Store>) -> View {
+    let th = theme();
+    let timeline = store.state.timeline.get();
+    let selected_id = store.state.selected_clip_id.get();
+
+    let mut rows: Vec<View> = Vec::new();
+    rows.push(
+        Row(Modifier::new()
+            .fill_max_width()
+            .align_items(repose_core::AlignItems::CENTER)
+            .gap(Dp(6.0)))
+        .child(vec![
+            material3::TextButton(
+                Modifier::new(),
+                {
+                    let store = store.clone();
+                    move || {
+                        crate::pickers::start_picker(
+                            &store,
+                            crate::pickers::ActivePicker::ImportSubtitleFile(
+                                crate::pickers::pick_subtitle_file(),
+                            ),
+                        );
+                    }
+                },
+                Default::default(),
+                || Text("Import SRT…").size(th.typography.label_small),
+            ),
+            material3::TextButton(
+                Modifier::new(),
+                {
+                    let store = store.clone();
+                    move || {
+                        let Some(timeline) = store.state.timeline.get() else {
+                            return;
+                        };
+                        let cues = collect_caption_cues(&timeline);
+                        if cues.is_empty() {
+                            store
+                                .state
+                                .status_msg
+                                .set("No captions to export".into());
+                            return;
+                        }
+                        let text = snapshort_usecases::cues_to_srt(&cues);
+                        #[cfg(target_arch = "wasm32")]
+                        {
+                            let bytes = text.into_bytes();
+                            web_workers::spawn_async_unified(move || async move {
+                                let opts = rlobkit_dialogs::picker::SaveFileOptions {
+                                    suggested_name: Some("captions.srt".to_string()),
+                                    extension: Some("srt".to_string()),
+                                    title: Some("Export Captions".to_string()),
+                                    file_type: None,
+                                    initial_directory: None,
+                                    ..Default::default()
+                                };
+                                let _ = rlobkit_dialogs::RlobKit::save_bytes(opts, &bytes).await;
+                            });
+                            store
+                                .state
+                                .status_msg
+                                .set("Downloading captions.srt".into());
+                        }
+                        #[cfg(not(target_arch = "wasm32"))]
+                        {
+                            crate::pickers::start_picker(
+                                &store,
+                                crate::pickers::ActivePicker::SaveText {
+                                    picker: crate::pickers::pick_save_text("captions.srt"),
+                                    text,
+                                },
+                            );
+                        }
+                    }
+                },
+                Default::default(),
+                || Text("Export SRT…").size(th.typography.label_small),
+            ),
+        ]),
+    );
+    rows.push(v_spacer(8.0));
+
+    let mut caption_clips: Vec<(i64, bool, Clip)> = Vec::new();
+    if let Some(timeline) = &timeline {
+        for track in &timeline.tracks {
+            for clip in &track.clips {
+                match &clip.kind {
+                    ClipKind::Text(_) => {
+                        caption_clips.push((clip.timeline_start.0, false, clip.clone()))
+                    }
+                    ClipKind::Subtitle(_) => {
+                        caption_clips.push((clip.timeline_start.0, true, clip.clone()))
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    caption_clips.sort_by_key(|(start, _, _)| *start);
+
+    if caption_clips.is_empty() {
+        rows.push(
+            Text("No captions yet — add a text clip or import an SRT file.")
+                .size(th.typography.body_small)
+                .color(th.on_surface_variant),
+        );
+    }
+
+    let mut selected_text_clip: Option<Clip> = None;
+    for (start_us, is_subtitle, clip) in &caption_clips {
+        let (label, kind_label) = match &clip.kind {
+            ClipKind::Text(t) => (t.text.clone(), "Text"),
+            ClipKind::Subtitle(s) => (
+                s.source_path
+                    .rsplit(['/', '\\'])
+                    .next()
+                    .unwrap_or(&s.source_path)
+                    .to_string(),
+                "Subtitle",
+            ),
+            _ => continue,
+        };
+        if !is_subtitle && selected_id == Some(clip.id) {
+            selected_text_clip = Some(clip.clone());
+        }
+        let store_row = store.clone();
+        let cid = clip.id;
+        let at_us = *start_us;
+        let selected = selected_id == Some(cid);
+        rows.push(
+            Row(Modifier::new()
+                .fill_max_width()
+                .height(Dp(28.0))
+                .padding_values(repose_core::PaddingValues {
+                    left: Dp(6.0),
+                    right: Dp(6.0),
+                    top: Dp(2.0),
+                    bottom: Dp(2.0),
+                })
+                .background(if selected {
+                    th.primary_container
+                } else {
+                    th.surface_container_highest.with_alpha(80)
+                })
+                .clip_rounded(Dp(4.0))
+                .align_items(repose_core::AlignItems::CENTER)
+                .clickable()
+                .on_pointer_down(move |_| {
+                    store_row.state.selected_clip_id.set(Some(cid));
+                    store_row.state.selected_asset_id.set(None);
+                    store_row.state.playhead.set(Timestamp(at_us));
+                    store_row.dispatch_playback(PlaybackCommand::Seek {
+                        timestamp: Timestamp(at_us),
+                    });
+                }))
+            .child(vec![
+                Icon(if *is_subtitle { Icons::subtitle } else { Icons::text_fields })
+                    .size(Sp(14.0))
+                    .color(th.on_surface_variant),
+                h_spacer(6.0),
+                Text(super::timeline::geometry::format_ruler_time(at_us))
+                    .size(th.typography.body_small)
+                    .color(th.primary),
+                h_spacer(6.0),
+                Text(kind_label)
+                    .size(th.typography.label_small)
+                    .color(th.on_surface_variant),
+                h_spacer(6.0),
+                Text(label)
+                    .size(th.typography.body_small)
+                    .color(th.on_surface)
+                    .single_line()
+                    .overflow_ellipsize()
+                    .modifier(Modifier::new().flex_grow(1.0)),
+            ]),
+        );
+        rows.push(v_spacer(3.0));
+    }
+
+    if let Some(clip) = &selected_text_clip {
+        if let ClipKind::Text(t) = &clip.kind {
+            rows.push(v_spacer(6.0));
+            rows.push(
+                Text("Caption text")
+                    .size(th.typography.label_large)
+                    .color(th.on_surface),
+            );
+            rows.push(v_spacer(4.0));
+            let field_key = clip
+                .id
+                .0
+                .as_bytes()
+                .iter()
+                .fold(0x43415054u64, |acc, b| acc.wrapping_mul(31).wrapping_add(*b as u64));
+            let text_state = get_textfield_state(field_key).unwrap_or_else(|| {
+                let st = Rc::new(RefCell::new(TextFieldState::new()));
+                st.borrow_mut().text = t.text.clone();
+                set_textfield_state(field_key, st.clone());
+                st
+            });
+            let store_field = store.clone();
+            let cid = clip.id;
+            rows.push(BasicTextField(
+                text_state,
+                Modifier::new()
+                    .fill_max_width()
+                    .height(Dp(56.0))
+                    .background(th.surface_variant.with_alpha(80))
+                    .border(Dp(1.0), th.outline, Dp(6.0))
+                    .padding(Dp(6.0)),
+                "Caption text…",
+                TextFieldConfig {
+                    line_limits: repose_core::TextFieldLineLimits::MultiLine {
+                        min_height_in_lines: 2,
+                        max_height_in_lines: 6,
+                    },
+                    on_change: Some(Rc::new(move |v| {
+                        store_field.dispatch_edit_labeled(
+                            "Caption text",
+                            EditCommand::UpdateTextContent {
+                                clip_id: cid,
+                                text: v,
+                            },
+                        );
+                    })),
+                    ..Default::default()
+                },
+            ));
+        }
+    }
+
+    PanelSurface(
+        ScrollArea(
+            Modifier::new().fill_max_size(),
+            remember_scroll_state("captions_scroll"),
+            Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
+        ),
+    )
+}
+
+fn markers_panel_content(store: Rc<Store>) -> View {
+    let th = theme();
+    let mut markers = store.state.timeline_markers.get();
+    markers.sort_by_key(|m| m.timestamp_us);
+
+    let mut rows: Vec<View> = Vec::new();
+    rows.push(
+        material3::TextButton(
+            Modifier::new(),
+            {
+                let store = store.clone();
+                move || {
+                    let at = store.state.playhead.get().0;
+                    let mut list = store.state.timeline_markers.get();
+                    if !list.iter().any(|m| m.timestamp_us == at) {
+                        list.push(crate::state::TimelineMarker {
+                            timestamp_us: at,
+                            label: format!("M{}", list.len() + 1),
+                            color: String::new(),
+                        });
+                        store.state.timeline_markers.set(list);
+                    }
+                }
+            },
+            Default::default(),
+            || {
+                Row(Modifier::new().align_items(repose_core::AlignItems::CENTER)).child((
+                    Icon(Icons::add).size(Sp(14.0)),
+                    h_spacer(4.0),
+                    Text("Add marker at playhead")
+                        .size(th.typography.label_small)
+                        .color(th.on_surface),
+                ))
+            },
+        ),
+    );
+    rows.push(v_spacer(8.0));
+
+    if markers.is_empty() {
+        rows.push(
+            Text("No markers yet.")
+                .size(th.typography.body_small)
+                .color(th.on_surface_variant),
+        );
+    }
+
+    for marker in markers {
+        let ts = marker.timestamp_us;
+        let store_row = store.clone();
+        let store_del = store.clone();
+        rows.push(
+            Row(Modifier::new()
+                .fill_max_width()
+                .height(Dp(28.0))
+                .align_items(repose_core::AlignItems::CENTER))
+            .child(vec![
+                Box(Modifier::new()
+                    .clickable()
+                    .on_pointer_down(move |_| {
+                        store_row.state.playhead.set(Timestamp(ts));
+                        store_row.dispatch_playback(PlaybackCommand::Seek {
+                            timestamp: Timestamp(ts),
+                        });
+                    }))
+                .child(
+                    Row(Modifier::new().align_items(repose_core::AlignItems::CENTER)).child((
+                        Icon(Icons::flag).size(Sp(14.0)).color(colors::MARKER),
+                        h_spacer(6.0),
+                        Text(super::timeline::geometry::format_ruler_time(ts))
+                            .size(th.typography.body_small)
+                            .color(th.primary),
+                        h_spacer(6.0),
+                        Text(marker.label.clone())
+                            .size(th.typography.body_small)
+                            .color(th.on_surface),
+                    )),
+                ),
+                Box(Modifier::new().flex_grow(1.0)),
+                material3::IconButton(
+                    Icon(Icons::close).size(Sp(14.0)),
+                    move || {
+                        let mut list = store_del.state.timeline_markers.get();
+                        list.retain(|m| m.timestamp_us != ts);
+                        store_del.state.timeline_markers.set(list);
+                        store_del.run_engine_command(
+                            "marker.remove",
+                            serde_json::json!({"at": {"us": ts}}),
+                        );
+                    },
+                    Default::default(),
+                ),
+            ]),
+        );
+        rows.push(v_spacer(3.0));
+    }
+
+    rows.push(v_spacer(4.0));
+    rows.push(
+        Text("Click a marker to move the playhead there.")
+            .size(th.typography.body_small)
+            .color(th.on_surface_variant),
+    );
+
+    PanelSurface(
+        ScrollArea(
+            Modifier::new().fill_max_size(),
+            remember_scroll_state("markers_scroll"),
+            Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
+        ),
     )
 }
 
@@ -1261,12 +1851,21 @@ fn audio_mixer_content(store: Rc<Store>) -> View {
                         let store = store.clone();
                         move |_| {
                             let mut solos = store.state.track_solos.get();
-                            if solos.contains(&track_id) {
+                            let solo = if solos.contains(&track_id) {
                                 solos.remove(&track_id);
+                                false
                             } else {
                                 solos.insert(track_id);
-                            }
+                                true
+                            };
                             store.state.track_solos.set(solos);
+                            store.dispatch_edit_labeled(
+                                "Solo",
+                                EditCommand::SetTrackSolo {
+                                    track_id,
+                                    solo,
+                                },
+                            );
                         }
                     }))
                 .child(Text("S").size(th.typography.label_small).color(solo_fg)),

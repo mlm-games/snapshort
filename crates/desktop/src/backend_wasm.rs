@@ -14,7 +14,10 @@
 //! platform); nothing here touches `Rc<Store>` off the UI thread.
 
 use crate::state::{BackendCommand, Store};
-use miniter_domain::{Project, Timestamp};
+use miniter_domain::{
+    BlendMode, Clip, ClipKind, MediaDuration, Project, TextOverlay, TextStyle,
+    Timestamp, TrackId, TrackKind,
+};
 use miniter_usecases::reducer::{EditorState, dispatch_labeled, redo, undo};
 use snapshort_usecases::{
     AppEvent, Asset, AssetId, AssetType, ProjectSnapshot, TimelineMarkerData,
@@ -527,6 +530,10 @@ impl WasmBackend {
     /// through the shared realtime mixer; picture decoding stays desktop-only.
     pub fn ingest_media_bytes(&mut self, store: &Store, name: String, data: Vec<u8>) {
         let lower = name.to_lowercase();
+        if lower.ends_with(".srt") || lower.ends_with(".vtt") {
+            self.import_caption_bytes(store, &name, data);
+            return;
+        }
         let asset_type = if video_ext(&lower) {
             AssetType::Video
         } else if audio_ext(&lower) {
@@ -575,6 +582,108 @@ impl WasmBackend {
         store.state.status_msg.set(
             format!("{name} registered — audio previews play here; video previews need the desktop backend.").into(),
         );
+    }
+
+    /// Import a SubRip/WebVTT file as editable text clips on the captions
+    /// (text) track: the web counterpart of the desktop subtitle-file clip.
+    fn import_caption_bytes(&mut self, store: &Store, name: &str, data: Vec<u8>) {
+        let text = match String::from_utf8(data) {
+            Ok(t) => t,
+            Err(_) => {
+                store
+                    .state
+                    .status_msg
+                    .set(format!("{name} is not valid UTF-8 text"));
+                return;
+            }
+        };
+        let cues = snapshort_usecases::parse_srt_cues(&text);
+        if cues.is_empty() {
+            store
+                .state
+                .status_msg
+                .set(format!("No captions found in {name}"));
+            return;
+        }
+        if self.editor.is_none() {
+            store
+                .state
+                .status_msg
+                .set("Open a project before importing captions".into());
+            return;
+        }
+        let count = cues.len();
+        let result = {
+            let editor = self.editor.as_mut().expect("checked above");
+            let mut cmds = Vec::with_capacity(count + 1);
+            let text_track_id = editor
+                .project
+                .timeline
+                .tracks
+                .iter()
+                .find(|t| t.kind == TrackKind::Text && !t.locked)
+                .map(|t| t.id);
+            let text_track_id = match text_track_id {
+                Some(id) => id,
+                None => {
+                    let id = TrackId::new();
+                    cmds.push(miniter_usecases::EditCommand::AddTrack {
+                        kind: TrackKind::Text,
+                        name: "Captions".to_string(),
+                        track_id: Some(id),
+                    });
+                    id
+                }
+            };
+            for cue in cues {
+                let duration_us = (cue.end_us - cue.start_us).max(100_000);
+                let duration = MediaDuration::from_micros(duration_us);
+                cmds.push(miniter_usecases::EditCommand::AddClip {
+                    track_id: text_track_id,
+                    clip: Clip {
+                        id: miniter_domain::ClipId::new(),
+                        timeline_start: Timestamp(cue.start_us.max(0)),
+                        timeline_duration: duration,
+                        source_start: MediaDuration::ZERO,
+                        source_end: duration,
+                        source_total_duration: duration,
+                        speed: 1.0,
+                        volume: 1.0,
+                        opacity: 1.0,
+                        muted: false,
+                        transition_in: None,
+                        transition_out: None,
+                        kind: ClipKind::Text(TextOverlay {
+                            text: cue.text,
+                            style: TextStyle::default(),
+                        }),
+                        keyframes: Default::default(),
+                        blend_mode: BlendMode::Normal,
+                    },
+                });
+            }
+            dispatch_labeled(
+                editor,
+                "Import captions",
+                miniter_usecases::EditCommand::Batch {
+                    label: "Import captions".to_string(),
+                    commands: cmds,
+                },
+            )
+        };
+        match result {
+            Ok(()) => {
+                self.emit_timeline(store);
+                store
+                    .state
+                    .status_msg
+                    .set(format!("Imported {count} captions from {name}"));
+            }
+            Err(e) => store
+                .state
+                .status_msg
+                .set(format!("Caption import failed: {e}")),
+        }
     }
 
     pub fn serialize_snapshot(&self, markers: Vec<TimelineMarkerData>) -> Option<Vec<u8>> {

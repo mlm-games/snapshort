@@ -206,7 +206,14 @@ pub fn timeline_panel(store: Rc<Store>) -> View {
     // Fixed ruler row above the body, sharing only horizontal scroll.
     let ruler = ruler::ruler_row(store.clone(), body_scroll.clone(), scale, panel_origin);
 
-    let body_stack = ZStack(Modifier::new().fill_max_size().flex_grow(1.0)).child((
+    let store_for_vp = store.clone();
+    let body_stack = ZStack(Modifier::new()
+        .fill_max_size()
+        .flex_grow(1.0)
+        .on_globally_positioned(move |rect| {
+            *store_for_vp.state.timeline_viewport_dp.borrow_mut() = rect.w;
+        }))
+    .child((
         body_pane,
         playhead_overlay(store.clone(), scale, scroll_x),
         snap_guide_overlay(store.clone(), scale, scroll_x),

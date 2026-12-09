@@ -18,6 +18,23 @@ pub struct TrimPayload {
 }
 
 #[derive(Clone, Debug)]
+pub struct SlipPayload {
+    pub clip_id: ClipId,
+    pub original_start: Timestamp,
+    /// Pointer distance from the clip's leading edge (same convention as
+    /// [`ClipDragPayload`]).
+    pub grab_offset_us: i64,
+}
+
+#[derive(Clone, Debug)]
+pub struct RollPayload {
+    pub left_id: ClipId,
+    pub right_id: ClipId,
+    /// Timeline position of the shared cut the drag started on.
+    pub cut_us: i64,
+}
+
+#[derive(Clone, Debug)]
 pub struct AssetDragPayload {
     pub asset_id: AssetId,
 }

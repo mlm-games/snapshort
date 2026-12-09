@@ -242,6 +242,16 @@ fn filter_label(filter: &VideoFilter) -> &'static str {
         VideoFilter::Speed { .. } => "Speed",
         VideoFilter::Opacity { .. } => "Opacity",
         VideoFilter::BlendMode { .. } => "Blend",
+        VideoFilter::Reverse => "Reverse",
+        VideoFilter::ColorGrade { .. } => "Color Grade",
+        VideoFilter::Lut { .. } => "LUT",
+        VideoFilter::ChromaKey { .. } => "Chroma Key",
+        VideoFilter::CanvasBackground { .. } => "Canvas Background",
+        VideoFilter::Mosaic { .. } => "Mosaic",
+        VideoFilter::Posterize { .. } => "Posterize",
+        VideoFilter::Duotone { .. } => "Duotone",
+        VideoFilter::Grain { .. } => "Grain",
+        VideoFilter::Vignette { .. } => "Vignette",
         _ => "Unknown",
     }
 }
@@ -399,6 +409,86 @@ fn filter_param_sliders(filter: &VideoFilter) -> Vec<ParamSliderDef> {
             step: Some(0.01),
         }],
         VideoFilter::BlendMode { .. } => vec![],
+        VideoFilter::Reverse => vec![],
+        VideoFilter::ColorGrade {
+            brightness,
+            contrast,
+            saturation,
+            vibrance,
+            temperature,
+            tint,
+            exposure,
+            gamma,
+            lift,
+            gain,
+            highlights,
+            shadows,
+        } => vec![
+            ParamSliderDef { label: "Brightness", value: *brightness, min: -1.0, max: 1.0, step: Some(0.01) },
+            ParamSliderDef { label: "Contrast", value: *contrast, min: 0.0, max: 2.0, step: Some(0.01) },
+            ParamSliderDef { label: "Saturation", value: *saturation, min: 0.0, max: 2.0, step: Some(0.01) },
+            ParamSliderDef { label: "Vibrance", value: *vibrance, min: -1.0, max: 1.0, step: Some(0.01) },
+            ParamSliderDef { label: "Temperature", value: *temperature, min: -1.0, max: 1.0, step: Some(0.01) },
+            ParamSliderDef { label: "Tint", value: *tint, min: -1.0, max: 1.0, step: Some(0.01) },
+            ParamSliderDef { label: "Exposure", value: *exposure, min: -2.0, max: 2.0, step: Some(0.01) },
+            ParamSliderDef { label: "Gamma", value: *gamma, min: 0.0, max: 2.0, step: Some(0.01) },
+            ParamSliderDef { label: "Lift", value: *lift, min: -1.0, max: 1.0, step: Some(0.01) },
+            ParamSliderDef { label: "Gain", value: *gain, min: 0.0, max: 2.0, step: Some(0.01) },
+            ParamSliderDef { label: "Highlights", value: *highlights, min: -1.0, max: 1.0, step: Some(0.01) },
+            ParamSliderDef { label: "Shadows", value: *shadows, min: -1.0, max: 1.0, step: Some(0.01) },
+        ],
+        VideoFilter::Lut { strength, .. } => vec![ParamSliderDef {
+            label: "Strength",
+            value: *strength,
+            min: 0.0,
+            max: 1.0,
+            step: Some(0.01),
+        }],
+        VideoFilter::ChromaKey {
+            tolerance,
+            softness,
+            spill,
+            ..
+        } => vec![
+            ParamSliderDef { label: "Tolerance", value: *tolerance, min: 0.0, max: 1.0, step: Some(0.01) },
+            ParamSliderDef { label: "Softness", value: *softness, min: 0.0, max: 1.0, step: Some(0.01) },
+            ParamSliderDef { label: "Spill", value: *spill, min: 0.0, max: 1.0, step: Some(0.01) },
+        ],
+        VideoFilter::Mosaic { size, .. } => vec![ParamSliderDef {
+            label: "Size",
+            value: *size,
+            min: 1.0,
+            max: 100.0,
+            step: Some(1.0),
+        }],
+        VideoFilter::Posterize { levels } => vec![ParamSliderDef {
+            label: "Levels",
+            value: *levels,
+            min: 2.0,
+            max: 32.0,
+            step: Some(1.0),
+        }],
+        VideoFilter::Grain { amount, size } => vec![
+            ParamSliderDef { label: "Amount", value: *amount, min: 0.0, max: 1.0, step: Some(0.01) },
+            ParamSliderDef { label: "Size", value: *size, min: 0.5, max: 8.0, step: Some(0.5) },
+        ],
+        VideoFilter::Vignette {
+            amount,
+            radius,
+            softness,
+        } => vec![
+            ParamSliderDef { label: "Amount", value: *amount, min: 0.0, max: 1.0, step: Some(0.01) },
+            ParamSliderDef { label: "Radius", value: *radius, min: 0.0, max: 1.0, step: Some(0.01) },
+            ParamSliderDef { label: "Softness", value: *softness, min: 0.0, max: 1.0, step: Some(0.01) },
+        ],
+        VideoFilter::CanvasBackground { blur_radius, .. } => vec![ParamSliderDef {
+            label: "Blur Radius",
+            value: *blur_radius,
+            min: 0.0,
+            max: 100.0,
+            step: Some(1.0),
+        }],
+        VideoFilter::Duotone { .. } => vec![],
         _ => vec![],
     }
 }
@@ -436,6 +526,81 @@ fn filter_apply_value(filter: &VideoFilter, idx: usize, new_val: f32) -> VideoFi
         VideoFilter::Speed { .. } => VideoFilter::Speed { factor: new_val as f64 },
         VideoFilter::Opacity { .. } => VideoFilter::Opacity { value: new_val },
         VideoFilter::BlendMode { .. } => VideoFilter::BlendMode { mode: BlendMode::Normal },
+        VideoFilter::Reverse => VideoFilter::Reverse,
+        VideoFilter::ColorGrade { .. } => {
+            let VideoFilter::ColorGrade {
+                brightness,
+                contrast,
+                saturation,
+                vibrance,
+                temperature,
+                tint,
+                exposure,
+                gamma,
+                lift,
+                gain,
+                highlights,
+                shadows,
+            } = filter
+            else {
+                unreachable!()
+            };
+            let mut v = [*brightness, *contrast, *saturation, *vibrance, *temperature, *tint, *exposure, *gamma, *lift, *gain, *highlights, *shadows];
+            v[idx] = new_val;
+            VideoFilter::ColorGrade {
+                brightness: v[0],
+                contrast: v[1],
+                saturation: v[2],
+                vibrance: v[3],
+                temperature: v[4],
+                tint: v[5],
+                exposure: v[6],
+                gamma: v[7],
+                lift: v[8],
+                gain: v[9],
+                highlights: v[10],
+                shadows: v[11],
+            }
+        }
+        VideoFilter::Lut { path, .. } => VideoFilter::Lut {
+            path: path.clone(),
+            strength: new_val,
+        },
+        VideoFilter::ChromaKey {
+            key_color,
+            tolerance,
+            softness,
+            spill,
+            spill_suppression,
+            choke,
+        } => VideoFilter::ChromaKey {
+            key_color: key_color.clone(),
+            tolerance: if idx == 0 { new_val } else { *tolerance },
+            softness: if idx == 1 { new_val } else { *softness },
+            spill: if idx == 2 { new_val } else { *spill },
+            spill_suppression: *spill_suppression,
+            choke: *choke,
+        },
+        VideoFilter::Mosaic { kind, .. } => VideoFilter::Mosaic { kind: *kind, size: new_val },
+        VideoFilter::Posterize { .. } => VideoFilter::Posterize { levels: new_val },
+        VideoFilter::Grain { amount, size } => VideoFilter::Grain {
+            amount: if idx == 0 { new_val } else { *amount },
+            size: if idx == 1 { new_val } else { *size },
+        },
+        VideoFilter::Vignette { amount, radius, softness } => VideoFilter::Vignette {
+            amount: if idx == 0 { new_val } else { *amount },
+            radius: if idx == 1 { new_val } else { *radius },
+            softness: if idx == 2 { new_val } else { *softness },
+        },
+        VideoFilter::CanvasBackground { mode, color, .. } => VideoFilter::CanvasBackground {
+            mode: *mode,
+            color: color.clone(),
+            blur_radius: new_val,
+        },
+        VideoFilter::Duotone { dark, light } => VideoFilter::Duotone {
+            dark: dark.clone(),
+            light: light.clone(),
+        },
         _ => filter.clone(),
     }
 }
@@ -446,6 +611,12 @@ fn audio_filter_label(filter: &AudioFilter) -> &'static str {
         AudioFilter::FadeIn { .. } => "Fade In",
         AudioFilter::FadeOut { .. } => "Fade Out",
         AudioFilter::Normalize => "Normalize",
+        AudioFilter::Reverse => "Reverse",
+        AudioFilter::Pan { .. } => "Pan",
+        AudioFilter::Channel { .. } => "Channel",
+        AudioFilter::Equalizer { .. } => "Equalizer",
+        AudioFilter::Reverb { .. } => "Reverb",
+        AudioFilter::Ducking { .. } => "Ducking",
         _ => "Unknown",
     }
 }
@@ -456,6 +627,66 @@ fn audio_filter_duration_us(filter: &AudioFilter) -> Option<i64> {
         AudioFilter::FadeOut { duration_us } => Some(*duration_us),
         _ => None,
     }
+}
+
+pub(crate) fn toggle_param_keyframe(store: &Store, clip_id: ClipId, param: &str) {
+    let Some(timeline) = store.state.timeline.get() else {
+        return;
+    };
+    let Some(clip) = timeline
+        .tracks
+        .iter()
+        .find_map(|t| t.clip_by_id(clip_id))
+    else {
+        return;
+    };
+    let start_us = clip.timeline_start.0;
+    let end_us = clip.timeline_end().0;
+    let playhead_us = store.state.playhead.get().0;
+    if playhead_us < start_us || playhead_us >= end_us {
+        store
+            .state
+            .status_msg
+            .set("Move the playhead inside the clip to keyframe".into());
+        return;
+    }
+    let offset_us = playhead_us - start_us;
+    if let Some(idx) = clip.keyframes.keyframes.iter().position(|k| {
+        k.param == param && k.offset.as_micros() == offset_us
+    }) {
+        store.dispatch_edit(EditCommand::RemoveKeyframe {
+            clip_id,
+            index: idx,
+        });
+        return;
+    }
+    let value = match param {
+        "opacity" => clip.opacity,
+        "volume" => clip.volume,
+        "speed" => clip.speed as f32,
+        "text.position_x" => {
+            if let ClipKind::Text(t) = &clip.kind { t.style.position_x } else { 0.5 }
+        }
+        "text.position_y" => {
+            if let ClipKind::Text(t) = &clip.kind { t.style.position_y } else { 0.9 }
+        }
+        "text.font_size" => {
+            if let ClipKind::Text(t) = &clip.kind { t.style.font_size } else { 24.0 }
+        }
+        _ => clip
+            .keyframes
+            .evaluate(param, MediaDuration::from_micros(offset_us))
+            .unwrap_or(0.0),
+    };
+    store.dispatch_edit(EditCommand::AddKeyframe {
+        clip_id,
+        keyframe: Keyframe {
+            param: param.to_string(),
+            offset: MediaDuration::from_micros(offset_us),
+            value,
+            easing: Easing::Linear,
+        },
+    });
 }
 
 fn clip_has_keyframes_for(clip: &Clip, param: &str) -> bool {
@@ -598,20 +829,7 @@ fn video_clip_properties(store: Rc<Store>, clip: &Clip, v: &VideoClip, children:
         {
             let store = speed_store;
             let cid = speed_cid;
-            move || {
-                let playhead = store.state.playhead.get();
-                store.dispatch_edit(EditCommand::AddKeyframe {
-                    clip_id: cid,
-                    keyframe: Keyframe {
-                        param: "speed".into(),
-                        offset: MediaDuration(playhead.0),
-                        value: store.state.timeline.get().and_then(|tl| {
-                            tl.tracks.iter().find_map(|t| t.clip_by_id(cid).map(|c| c.speed as f32))
-                        }).unwrap_or(1.0),
-                        easing: Easing::Linear,
-                    },
-                })
-            }
+            move || toggle_param_keyframe(&store, cid, "speed")
         },
     ));
 
@@ -635,20 +853,7 @@ fn video_clip_properties(store: Rc<Store>, clip: &Clip, v: &VideoClip, children:
         {
             let store = vol_store;
             let cid = vol_cid;
-            move || {
-                let playhead = store.state.playhead.get();
-                store.dispatch_edit(EditCommand::AddKeyframe {
-                    clip_id: cid,
-                    keyframe: Keyframe {
-                        param: "volume".into(),
-                        offset: MediaDuration(playhead.0),
-                        value: store.state.timeline.get().and_then(|tl| {
-                            tl.tracks.iter().find_map(|t| t.clip_by_id(cid).map(|c| c.volume))
-                        }).unwrap_or(1.0),
-                        easing: Easing::Linear,
-                    },
-                })
-            }
+            move || toggle_param_keyframe(&store, cid, "volume")
         },
     ));
 
@@ -672,20 +877,7 @@ fn video_clip_properties(store: Rc<Store>, clip: &Clip, v: &VideoClip, children:
         {
             let store = op_store;
             let cid = op_cid;
-            move || {
-                let playhead = store.state.playhead.get();
-                store.dispatch_edit(EditCommand::AddKeyframe {
-                    clip_id: cid,
-                    keyframe: Keyframe {
-                        param: "opacity".into(),
-                        offset: MediaDuration(playhead.0),
-                        value: store.state.timeline.get().and_then(|tl| {
-                            tl.tracks.iter().find_map(|t| t.clip_by_id(cid).map(|c| c.opacity))
-                        }).unwrap_or(1.0),
-                        easing: Easing::Linear,
-                    },
-                })
-            }
+            move || toggle_param_keyframe(&store, cid, "opacity")
         },
     ));
 
@@ -719,12 +911,11 @@ fn video_clip_properties(store: Rc<Store>, clip: &Clip, v: &VideoClip, children:
         mask_section(store.clone(), clip_id, &v.masks, children);
     }
 
-    if !v.audio_filters.is_empty() {
-        children.push(section_header("Audio Filters"));
-        for (idx, af) in v.audio_filters.iter().enumerate() {
-            audio_filter_row(store.clone(), clip_id, idx, af, true, children);
-        }
+    children.push(section_header("Audio Filters"));
+    for (idx, af) in v.audio_filters.iter().enumerate() {
+        audio_filter_row(store.clone(), clip_id, idx, af, true, children);
     }
+    add_audio_filter_dropdown(store.clone(), clip_id, true, children);
 
     keyframe_section(store.clone(), clip, children);
 }
@@ -757,20 +948,7 @@ fn audio_clip_properties(store: Rc<Store>, clip: &Clip, a: &AudioClip, children:
         {
             let store = kf_store;
             let cid = kf_cid;
-            move || {
-                let playhead = store.state.playhead.get();
-                store.dispatch_edit(EditCommand::AddKeyframe {
-                    clip_id: cid,
-                    keyframe: Keyframe {
-                        param: "volume".into(),
-                        offset: MediaDuration(playhead.0),
-                        value: store.state.timeline.get().and_then(|tl| {
-                            tl.tracks.iter().find_map(|t| t.clip_by_id(cid).map(|c| c.volume))
-                        }).unwrap_or(1.0),
-                        easing: Easing::Linear,
-                    },
-                })
-            }
+            move || toggle_param_keyframe(&store, cid, "volume")
         },
     ));
 
@@ -784,6 +962,7 @@ fn audio_clip_properties(store: Rc<Store>, clip: &Clip, a: &AudioClip, children:
     for (idx, filter) in a.filters.iter().enumerate() {
         audio_filter_row(store.clone(), clip_id, idx, filter, false, children);
     }
+    add_audio_filter_dropdown(store.clone(), clip_id, false, children);
 
     keyframe_section(store.clone(), clip, children);
 }
@@ -904,20 +1083,7 @@ fn subtitle_clip_properties(
         {
             let store = kf_store;
             let cid = kf_cid;
-            move || {
-                let playhead = store.state.playhead.get();
-                store.dispatch_edit(EditCommand::AddKeyframe {
-                    clip_id: cid,
-                    keyframe: Keyframe {
-                        param: "opacity".into(),
-                        offset: MediaDuration(playhead.0),
-                        value: store.state.timeline.get().and_then(|tl| {
-                            tl.tracks.iter().find_map(|t| t.clip_by_id(cid).map(|c| c.opacity))
-                        }).unwrap_or(1.0),
-                        easing: Easing::Linear,
-                    },
-                })
-            }
+            move || toggle_param_keyframe(&store, cid, "opacity")
         },
     ));
 
@@ -1288,6 +1454,15 @@ fn add_filter_dropdown(
         ("Speed", || VideoFilter::Speed { factor: 1.0 }),
         ("Opacity", || VideoFilter::Opacity { value: 1.0 }),
         ("Blend Mode", || VideoFilter::BlendMode { mode: BlendMode::Normal }),
+        ("Reverse", || VideoFilter::Reverse),
+        ("Color Grade", || VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.0, saturation: 1.0, vibrance: 0.0, temperature: 0.0, tint: 0.0, exposure: 0.0, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: 0.0 }),
+        ("LUT", || VideoFilter::Lut { path: String::new(), strength: 1.0 }),
+        ("Chroma Key", || VideoFilter::ChromaKey { key_color: "FF00FF00".to_string(), tolerance: 0.25, softness: 0.1, spill: 0.0, spill_suppression: 0.0, choke: 0.0 }),
+        ("Mosaic", || VideoFilter::Mosaic { kind: Default::default(), size: 16.0 }),
+        ("Posterize", || VideoFilter::Posterize { levels: 8.0 }),
+        ("Grain", || VideoFilter::Grain { amount: 0.15, size: 2.0 }),
+        ("Vignette", || VideoFilter::Vignette { amount: 0.5, radius: 0.6, softness: 0.4 }),
+        ("Duotone", || VideoFilter::Duotone { dark: "FF1A1A3E".to_string(), light: "FFF2C14E".to_string() }),
     ];
 
     children.push(
@@ -1942,33 +2117,14 @@ fn keyframe_group_header(
                 let text_pos_x = if let ClipKind::Text(t) = &clip.kind { t.style.position_x } else { 0.5 };
                 let text_pos_y = if let ClipKind::Text(t) = &clip.kind { t.style.position_y } else { 0.9 };
                 let text_size = if let ClipKind::Text(t) = &clip.kind { t.style.font_size } else { 24.0 };
-                move || {
-                    let val = match p.as_str() {
-                        "opacity" => clip_opacity,
-                        "volume" => clip_volume,
-                        "speed" => clip_speed,
-                        "text.position_x" => text_pos_x,
-                        "text.position_y" => text_pos_y,
-                        "text.font_size" => text_size,
-                        _ => 0.0,
-                    };
-                    store.dispatch_edit(EditCommand::AddKeyframe {
-                        clip_id: cid,
-                        keyframe: Keyframe {
-                            param: p.clone(),
-                            offset: MediaDuration(store.state.playhead.get().0),
-                            value: val,
-                            easing: Easing::Linear,
-                        },
-                    });
-                }
+                move || toggle_param_keyframe(&store, cid, &p)
             },
             Default::default(),
         ),
     ])
 }
 
-fn param_label(param: &str) -> String {
+pub(crate) fn param_label(param: &str) -> String {
     match param {
         "opacity" => "Opacity".into(),
         "volume" => "Volume".into(),
@@ -2425,18 +2581,7 @@ fn text_position_sliders(
             let store = kf_x_store;
             let cid = kf_x_cid;
             let val = pos_x;
-            move || {
-                let playhead = store.state.playhead.get();
-                store.dispatch_edit(EditCommand::AddKeyframe {
-                    clip_id: cid,
-                    keyframe: Keyframe {
-                        param: "text.position_x".into(),
-                        offset: MediaDuration(playhead.0),
-                        value: val,
-                        easing: Easing::Linear,
-                    },
-                });
-            }
+            move || toggle_param_keyframe(&store, cid, "text.position_x")
         },
     ));
 
@@ -2465,18 +2610,7 @@ fn text_position_sliders(
             let store = kf_y_store;
             let cid = kf_y_cid;
             let val = pos_y;
-            move || {
-                let playhead = store.state.playhead.get();
-                store.dispatch_edit(EditCommand::AddKeyframe {
-                    clip_id: cid,
-                    keyframe: Keyframe {
-                        param: "text.position_y".into(),
-                        offset: MediaDuration(playhead.0),
-                        value: val,
-                        easing: Easing::Linear,
-                    },
-                });
-            }
+            move || toggle_param_keyframe(&store, cid, "text.position_y")
         },
     ));
 }
@@ -2514,18 +2648,7 @@ fn text_size_slider(
             let store = kf_store;
             let cid = kf_cid;
             let size = kf_size;
-            move || {
-                let playhead = store.state.playhead.get();
-                store.dispatch_edit(EditCommand::AddKeyframe {
-                    clip_id: cid,
-                    keyframe: Keyframe {
-                        param: "text.font_size".into(),
-                        offset: MediaDuration(playhead.0),
-                        value: size,
-                        easing: Easing::Linear,
-                    },
-                });
-            }
+            move || toggle_param_keyframe(&store, cid, "text.font_size")
         },
     ));
 }
@@ -2688,7 +2811,19 @@ fn font_row(
     );
 
     let font_path_key = format!("font_path:{}", clip_id.0);
-    let font_path = str_val_get(&store, &font_path_key).unwrap_or_default();
+    let font_field_key = clip_id
+        .0
+        .as_bytes()
+        .iter()
+        .fold(0x53554246u64, |acc, b| acc.wrapping_mul(31).wrapping_add(*b as u64));
+    let font_state = get_textfield_state(font_field_key).unwrap_or_else(|| {
+        let st = Rc::new(RefCell::new(TextFieldState::new()));
+        if let Some(fp) = &s.font_path {
+            st.borrow_mut().text = fp.clone();
+        }
+        set_textfield_state(font_field_key, st.clone());
+        st
+    });
     children.push(
         Row(Modifier::new()
             .fill_max_width()
@@ -2697,10 +2832,24 @@ fn font_row(
         .child(vec![
             Text("Font File").size(Sp(10.0)).color(th.on_surface_variant),
             h_spacer(4.0),
-            Text(if font_path.is_empty() { "(none)" } else { &font_path })
-                .size(Sp(9.0))
-                .color(th.on_surface_variant)
-                .modifier(Modifier::new().flex_grow(1.0)),
+            BasicTextField(
+                font_state,
+                Modifier::new()
+                    .flex_grow(1.0)
+                    .height(Dp(22.0))
+                    .background(th.surface_variant.with_alpha(80))
+                    .border(Dp(1.0), th.outline, Dp(4.0))
+                    .padding(Dp(4.0)),
+                "Font file path…",
+                TextFieldConfig {
+                    on_change: Some(Rc::new({
+                        let store = store.clone();
+                        let fpk = font_path_key.clone();
+                        move |v| str_val_set(&store, &fpk, v)
+                    })),
+                    ..Default::default()
+                },
+            ),
             material3::TextButton(
                 Modifier::new().height(Dp(22.0)),
                 {
@@ -2724,6 +2873,82 @@ fn font_row(
     );
 }
 
+fn add_audio_filter_dropdown(
+    store: Rc<Store>,
+    clip_id: ClipId,
+    is_video_clip: bool,
+    children: &mut Vec<View>,
+) {
+    let th = theme();
+    let drop_key = format!("aaf:{}:{}", clip_id.0, is_video_clip);
+    let open = flag_get(&store, &drop_key);
+    let filters: &[(&str, fn() -> AudioFilter)] = &[
+        ("Reverse", || AudioFilter::Reverse),
+        ("Pan", || AudioFilter::Pan { value: 0.0 }),
+        ("Fade In", || AudioFilter::FadeIn { duration_us: 1_000_000 }),
+        ("Fade Out", || AudioFilter::FadeOut { duration_us: 1_000_000 }),
+        ("Normalize", || AudioFilter::Normalize),
+        ("Volume", || AudioFilter::Volume { value: 1.0 }),
+        ("Equalizer", || AudioFilter::Equalizer { preset: Default::default() }),
+        ("Reverb", || AudioFilter::Reverb { preset: Default::default() }),
+        ("Ducking", || AudioFilter::Ducking { amount: 0.5, release_ms: 300 }),
+    ];
+    children.push(
+        material3::TextButton(
+            Modifier::new().height(Dp(28.0)),
+            {
+                let store = store.clone();
+                let dk = drop_key.clone();
+                move || flag_toggle(&store, &dk)
+            },
+            Default::default(),
+            move || {
+                Row(Modifier::new().align_items(AlignItems::CENTER)).child((
+                    Icon(Icons::add).size(Sp(12.0)),
+                    h_spacer(4.0),
+                    Text("Add Audio Filter").size(Sp(10.0)),
+                ))
+            },
+        ),
+    );
+    if open {
+        children.push(
+            Column(Modifier::new()
+                .fill_max_width()
+                .background(th.surface_variant.with_alpha(120))
+                .border(Dp(1.0), th.outline.with_alpha(80), Dp(4.0))
+                .padding(Dp(4.0)))
+            .child({
+                let mut rows: Vec<View> = Vec::new();
+                for (i, (name, ctor)) in filters.iter().enumerate() {
+                    let store_c = store.clone();
+                    let dk = drop_key.clone();
+                    let cid = clip_id;
+                    let f = ctor();
+                    rows.push(
+                        Row(Modifier::new()
+                            .fill_max_width()
+                            .height(Dp(22.0))
+                            .padding_values(PaddingValues { left: Dp(8.0), right: Dp(8.0), top: Dp(0.0), bottom: Dp(0.0) })
+                            .background(if i % 2 == 0 { th.surface.with_alpha(60) } else { Color(0, 0, 0, 0) })
+                            .clickable()
+                            .on_pointer_down(move |_| {
+                                flag_set(&store_c, &dk, false);
+                                store_c.dispatch_edit(EditCommand::AddAudioFilter {
+                                    clip_id: cid,
+                                    filter: f.clone(),
+                                    index: None,
+                                });
+                            }))
+                        .child(Text(*name).size(Sp(10.0)).color(th.on_surface)),
+                    );
+                }
+                rows
+            }),
+        );
+    }
+}
+
 fn audio_filter_row(
     store: Rc<Store>,
     clip_id: ClipId,
@@ -2738,6 +2963,11 @@ fn audio_filter_row(
     let expand_key = format!("afp:{}:{idx}:{}", clip_id.0, is_video_clip);
     let expanded = flag_get(&store, &expand_key);
     let has_duration = matches!(filter, AudioFilter::FadeIn { .. } | AudioFilter::FadeOut { .. });
+    let pan_value = if let AudioFilter::Pan { value } = filter {
+        Some(*value)
+    } else {
+        None
+    };
 
     children.push(
         Row(Modifier::new()
@@ -2745,7 +2975,7 @@ fn audio_filter_row(
             .height(Dp(26.0))
             .align_items(AlignItems::CENTER))
         .child(vec![
-            if has_duration {
+            if has_duration || pan_value.is_some() {
                 let store = store.clone();
                 let ek = expand_key.clone();
                 Box(Modifier::new()
@@ -2781,6 +3011,27 @@ fn audio_filter_row(
             ),
         ]),
     );
+
+    if expanded && pan_value.is_some() {
+        let store_pan = store.clone();
+        let cid = clip_id;
+        children.push(Box(Modifier::new()
+            .fill_max_width()
+            .padding_values(PaddingValues { left: Dp(12.0), right: Dp(4.0), top: Dp(0.0), bottom: Dp(0.0) }))
+        .child(slider_row(
+            "Pan",
+            pan_value.unwrap(),
+            -1.0, 1.0, Some(0.05),
+            |v| if v <= -0.99 { "L".into() } else if v >= 0.99 { "R".into() } else if v.abs() < 0.03 { "C".into() } else { format!("{:+.2}", v) },
+            move |v| {
+                store_pan.dispatch_edit_labeled("Pan", EditCommand::UpdateAudioFilter {
+                    clip_id: cid,
+                    index: idx,
+                    filter: AudioFilter::Pan { value: v },
+                });
+            },
+        )));
+    }
 
     if expanded && has_duration {
         let dur_us = audio_filter_duration_us(filter).unwrap_or(1_000_000);

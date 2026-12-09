@@ -1,7 +1,7 @@
 //! Track headers, lanes, and the add-track row.
 
 use crate::state::Store;
-use crate::views::dnd::{AssetDragPayload, ClipDragPayload, TrimPayload};
+use crate::views::dnd::{AssetDragPayload, ClipDragPayload, RollPayload, SlipPayload, TrimPayload};
 use crate::views::timeline::clip::clip_view;
 use crate::views::timeline::geometry::{
     ADD_TRACK_ROW_HEIGHT, TRACK_HEADER_WIDTH, TRACK_HEIGHT, TimelineScale, snap_candidates,
@@ -50,7 +50,9 @@ pub fn track_header(store: Rc<Store>, track: &Track) -> View {
     let name = track.name.clone();
     let store_for_menu = store.clone();
     let store_for_mute = store.clone();
+    let store_for_solo = store.clone();
     let store_for_lock = store.clone();
+    let soloed = track.solo;
 
     let icon = kind_icon(track.kind);
     let icon_color = if muted {
@@ -88,6 +90,30 @@ pub fn track_header(store: Rc<Store>, track: &Track) -> View {
             });
         }))
     .child(Text("M").size(Sp(9.0)).color(if muted {
+        colors::TEXT_PRIMARY
+    } else {
+        colors::TEXT_MUTED
+    }));
+
+    let solo_chip = Box(Modifier::new()
+        .size(Dp(22.0), Dp(18.0))
+        .clip_rounded(Dp(4.0))
+        .background(if soloed {
+            colors::WARNING.with_alpha(200)
+        } else {
+            colors::BG_LIGHT
+        })
+        .align_items(repose_core::AlignItems::CENTER)
+        .justify_content(repose_core::AlignContent::CENTER)
+        .cursor(CursorIcon::Pointer)
+        .clickable()
+        .on_pointer_down(move |_| {
+            store_for_solo.dispatch_edit(EditCommand::SetTrackSolo {
+                track_id,
+                solo: !soloed,
+            });
+        }))
+    .child(Text("S").size(Sp(9.0)).color(if soloed {
         colors::TEXT_PRIMARY
     } else {
         colors::TEXT_MUTED
@@ -160,7 +186,7 @@ pub fn track_header(store: Rc<Store>, track: &Track) -> View {
                     .single_line()
                     .overflow_ellipsize(),
             )),
-            Row(Modifier::new().gap(Dp(4.0))).child((mute_chip, lock_chip)),
+            Row(Modifier::new().gap(Dp(4.0))).child((mute_chip, solo_chip, lock_chip)),
         )),
         Box(Modifier::new().width(Dp(4.0))),
     ))
@@ -521,6 +547,29 @@ pub fn track_lane(
                     return false;
                 }
 
+                if let Some(payload) = event.payload.downcast_ref::<SlipPayload>() {
+                    let payload = payload.clone();
+                    return handle_slip(
+                        &event,
+                        store_for_drop.clone(),
+                        &payload,
+                        track_id,
+                        scale,
+                        panel_origin,
+                        scroll_x,
+                    );
+                }
+                if let Some(payload) = event.payload.downcast_ref::<RollPayload>() {
+                    let payload = payload.clone();
+                    return handle_roll(
+                        &event,
+                        store_for_drop.clone(),
+                        &payload,
+                        scale,
+                        panel_origin,
+                        scroll_x,
+                    );
+                }
                 if let Some(payload) = event.payload.downcast_ref::<TrimPayload>() {
                     let payload = payload.clone();
                     return handle_trim(
@@ -620,20 +669,115 @@ fn handle_trim(
         let new_source_start =
             MediaDuration::from_micros((clip.source_start.as_micros() + delta_source_us).max(0));
 
-        store.dispatch_edit(EditCommand::TrimClipStart {
-            clip_id: payload.clip_id,
-            new_start: Timestamp(new_start_us),
-            new_source_start,
-        });
+        if store.state.timeline_magnetic.get() && new_start_us != old_start_us {
+            if let Some(cmds) = super::geometry::ripple_trim_start_commands(
+                &timeline,
+                payload.clip_id,
+                new_start_us,
+                new_source_start.as_micros(),
+            ) {
+                super::geometry::dispatch_batch(&store, "Ripple trim", cmds);
+            }
+        } else {
+            store.dispatch_edit(EditCommand::TrimClipStart {
+                clip_id: payload.clip_id,
+                new_start: Timestamp(new_start_us),
+                new_source_start,
+            });
+        }
     } else {
         if trim_us <= clip.timeline_start.0 {
             return true;
         }
-        let new_duration = MediaDuration::from_micros((trim_us - clip.timeline_start.0).max(1));
-        store.dispatch_edit(EditCommand::TrimClipEnd {
+        let new_duration_us = (trim_us - clip.timeline_start.0).max(1);
+        if store.state.timeline_magnetic.get() {
+            if let Some(cmds) = super::geometry::ripple_trim_end_commands(
+                &timeline,
+                payload.clip_id,
+                new_duration_us,
+            ) {
+                super::geometry::dispatch_batch(&store, "Ripple trim", cmds);
+            }
+        } else {
+            store.dispatch_edit(EditCommand::TrimClipEnd {
+                clip_id: payload.clip_id,
+                new_duration: MediaDuration::from_micros(new_duration_us),
+            });
+        }
+    }
+    true
+}
+
+#[allow(clippy::too_many_arguments)]
+fn handle_slip(
+    event: &DropEvent,
+    store: Rc<Store>,
+    payload: &SlipPayload,
+    lane_track_id: TrackId,
+    scale: TimelineScale,
+    panel_origin: Vec2,
+    scroll_x: f32,
+) -> bool {
+    let timeline = store.state.timeline.get();
+    let Some(timeline) = timeline else {
+        return false;
+    };
+    let Some((track_idx, clip)) = timeline
+        .tracks
+        .iter()
+        .enumerate()
+        .find_map(|(idx, t)| t.clip_by_id(payload.clip_id).map(|c| (idx, c)))
+    else {
+        return false;
+    };
+    if timeline.tracks[track_idx].id != lane_track_id {
+        store
+            .state
+            .status_msg
+            .set("Slip stays on its own track".into());
+        return false;
+    }
+    let dropped_us = window_px_to_us(event.position.x, panel_origin, scroll_x, scale);
+    let delta_timeline_us = dropped_us - payload.grab_offset_us - payload.original_start.0;
+    let speed = clip.speed.max(0.01);
+    let delta_source_us = scale_us_round(delta_timeline_us, speed);
+    if delta_source_us == 0 {
+        return true;
+    }
+    store.dispatch_edit_labeled(
+        "Slip clip",
+        EditCommand::SlipClip {
             clip_id: payload.clip_id,
-            new_duration,
-        });
+            delta_us: delta_source_us,
+        },
+    );
+    true
+}
+
+#[allow(clippy::too_many_arguments)]
+fn handle_roll(
+    event: &DropEvent,
+    store: Rc<Store>,
+    payload: &RollPayload,
+    scale: TimelineScale,
+    panel_origin: Vec2,
+    scroll_x: f32,
+) -> bool {
+    let timeline = store.state.timeline.get();
+    let Some(timeline) = timeline else {
+        return false;
+    };
+    let dropped_us = window_px_to_us(event.position.x, panel_origin, scroll_x, scale);
+    let delta_us = dropped_us - payload.cut_us;
+    match super::geometry::roll_commands(&timeline, payload.left_id, payload.right_id, delta_us) {
+        Some(cmds) => super::geometry::dispatch_batch(&store, "Roll edit", cmds),
+        None => {
+            store
+                .state
+                .status_msg
+                .set("Roll needs two touching clips".into());
+            return false;
+        }
     }
     true
 }

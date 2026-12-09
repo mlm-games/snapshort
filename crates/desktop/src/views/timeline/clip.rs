@@ -1,7 +1,8 @@
 //! Clip rendering: body, previews, trim handles, indicators, drag source.
 
 use crate::state::Store;
-use crate::views::dnd::{ClipDragPayload, TrimPayload, as_drag_payload};
+use crate::state::TimelineTool;
+use crate::views::dnd::{ClipDragPayload, RollPayload, SlipPayload, TrimPayload, as_drag_payload};
 use crate::views::timeline::geometry::{
     MIN_CLIP_WIDTH, TRACK_HEADER_WIDTH, TRACK_HEIGHT, TRIM_HANDLE_WIDTH, TimelineScale, clip_label,
     px_to_points,
@@ -116,7 +117,11 @@ pub fn clip_view(
     let store_for_menu = store.clone();
     let store_for_thumb = store.clone();
     let store_for_drag = store.clone();
+    let store_for_left_trim = store.clone();
+    let store_for_right_trim = store.clone();
     let scroll_for_drag = scroll_state_xy.clone();
+    let scroll_for_blade = scroll_for_drag.clone();
+    let store_for_blade = store.clone();
 
     let readiness =
         source_asset_status(&store, clip).map(|status| readiness_badge(clip_id, &status));
@@ -136,12 +141,23 @@ pub fn clip_view(
             if locked {
                 return None;
             }
+            match store_for_drag.state.timeline_tool.get() {
+                TimelineTool::Blade | TimelineTool::Roll => return None,
+                _ => {}
+            }
             // `DragStart.position` is window physical px; the clip's leading
             // edge and the offset derived from it are logical points.
             let (scroll_x, _) = scroll_for_drag.get();
             let pointer_dp = px_to_points(event.position.x);
             let clip_window_dp = panel_origin.x + TRACK_HEADER_WIDTH + x - px_to_points(scroll_x);
             let grab_offset_us = scale.x_to_us((pointer_dp - clip_window_dp).max(0.0));
+            if store_for_drag.state.timeline_tool.get() == TimelineTool::Slip {
+                return Some(as_drag_payload(SlipPayload {
+                    clip_id,
+                    original_start,
+                    grab_offset_us,
+                }));
+            }
             Some(as_drag_payload(ClipDragPayload {
                 clip_id,
                 original_start,
@@ -192,6 +208,23 @@ pub fn clip_view(
             if locked {
                 return None;
             }
+            if store_for_left_trim.state.timeline_tool.get() == TimelineTool::Roll
+                && let Some(timeline) = store_for_left_trim.state.timeline.get()
+                && let Some((left_id, right_id)) =
+                    super::geometry::contiguous_neighbor(&timeline, clip_id, true)
+            {
+                let cut_us = timeline
+                    .tracks
+                    .iter()
+                    .find_map(|t| t.clip_by_id(right_id))
+                    .map(|c| c.timeline_start.0)
+                    .unwrap_or(0);
+                return Some(as_drag_payload(RollPayload {
+                    left_id,
+                    right_id,
+                    cut_us,
+                }));
+            }
             Some(as_drag_payload(TrimPayload {
                 clip_id,
                 is_start: true,
@@ -215,6 +248,23 @@ pub fn clip_view(
         .on_drag_start(move |_: DragStart| -> Option<DragPayload> {
             if locked {
                 return None;
+            }
+            if store_for_right_trim.state.timeline_tool.get() == TimelineTool::Roll
+                && let Some(timeline) = store_for_right_trim.state.timeline.get()
+                && let Some((left_id, right_id)) =
+                    super::geometry::contiguous_neighbor(&timeline, clip_id, false)
+            {
+                let cut_us = timeline
+                    .tracks
+                    .iter()
+                    .find_map(|t| t.clip_by_id(left_id))
+                    .map(|c| c.timeline_end().0)
+                    .unwrap_or(0);
+                return Some(as_drag_payload(RollPayload {
+                    left_id,
+                    right_id,
+                    cut_us,
+                }));
             }
             Some(as_drag_payload(TrimPayload {
                 clip_id,
@@ -275,6 +325,42 @@ pub fn clip_view(
             .size(Dp(render_w), Dp(clip_h))
             .on_pointer_down(move |event| {
                 event.consume();
+                if !locked
+                    && matches!(&event.event, PointerEventKind::Down(PointerButton::Primary))
+                    && store_for_blade.state.timeline_tool.get() == TimelineTool::Blade
+                {
+                    let (scroll_x, _) = scroll_for_blade.get();
+                    let at_us = super::geometry::window_px_to_us(
+                        event.position_in_window().x,
+                        panel_origin,
+                        scroll_x,
+                        scale,
+                    );
+                    let at = miniter_domain::Timestamp(at_us);
+                    let inside = store_for_blade
+                        .state
+                        .timeline
+                        .get()
+                        .map(|tl| {
+                            tl.tracks
+                                .iter()
+                                .find_map(|t| t.clip_by_id(clip_id))
+                                .map(|c| {
+                                    at_us > c.timeline_start.0 && at_us < c.timeline_end().0
+                                })
+                                .unwrap_or(false)
+                        })
+                        .unwrap_or(false);
+                    if inside {
+                        store_for_blade.dispatch_edit(EditCommand::SplitClip {
+                            clip_id,
+                            at,
+                            new_clip_id: miniter_domain::ClipId::new(),
+                        });
+                        store_for_blade.state.selected_clip_id.set(Some(clip_id));
+                        return;
+                    }
+                }
                 store_for_click.state.selected_clip_id.set(Some(clip_id));
                 store_for_click.state.selected_asset_id.set(None);
                 if matches!(

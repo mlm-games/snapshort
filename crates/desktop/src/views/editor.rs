@@ -1,6 +1,6 @@
 use super::chrome::{HRule, HSpace, StatusChip, ToolIcon, VSpace};
 use super::panels::{create_default_layout, create_panels};
-use crate::state::{DiscardPending, Store};
+use crate::state::{DiscardPending, Store, TimelineTool};
 use miniter_domain::{ClipId, Timestamp};
 use miniter_usecases::EditCommand;
 use repose_core::prelude::theme;
@@ -265,6 +265,15 @@ fn tools_row(store: Rc<Store>) -> View {
     let th = theme();
     let snap = store.state.timeline_snap.get();
     let zoom = store.state.timeline_zoom.get();
+    let tool = store.state.timeline_tool.get();
+    let magnetic = store.state.timeline_magnetic.get();
+    let freeze_enabled = store
+        .state
+        .selected_clip_id
+        .get()
+        .zip(store.state.timeline.get())
+        .map(|(id, tl)| super::timeline::can_split_clip(&tl, id, store.state.playhead.get()))
+        .unwrap_or(false);
 
     let split_enabled = store
         .state
@@ -290,7 +299,7 @@ fn tools_row(store: Rc<Store>) -> View {
         ToolIcon(
             "split",
             Icons::content_cut,
-            "Split at playhead (S)",
+            "Split at playhead (Ctrl+B)",
             false,
             split_enabled,
             {
@@ -337,6 +346,71 @@ fn tools_row(store: Rc<Store>) -> View {
         ),
         HRule(),
         material3::FilterChip(
+            tool == TimelineTool::Select,
+            {
+                let store = store.clone();
+                move || store.state.timeline_tool.set(TimelineTool::Select)
+            },
+            Text("Select").size(theme().typography.label_large),
+            None,
+            None,
+            Default::default(),
+        ),
+        ToolIcon(
+            "tool-blade",
+            Icons::content_cut,
+            "Blade tool — click a clip to cut it (B)",
+            tool == TimelineTool::Blade,
+            true,
+            {
+                let store = store.clone();
+                move || {
+                    let next = if store.state.timeline_tool.get() == TimelineTool::Blade {
+                        TimelineTool::Select
+                    } else {
+                        TimelineTool::Blade
+                    };
+                    store.state.timeline_tool.set(next);
+                }
+            },
+        ),
+        ToolIcon(
+            "tool-slip",
+            Icons::transform,
+            "Slip tool — drag a clip to shift its source (Y)",
+            tool == TimelineTool::Slip,
+            true,
+            {
+                let store = store.clone();
+                move || {
+                    let next = if store.state.timeline_tool.get() == TimelineTool::Slip {
+                        TimelineTool::Select
+                    } else {
+                        TimelineTool::Slip
+                    };
+                    store.state.timeline_tool.set(next);
+                }
+            },
+        ),
+        ToolIcon(
+            "tool-roll",
+            Icons::sync,
+            "Roll tool — drag a cut to roll the edit (U)",
+            tool == TimelineTool::Roll,
+            true,
+            {
+                let store = store.clone();
+                move || {
+                    let next = if store.state.timeline_tool.get() == TimelineTool::Roll {
+                        TimelineTool::Select
+                    } else {
+                        TimelineTool::Roll
+                    };
+                    store.state.timeline_tool.set(next);
+                }
+            },
+        ),
+        material3::FilterChip(
             snap,
             {
                 let store = store.clone();
@@ -349,6 +423,50 @@ fn tools_row(store: Rc<Store>) -> View {
             Some(Icon(Icons::straighten).size(Sp(16.0))),
             None,
             Default::default(),
+        ),
+        material3::FilterChip(
+            magnetic,
+            {
+                let store = store.clone();
+                move || {
+                    let current = store.state.timeline_magnetic.get();
+                    store.state.timeline_magnetic.set(!current);
+                    store.state.status_msg.set(
+                        if current {
+                            "Magnetic timeline off — deletes and trims leave gaps"
+                        } else {
+                            "Magnetic timeline on — deletes and trims close the lane"
+                        }
+                        .into(),
+                    );
+                }
+            },
+            Text("Magnetic").size(theme().typography.label_large),
+            Some(Icon(Icons::bolt).size(Sp(16.0))),
+            None,
+            Default::default(),
+        ),
+        ToolIcon(
+            "add-text",
+            Icons::text_fields,
+            "Add text clip at playhead",
+            false,
+            true,
+            {
+                let store = store.clone();
+                move || store.add_text_clip_at_playhead()
+            },
+        ),
+        ToolIcon(
+            "freeze-frame",
+            Icons::pause,
+            "Freeze frame at playhead (F)",
+            false,
+            freeze_enabled,
+            {
+                let store = store.clone();
+                move || store.freeze_selected_at_playhead()
+            },
         ),
         HSpace(4.0),
         Text("Zoom")

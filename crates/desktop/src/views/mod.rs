@@ -16,7 +16,8 @@ use repose_core::{Dispose, Modifier, View, scoped_effect, shortcuts};
 use repose_material::material3::MaterialTheme;
 use repose_ui::Box;
 use repose_ui::ViewExt;
-use snapshort_usecases::ProjectCommand;
+use miniter_domain::ExportRange;
+use snapshort_usecases::{PlaybackCommand, ProjectCommand};
 use std::rc::Rc;
 
 fn snapshort_theme() -> Theme {
@@ -71,6 +72,145 @@ fn snapshort_theme() -> Theme {
     Theme::default().with_colors(colors)
 }
 
+fn frame_us(store: &Store) -> i64 {
+    let fps = store
+        .state
+        .project
+        .get()
+        .map(|p| p.export_profile.fps)
+        .unwrap_or(24.0);
+    if fps.is_finite() && fps > 0.0 {
+        (1_000_000.0 / fps).round().clamp(1.0, 1_000_000.0) as i64
+    } else {
+        41_667
+    }
+}
+
+fn seek_to(store: &Store, us: i64) {
+    let target = miniter_domain::Timestamp(us.max(0));
+    store.state.playhead.set(target);
+    store.dispatch_playback(PlaybackCommand::Seek { timestamp: target });
+}
+
+fn step_frames(store: &Store, frames: i64) {
+    let next = store.state.playhead.get().0 + frames * frame_us(store);
+    seek_to(store, next);
+}
+
+fn step_edit(store: &Store, forward: bool) {
+    let Some(timeline) = store.state.timeline.get() else {
+        return;
+    };
+    let playhead = store.state.playhead.get().0;
+    let mut edges: Vec<i64> = vec![0, timeline.duration_end().0];
+    for track in &timeline.tracks {
+        for clip in &track.clips {
+            edges.push(clip.timeline_start.0);
+            edges.push(clip.timeline_end().0);
+        }
+    }
+    edges.sort_unstable();
+    edges.dedup();
+    let target = if forward {
+        edges.into_iter().find(|e| *e > playhead)
+    } else {
+        edges.into_iter().rev().find(|e| *e < playhead)
+    };
+    if let Some(us) = target {
+        seek_to(store, us);
+    }
+}
+
+fn toggle_tool(store: &Store, tool: crate::state::TimelineTool) {
+    let current = store.state.timeline_tool.get();
+    store.state.timeline_tool.set(if current == tool {
+        crate::state::TimelineTool::Select
+    } else {
+        tool
+    });
+}
+
+fn duplicate_selected(store: &Store) {
+    let Some(clip_id) = store.state.selected_clip_id.get() else {
+        return;
+    };
+    let Some(timeline) = store.state.timeline.get() else {
+        return;
+    };
+    let Some((clip, track)) = timeline
+        .tracks
+        .iter()
+        .find_map(|t| t.clip_by_id(clip_id).map(|c| (c, t)))
+    else {
+        return;
+    };
+    store.dispatch_edit(EditCommand::DuplicateClip {
+        source_clip_id: clip_id,
+        new_clip_id: miniter_domain::ClipId::new(),
+        target_track_id: track.id,
+        target_start: clip.timeline_end(),
+    });
+}
+
+fn zoom_by(store: &Store, factor: f32) {
+    let zoom = store.state.timeline_zoom.get();
+    store
+        .state
+        .timeline_zoom
+        .set((zoom * factor).clamp(0.5, 12.0));
+}
+
+fn zoom_fit(store: &Store) {
+    let viewport = *store.state.timeline_viewport_dp.borrow();
+    let Some(timeline) = store.state.timeline.get() else {
+        return;
+    };
+    let duration_us = timeline.duration_end().0;
+    if viewport > 200.0 && duration_us > 0 {
+        let usable = viewport - crate::views::timeline::geometry::TRACK_HEADER_WIDTH - 24.0;
+        let dp_per_us = usable / duration_us as f32;
+        let zoom = (dp_per_us * 10_000.0).clamp(0.5, 12.0);
+        store.state.timeline_zoom.set(zoom);
+    }
+}
+
+fn set_export_point(store: &Store, is_in: bool, clear: bool) {
+    let playhead = store.state.playhead.get().0;
+    if is_in {
+        store
+            .state
+            .export_in_us
+            .set(if clear { None } else { Some(playhead) });
+    } else {
+        store
+            .state
+            .export_out_us
+            .set(if clear { None } else { Some(playhead) });
+    }
+    let range = ExportRange {
+        start: store.state.export_in_us.get().map(miniter_domain::Timestamp),
+        end: store.state.export_out_us.get().map(miniter_domain::Timestamp),
+    };
+    let label = match (range.start, range.end) {
+        (Some(s), Some(e)) => format!(
+            "Export range {}–{}",
+            crate::views::timeline::geometry::format_ruler_time(s.0),
+            crate::views::timeline::geometry::format_ruler_time(e.0)
+        ),
+        (Some(s), None) => format!(
+            "Export in-point {}",
+            crate::views::timeline::geometry::format_ruler_time(s.0)
+        ),
+        (None, Some(e)) => format!(
+            "Export out-point {}",
+            crate::views::timeline::geometry::format_ruler_time(e.0)
+        ),
+        (None, None) => "Export range cleared".to_string(),
+    };
+    store.dispatch_edit(EditCommand::SetExportRange { range: Some(range) });
+    store.state.status_msg.set(label);
+}
+
 pub fn root_view(store: Rc<Store>) -> View {
     let store_for_shortcuts = store.clone();
     scoped_effect(move || {
@@ -113,10 +253,144 @@ pub fn root_view(store: Rc<Store>) -> View {
                     true
                 }
                 shortcuts::Action::Custom(name) if name.as_ref() == "timeline:delete" => {
-                    if let Some(clip_id) = store_for_shortcuts.state.selected_clip_id.get() {
-                        store_for_shortcuts.dispatch_edit(EditCommand::RemoveClip { clip_id });
-                        store_for_shortcuts.state.selected_clip_id.set(None);
+                    let ripple = store_for_shortcuts.state.timeline_magnetic.get();
+                    store_for_shortcuts.delete_selected_clip(ripple);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:ripple-delete" => {
+                    store_for_shortcuts.delete_selected_clip(true);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:delete-left" => {
+                    let ripple = store_for_shortcuts.state.timeline_magnetic.get();
+                    store_for_shortcuts.delete_left_of_playhead(ripple);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:delete-right" => {
+                    let ripple = store_for_shortcuts.state.timeline_magnetic.get();
+                    store_for_shortcuts.delete_right_of_playhead(ripple);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:play-toggle" => {
+                    if store_for_shortcuts.state.playback_state.get() == "Playing" {
+                        store_for_shortcuts.dispatch_playback(PlaybackCommand::Pause);
+                    } else {
+                        store_for_shortcuts.dispatch_playback(PlaybackCommand::Play);
                     }
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:frame-back" => {
+                    step_frames(&store_for_shortcuts, -1);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:frame-fwd" => {
+                    step_frames(&store_for_shortcuts, 1);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:frame-back10" => {
+                    step_frames(&store_for_shortcuts, -10);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:frame-fwd10" => {
+                    step_frames(&store_for_shortcuts, 10);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:start" => {
+                    seek_to(&store_for_shortcuts, 0);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:end" => {
+                    let end = store_for_shortcuts
+                        .state
+                        .timeline
+                        .get()
+                        .map(|tl| tl.duration_end().0)
+                        .unwrap_or(0);
+                    seek_to(&store_for_shortcuts, end);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:prev-edit" => {
+                    step_edit(&store_for_shortcuts, false);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:next-edit" => {
+                    step_edit(&store_for_shortcuts, true);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:tool-blade" => {
+                    toggle_tool(&store_for_shortcuts, crate::state::TimelineTool::Blade);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:tool-slip" => {
+                    toggle_tool(&store_for_shortcuts, crate::state::TimelineTool::Slip);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:tool-roll" => {
+                    toggle_tool(&store_for_shortcuts, crate::state::TimelineTool::Roll);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:tool-select" => {
+                    store_for_shortcuts
+                        .state
+                        .timeline_tool
+                        .set(crate::state::TimelineTool::Select);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:snap-toggle" => {
+                    let on = store_for_shortcuts.state.timeline_snap.get();
+                    store_for_shortcuts.state.timeline_snap.set(!on);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:mute" => {
+                    if let Some(clip_id) = store_for_shortcuts.state.selected_clip_id.get() {
+                        let muted = store_for_shortcuts
+                            .state
+                            .timeline
+                            .get()
+                            .and_then(|tl| tl.tracks.iter().find_map(|t| t.clip_by_id(clip_id)))
+                            .map(|c| !c.muted)
+                            .unwrap_or(true);
+                        store_for_shortcuts.dispatch_edit(EditCommand::SetClipMuted {
+                            clip_id,
+                            muted,
+                        });
+                    }
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:freeze" => {
+                    store_for_shortcuts.freeze_selected_at_playhead();
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:duplicate" => {
+                    duplicate_selected(&store_for_shortcuts);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:zoom-in" => {
+                    zoom_by(&store_for_shortcuts, 1.25);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:zoom-out" => {
+                    zoom_by(&store_for_shortcuts, 1.0 / 1.25);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:zoom-fit" => {
+                    zoom_fit(&store_for_shortcuts);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:mark-in" => {
+                    set_export_point(&store_for_shortcuts, true, false);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:mark-out" => {
+                    set_export_point(&store_for_shortcuts, false, false);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:clear-in" => {
+                    set_export_point(&store_for_shortcuts, true, true);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:clear-out" => {
+                    set_export_point(&store_for_shortcuts, false, true);
                     true
                 }
                 shortcuts::Action::Custom(name) if name.as_ref() == "timeline:split" => {
@@ -137,27 +411,53 @@ pub fn root_view(store: Rc<Store>) -> View {
                 _ => false,
             }));
 
+        let ctrl = repose_core::input::Modifiers {
+            ctrl: true,
+            ..Default::default()
+        };
+        let shift = repose_core::input::Modifiers {
+            shift: true,
+            ..Default::default()
+        };
+        let alt = repose_core::input::Modifiers {
+            alt: true,
+            ..Default::default()
+        };
+        let none = repose_core::input::Modifiers::default();
+        let custom = |name: &str| shortcuts::Action::Custom(name.into());
         let delete_map = shortcuts::ShortcutMap::new()
-            .bind(
-                repose_core::input::Key::Delete,
-                repose_core::input::Modifiers::default(),
-                shortcuts::Action::Custom("timeline:delete".into()),
-            )
-            .bind(
-                repose_core::input::Key::Backspace,
-                repose_core::input::Modifiers::default(),
-                shortcuts::Action::Custom("timeline:delete".into()),
-            )
-            .bind(
-                Key::Character('s'),
-                repose_core::input::Modifiers::default(),
-                shortcuts::Action::Custom("timeline:split".into()),
-            )
-            .bind(
-                Key::Character('S'),
-                repose_core::input::Modifiers::default(),
-                shortcuts::Action::Custom("timeline:split".into()),
-            );
+            .bind(Key::Delete, none, custom("timeline:delete"))
+            .bind(Key::Backspace, none, custom("timeline:delete"))
+            .bind(Key::Delete, shift, custom("timeline:ripple-delete"))
+            .bind(Key::Backspace, shift, custom("timeline:ripple-delete"))
+            .bind(Key::Character('b'), ctrl, custom("timeline:split"))
+            .bind(Key::Space, none, custom("timeline:play-toggle"))
+            .bind(Key::ArrowLeft, none, custom("timeline:frame-back"))
+            .bind(Key::ArrowRight, none, custom("timeline:frame-fwd"))
+            .bind(Key::ArrowLeft, shift, custom("timeline:frame-back10"))
+            .bind(Key::ArrowRight, shift, custom("timeline:frame-fwd10"))
+            .bind(Key::ArrowUp, none, custom("timeline:prev-edit"))
+            .bind(Key::ArrowDown, none, custom("timeline:next-edit"))
+            .bind(Key::Home, none, custom("timeline:start"))
+            .bind(Key::End, none, custom("timeline:end"))
+            .bind(Key::Character('b'), none, custom("timeline:tool-blade"))
+            .bind(Key::Character('y'), none, custom("timeline:tool-slip"))
+            .bind(Key::Character('u'), none, custom("timeline:tool-roll"))
+            .bind(Key::Character('v'), none, custom("timeline:tool-select"))
+            .bind(Key::Character('n'), none, custom("timeline:snap-toggle"))
+            .bind(Key::Character('m'), none, custom("timeline:mute"))
+            .bind(Key::Character('f'), none, custom("timeline:freeze"))
+            .bind(Key::Character('q'), none, custom("timeline:delete-left"))
+            .bind(Key::Character('w'), none, custom("timeline:delete-right"))
+            .bind(Key::Character('d'), ctrl, custom("timeline:duplicate"))
+            .bind(Key::Character('='), ctrl, custom("timeline:zoom-in"))
+            .bind(Key::Character('+'), ctrl, custom("timeline:zoom-in"))
+            .bind(Key::Character('-'), ctrl, custom("timeline:zoom-out"))
+            .bind(Key::Character('0'), ctrl, custom("timeline:zoom-fit"))
+            .bind(Key::Character('i'), none, custom("timeline:mark-in"))
+            .bind(Key::Character('o'), none, custom("timeline:mark-out"))
+            .bind(Key::Character('i'), alt, custom("timeline:clear-in"))
+            .bind(Key::Character('o'), alt, custom("timeline:clear-out"));
         let map_scope = shortcuts::InstallShortcutMap(delete_map);
 
         Dispose::new(move || {

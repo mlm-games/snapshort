@@ -1,3 +1,4 @@
+pub mod captions;
 pub mod commands;
 pub mod error;
 pub mod events;
@@ -8,6 +9,7 @@ pub mod time;
 pub mod types;
 pub mod validate;
 
+pub use captions::*;
 pub use commands::*;
 pub use error::*;
 pub use events::*;

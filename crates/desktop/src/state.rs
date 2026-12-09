@@ -1,7 +1,10 @@
 use crate::control::UiChannel;
 use crate::views::timeline::menus::{MenuTarget, TopMenus};
 use flume::Sender;
-use miniter_domain::{Clip, ClipId, Timestamp, TrackId};
+use miniter_domain::filter::{AudioFilter, VideoEffect, VideoFilter};
+use miniter_domain::{
+    BlendMode, Clip, ClipId, ClipKind, MediaDuration, TextOverlay, TextStyle, Timestamp, TrackId,
+};
 use miniter_usecases::EditCommand;
 use repose_core::request_frame;
 use repose_core::signal::signal;
@@ -58,6 +61,17 @@ pub struct AppState {
     pub source_requested_asset: repose_core::signal::Signal<Option<AssetId>>,
     pub source_requested_us: repose_core::signal::Signal<i64>,
     pub selected_clip_id: repose_core::signal::Signal<Option<ClipId>>,
+    /// Active timeline tool (Concat tray: select / razor; slip/roll are
+    /// the same drags with the content/edit-point handles).
+    pub timeline_tool: repose_core::signal::Signal<TimelineTool>,
+    /// Magnetic timeline: deletes and trims ripple-close the lane
+    /// (Concat's magnetic switch; off leaves gaps).
+    pub timeline_magnetic: repose_core::signal::Signal<bool>,
+    /// Export range in/out points (microseconds), set with I/O keys.
+    pub export_in_us: repose_core::signal::Signal<Option<i64>>,
+    pub export_out_us: repose_core::signal::Signal<Option<i64>>,
+    /// Timeline viewport width in logical points, for zoom-to-fit.
+    pub timeline_viewport_dp: std::rc::Rc<std::cell::RefCell<f32>>,
     pub timeline_zoom: repose_core::signal::Signal<f32>,
     pub timeline_snap: repose_core::signal::Signal<bool>,
     pub timeline_snap_indicator: repose_core::signal::Signal<Option<Timestamp>>,
@@ -115,6 +129,14 @@ pub struct AppState {
 }
 
 #[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TimelineTool {
+    Select,
+    Blade,
+    Slip,
+    Roll,
+}
+
 pub struct TimelineMarker {
     pub timestamp_us: i64,
     pub label: String,
@@ -220,6 +242,11 @@ impl Store {
                 source_requested_asset: signal(None),
                 source_requested_us: signal(-1),
                 selected_clip_id: signal(None),
+                timeline_tool: signal(TimelineTool::Select),
+                timeline_magnetic: signal(false),
+                export_in_us: signal(None),
+                export_out_us: signal(None),
+                timeline_viewport_dp: Rc::new(RefCell::new(0.0)),
                 timeline_zoom: signal(2.0),
                 timeline_snap: signal(true),
                 timeline_snap_indicator: signal(None),
@@ -422,6 +449,215 @@ impl Store {
             name,
             track_id: None,
         });
+    }
+
+    fn selected_clip_and_timeline(&self) -> Option<(ClipId, miniter_domain::Timeline)> {
+        let clip_id = self.state.selected_clip_id.get()?;
+        let timeline = self.state.timeline.get()?;
+        Some((clip_id, timeline))
+    }
+
+    /// Delete the selected clip; with `ripple` the lane closes up behind it
+    /// (Concat's magnetic delete; Shift+Delete always ripples).
+    pub fn delete_selected_clip(&self, ripple: bool) {
+        let Some((clip_id, timeline)) = self.selected_clip_and_timeline() else {
+            self.state.status_msg.set("No clip selected".into());
+            return;
+        };
+        if ripple {
+            match crate::views::timeline::geometry::ripple_delete_commands(&timeline, clip_id) {
+                Some(cmds) => crate::views::timeline::geometry::dispatch_batch(
+                    self,
+                    "Ripple delete",
+                    cmds,
+                ),
+                None => return,
+            }
+        } else {
+            self.dispatch_edit(EditCommand::RemoveClip { clip_id });
+        }
+        self.state.selected_clip_id.set(None);
+    }
+
+    pub fn delete_left_of_playhead(&self, ripple: bool) {
+        let Some((clip_id, timeline)) = self.selected_clip_and_timeline() else {
+            self.state.status_msg.set("No clip selected".into());
+            return;
+        };
+        let at_us = self.state.playhead.get().0;
+        let Some(cmds) =
+            crate::views::timeline::geometry::delete_left_commands(&timeline, clip_id, at_us, ripple)
+        else {
+            return;
+        };
+        if cmds.is_empty() {
+            self.state
+                .status_msg
+                .set("Nothing left of the playhead in this clip".into());
+            return;
+        }
+        let removed = matches!(cmds.first(), Some(EditCommand::RemoveClip { clip_id: id }) if *id == clip_id);
+        crate::views::timeline::geometry::dispatch_batch(self, "Delete left", cmds);
+        if removed {
+            self.state.selected_clip_id.set(None);
+        }
+    }
+
+    pub fn delete_right_of_playhead(&self, ripple: bool) {
+        let Some((clip_id, timeline)) = self.selected_clip_and_timeline() else {
+            self.state.status_msg.set("No clip selected".into());
+            return;
+        };
+        let at_us = self.state.playhead.get().0;
+        let Some(cmds) = crate::views::timeline::geometry::delete_right_commands(
+            &timeline,
+            clip_id,
+            at_us,
+            ripple,
+        ) else {
+            return;
+        };
+        if cmds.is_empty() {
+            self.state
+                .status_msg
+                .set("Nothing right of the playhead in this clip".into());
+            return;
+        }
+        let removed = matches!(cmds.first(), Some(EditCommand::RemoveClip { clip_id: id }) if *id == clip_id);
+        crate::views::timeline::geometry::dispatch_batch(self, "Delete right", cmds);
+        if removed {
+            self.state.selected_clip_id.set(None);
+        }
+    }
+
+    pub fn freeze_selected_at_playhead(&self) {
+        let Some((clip_id, timeline)) = self.selected_clip_and_timeline() else {
+            self.state.status_msg.set("No clip selected".into());
+            return;
+        };
+        let at_us = self.state.playhead.get().0;
+        match crate::views::timeline::geometry::freeze_commands(&timeline, clip_id, at_us, 1_000_000)
+        {
+            Some(cmds) => {
+                crate::views::timeline::geometry::dispatch_batch(self, "Freeze frame", cmds);
+                self.state
+                    .status_msg
+                    .set("Frame frozen for 1s at the playhead".into());
+            }
+            None => self.state.status_msg.set(
+                "Freeze needs the playhead inside a video clip (not speed-ramped)".into(),
+            ),
+        }
+    }
+
+    pub fn toggle_reverse_selected(&self) {
+        let Some((clip_id, timeline)) = self.selected_clip_and_timeline() else {
+            self.state.status_msg.set("No clip selected".into());
+            return;
+        };
+        let Some(clip) = timeline
+            .tracks
+            .iter()
+            .find_map(|t| t.clip_by_id(clip_id))
+        else {
+            return;
+        };
+        match &clip.kind {
+            ClipKind::Video(v) => {
+                if let Some(idx) = v
+                    .filters
+                    .iter()
+                    .position(|e| matches!(e.filter, VideoFilter::Reverse))
+                {
+                    self.dispatch_edit(EditCommand::RemoveVideoFilter {
+                        clip_id,
+                        index: idx,
+                    });
+                    self.state.status_msg.set("Reverse off".into());
+                } else {
+                    self.dispatch_edit(EditCommand::AddVideoFilter {
+                        clip_id,
+                        filter: VideoEffect::new(VideoFilter::Reverse),
+                        index: None,
+                    });
+                    self.state.status_msg.set("Reversed".into());
+                }
+            }
+            ClipKind::Audio(a) => {
+                if let Some(idx) = a
+                    .filters
+                    .iter()
+                    .position(|f| matches!(f, AudioFilter::Reverse))
+                {
+                    self.dispatch_edit(EditCommand::RemoveAudioFilter {
+                        clip_id,
+                        index: idx,
+                    });
+                    self.state.status_msg.set("Reverse off".into());
+                } else {
+                    self.dispatch_edit(EditCommand::AddAudioFilter {
+                        clip_id,
+                        filter: AudioFilter::Reverse,
+                        index: None,
+                    });
+                    self.state.status_msg.set("Reversed".into());
+                }
+            }
+            ClipKind::Adjustment(adj) => {
+                if let Some(idx) = adj
+                    .filters
+                    .iter()
+                    .position(|e| matches!(e.filter, VideoFilter::Reverse))
+                {
+                    self.dispatch_edit(EditCommand::RemoveVideoFilter {
+                        clip_id,
+                        index: idx,
+                    });
+                    self.state.status_msg.set("Reverse off".into());
+                } else {
+                    self.dispatch_edit(EditCommand::AddVideoFilter {
+                        clip_id,
+                        filter: VideoEffect::new(VideoFilter::Reverse),
+                        index: None,
+                    });
+                    self.state.status_msg.set("Reversed".into());
+                }
+            }
+            _ => self
+                .state
+                .status_msg
+                .set("Reverse needs a video or audio clip".into()),
+        }
+    }
+
+    pub fn add_text_clip_at_playhead(&self) {
+        let duration = MediaDuration::from_secs(5.0);
+        let clip = Clip {
+            id: ClipId::new(),
+            timeline_start: self.state.playhead.get(),
+            timeline_duration: duration,
+            source_start: MediaDuration::ZERO,
+            source_end: duration,
+            source_total_duration: duration,
+            speed: 1.0,
+            volume: 1.0,
+            opacity: 1.0,
+            muted: false,
+            transition_in: None,
+            transition_out: None,
+            kind: ClipKind::Text(TextOverlay {
+                text: "Text".into(),
+                style: TextStyle::default(),
+            }),
+            keyframes: Default::default(),
+            blend_mode: BlendMode::Normal,
+        };
+        let clip_id = clip.id;
+        self.add_clip_to_preferred_track(clip);
+        self.state.selected_clip_id.set(Some(clip_id));
+        self.state
+            .status_msg
+            .set("Text clip added — edit it in the Inspector".into());
     }
 
     pub fn handle_event(&self, event: AppEvent) {

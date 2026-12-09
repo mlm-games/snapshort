@@ -79,6 +79,86 @@ fn icon_view(symbol: repose_material::Symbol) -> View {
     Icon(symbol).size(Sp(16.0)).color(th.on_surface_variant)
 }
 
+fn clip_reversed(clip: &Clip) -> bool {
+    use miniter_domain::filter::{AudioFilter, VideoFilter};
+    match &clip.kind {
+        ClipKind::Video(v) => v
+            .filters
+            .iter()
+            .any(|e| matches!(e.filter, VideoFilter::Reverse)),
+        ClipKind::Audio(a) => a.filters.iter().any(|f| matches!(f, AudioFilter::Reverse)),
+        ClipKind::Adjustment(adj) => adj
+            .filters
+            .iter()
+            .any(|e| matches!(e.filter, VideoFilter::Reverse)),
+        _ => false,
+    }
+}
+
+fn freeze_menu_item(store: &Store) -> DropdownMenuEntry {
+    let enabled = store
+        .state
+        .selected_clip_id
+        .get()
+        .zip(store.state.timeline.get())
+        .map(|(id, tl)| super::can_split_clip(&tl, id, store.state.playhead.get()))
+        .unwrap_or(false);
+    DropdownMenuEntry::Item(
+        DropdownMenuItem::new("Freeze Frame at Playhead", {
+            let store = store.clone();
+            move || store.freeze_selected_at_playhead()
+        })
+        .leading_icon(icon_view(Icons::pause))
+        .let_enabled(enabled),
+    )
+}
+
+fn reverse_menu_item(store: &Store, reversed: bool) -> DropdownMenuEntry {
+    DropdownMenuEntry::Item(
+        DropdownMenuItem::new("Reverse", {
+            let store = store.clone();
+            move || store.toggle_reverse_selected()
+        })
+        .leading_icon(icon_view(if reversed {
+            Icons::check
+        } else {
+            Icons::sync
+        })),
+    )
+}
+
+fn delete_variants(store: &Store) -> Vec<DropdownMenuEntry> {
+    vec![
+        DropdownMenuEntry::Item(
+            DropdownMenuItem::new("Delete Left of Playhead", {
+                let store = store.clone();
+                move || {
+                    let ripple = store.state.timeline_magnetic.get();
+                    store.delete_left_of_playhead(ripple);
+                }
+            })
+            .leading_icon(icon_view(Icons::arrow_upward)),
+        ),
+        DropdownMenuEntry::Item(
+            DropdownMenuItem::new("Delete Right of Playhead", {
+                let store = store.clone();
+                move || {
+                    let ripple = store.state.timeline_magnetic.get();
+                    store.delete_right_of_playhead(ripple);
+                }
+            })
+            .leading_icon(icon_view(Icons::arrow_downward)),
+        ),
+        DropdownMenuEntry::Item(
+            DropdownMenuItem::new("Ripple Delete", {
+                let store = store.clone();
+                move || store.delete_selected_clip(true)
+            })
+            .leading_icon(icon_view(Icons::bolt)),
+        ),
+    ]
+}
+
 pub fn clip_menu_items(store: &Store, clip: &Clip, track_id: TrackId) -> Vec<DropdownMenuEntry> {
     let clip_id = clip.id;
     let split_enabled = store
@@ -158,14 +238,18 @@ pub fn clip_menu_items(store: &Store, clip: &Clip, track_id: TrackId) -> Vec<Dro
         })),
     ));
 
+    items.push(freeze_menu_item(store));
+    items.push(reverse_menu_item(store, clip_reversed(clip)));
+    items.push(DropdownMenuEntry::Divider);
+    items.extend(delete_variants(store));
+    items.push(DropdownMenuEntry::Divider);
+
     items.push(DropdownMenuEntry::Item(
         DropdownMenuItem::new("Delete", {
             let store = store.clone();
             move || {
-                store.dispatch_edit(EditCommand::RemoveClip { clip_id });
-                if store.state.selected_clip_id.get() == Some(clip_id) {
-                    store.state.selected_clip_id.set(None);
-                }
+                let ripple = store.state.timeline_magnetic.get();
+                store.delete_selected_clip(ripple);
             }
         })
         .leading_icon(icon_view(Icons::delete)),
@@ -579,13 +663,61 @@ pub fn clip_top_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
             })
             .leading_icon(icon_view(Icons::layers)),
         ),
+        DropdownMenuEntry::Item(
+            DropdownMenuItem::new("Freeze Frame at Playhead",
+            {
+                let store = store.clone();
+                move || store.freeze_selected_at_playhead()
+            },
+        )
+        .leading_icon(icon_view(Icons::pause))
+        .let_enabled(split_enabled)),
+        DropdownMenuEntry::Item(
+            DropdownMenuItem::new("Reverse",
+            {
+                let store = store.clone();
+                move || store.toggle_reverse_selected()
+            },
+        )
+        .leading_icon(icon_view(Icons::sync)),
+        DropdownMenuEntry::Divider,
+        DropdownMenuEntry::Item(
+            DropdownMenuItem::new("Delete Left of Playhead",
+            {
+                let store = store.clone();
+                move || {
+                    let ripple = store.state.timeline_magnetic.get();
+                    store.delete_left_of_playhead(ripple);
+                }
+            },
+        )
+        .leading_icon(icon_view(Icons::arrow_upward)),
+        DropdownMenuEntry::Item(
+            DropdownMenuItem::new("Delete Right of Playhead",
+            {
+                let store = store.clone();
+                move || {
+                    let ripple = store.state.timeline_magnetic.get();
+                    store.delete_right_of_playhead(ripple);
+                }
+            },
+        )
+        .leading_icon(icon_view(Icons::arrow_downward)),
+        DropdownMenuEntry::Item(
+            DropdownMenuItem::new("Ripple Delete",
+            {
+                let store = store.clone();
+                move || store.delete_selected_clip(true)
+            },
+        )
+        .leading_icon(icon_view(Icons::bolt)),
         DropdownMenuEntry::Divider,
         DropdownMenuEntry::Item(
             DropdownMenuItem::new("Delete", {
                 let store = store.clone();
                 move || {
-                    store.dispatch_edit(EditCommand::RemoveClip { clip_id });
-                    store.state.selected_clip_id.set(None);
+                    let ripple = store.state.timeline_magnetic.get();
+                    store.delete_selected_clip(ripple);
                 }
             })
             .leading_icon(icon_view(Icons::delete)),
@@ -685,7 +817,7 @@ pub fn window_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
     use repose_docking::PanelId;
 
     // (label, panel, icon, sibling panel whose tabs group hosts it)
-    let panels: [(&str, PanelId, repose_material::Symbol, PanelId); 10] = [
+    let panels: [(&str, PanelId, repose_material::Symbol, PanelId); 13] = [
         ("Project", PANEL_PROJECT, Icons::folder_open, PANEL_PROJECT),
         ("Media Browser", PANEL_MEDIA_BROWSER, Icons::search, PANEL_PROJECT),
         ("Source Monitor", PANEL_SOURCE_MONITOR, Icons::visibility, PANEL_PROJECT),
@@ -696,6 +828,9 @@ pub fn window_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
         ("History", PANEL_HISTORY, Icons::undo, PANEL_INSPECTOR),
         ("Audio Mixer", PANEL_AUDIO_MIXER, Icons::equalizer, PANEL_INSPECTOR),
         ("Export", PANEL_EXPORT, Icons::upload, PANEL_INSPECTOR),
+        ("Keyframes", PANEL_KEYFRAMES, Icons::diamond, PANEL_INSPECTOR),
+        ("Captions", PANEL_CAPTIONS, Icons::subtitle, PANEL_PROJECT),
+        ("Markers", PANEL_MARKERS, Icons::flag, PANEL_TIMELINE),
     ];
 
     let mut items: Vec<DropdownMenuEntry> = Vec::with_capacity(panels.len() + 2);

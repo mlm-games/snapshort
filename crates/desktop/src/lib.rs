@@ -50,6 +50,27 @@ fn apply_picker_outcome(store: &Rc<state::Store>, outcome: pickers::CompletedPic
             store.state.export_output_path.set(Some(path));
             store.state.status_msg.set("Export output selected.".into());
         }
+        CompletedPicker::SaveTextPath { path, text } => {
+            #[cfg(not(target_arch = "wasm32"))]
+            match std::fs::write(&path, &text) {
+                Ok(()) => store
+                    .state
+                    .status_msg
+                    .set(format!("Captions saved to {}", path.display())),
+                Err(e) => store
+                    .state
+                    .status_msg
+                    .set(format!("Caption export failed: {e}")),
+            }
+            #[cfg(target_arch = "wasm32")]
+            {
+                let _ = (path, text);
+                store
+                    .state
+                    .status_msg
+                    .set("Caption export downloads directly on web".into());
+            }
+        }
         CompletedPicker::SubtitleFilePath(path) => {
             // Captions land as a subtitle track clip through the engine.
             store.run_engine_command(

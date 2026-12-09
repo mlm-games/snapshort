@@ -12,7 +12,9 @@
 //! `ScrollStateXY` offset ([`px_to_points`], the scroll state is in taffy's
 //! px space). Nothing else in the module may mix the two.
 
-use miniter_domain::{Clip, ClipId, ClipKind, Timeline, Timestamp};
+use miniter_domain::time::{scale_us_round, unscale_us_round};
+use miniter_domain::{Clip, ClipId, ClipKind, MediaDuration, Timeline, Timestamp};
+use miniter_usecases::EditCommand;
 use repose_core::Vec2;
 
 pub const TRACK_HEADER_WIDTH: f32 = 128.0;
@@ -248,6 +250,372 @@ pub fn snap_moving_clip(
             value_us: desired_start_us.max(0),
             guide_us: None,
         },
+    }
+}
+
+
+fn locate<'a>(timeline: &'a Timeline, clip_id: ClipId) -> Option<(usize, &'a Clip)> {
+    for (idx, track) in timeline.tracks.iter().enumerate() {
+        if let Some(clip) = track.clip_by_id(clip_id) {
+            return Some((idx, clip));
+        }
+    }
+    None
+}
+
+fn followers_from<'a>(timeline: &'a Timeline, track_idx: usize, from_us: i64) -> Vec<&'a Clip> {
+    let mut out: Vec<&Clip> = timeline.tracks[track_idx]
+        .clips
+        .iter()
+        .filter(|c| c.timeline_start.0 >= from_us)
+        .collect();
+    out.sort_by_key(|c| c.timeline_start.0);
+    out
+}
+
+fn shift_commands(timeline: &Timeline, track_idx: usize, from_us: i64, delta_us: i64) -> Vec<EditCommand> {
+    let track_id = timeline.tracks[track_idx].id;
+    followers_from(timeline, track_idx, from_us)
+        .into_iter()
+        .map(|c| EditCommand::MoveClip {
+            clip_id: c.id,
+            new_track_id: track_id,
+            new_start: Timestamp((c.timeline_start.0 + delta_us).max(0)),
+        })
+        .collect()
+}
+
+pub fn ripple_delete_commands(timeline: &Timeline, clip_id: ClipId) -> Option<Vec<EditCommand>> {
+    let (track_idx, clip) = locate(timeline, clip_id)?;
+    let duration_us = clip.timeline_duration.as_micros();
+    let end_us = clip.timeline_end().as_micros();
+    let mut cmds = vec![EditCommand::RemoveClip { clip_id }];
+    cmds.extend(shift_commands(timeline, track_idx, end_us, -duration_us));
+    Some(cmds)
+}
+
+pub fn delete_left_commands(
+    timeline: &Timeline,
+    clip_id: ClipId,
+    at_us: i64,
+    ripple: bool,
+) -> Option<Vec<EditCommand>> {
+    let (track_idx, clip) = locate(timeline, clip_id)?;
+    let start_us = clip.timeline_start.0;
+    let end_us = clip.timeline_end().as_micros();
+    if at_us <= start_us {
+        return Some(vec![]);
+    }
+    if at_us >= end_us {
+        return if ripple {
+            ripple_delete_commands(timeline, clip_id)
+        } else {
+            Some(vec![EditCommand::RemoveClip { clip_id }])
+        };
+    }
+    let delta_us = at_us - start_us;
+    let speed = clip.speed.max(0.01);
+    let new_source_start = MediaDuration::from_micros(
+        (clip.source_start.as_micros() + scale_us_round(delta_us, speed)).max(0),
+    );
+    let mut cmds = vec![EditCommand::TrimClipStart {
+        clip_id,
+        new_start: Timestamp(at_us),
+        new_source_start,
+    }];
+    if ripple {
+        cmds.push(EditCommand::MoveClip {
+            clip_id,
+            new_track_id: timeline.tracks[track_idx].id,
+            new_start: Timestamp(start_us),
+        });
+        cmds.extend(shift_commands(timeline, track_idx, end_us, -delta_us));
+    }
+    Some(cmds)
+}
+
+pub fn delete_right_commands(
+    timeline: &Timeline,
+    clip_id: ClipId,
+    at_us: i64,
+    ripple: bool,
+) -> Option<Vec<EditCommand>> {
+    let (track_idx, clip) = locate(timeline, clip_id)?;
+    let start_us = clip.timeline_start.0;
+    let end_us = clip.timeline_end().as_micros();
+    if at_us >= end_us {
+        return Some(vec![]);
+    }
+    if at_us <= start_us {
+        return if ripple {
+            ripple_delete_commands(timeline, clip_id)
+        } else {
+            Some(vec![EditCommand::RemoveClip { clip_id }])
+        };
+    }
+    let tail_us = end_us - at_us;
+    let mut cmds = vec![EditCommand::TrimClipEnd {
+        clip_id,
+        new_duration: MediaDuration::from_micros((at_us - start_us).max(1)),
+    }];
+    if ripple {
+        cmds.extend(shift_commands(timeline, track_idx, end_us, -tail_us));
+    }
+    Some(cmds)
+}
+
+pub fn roll_commands(
+    timeline: &Timeline,
+    left_id: ClipId,
+    right_id: ClipId,
+    delta_us: i64,
+) -> Option<Vec<EditCommand>> {
+    let (left_track, left) = locate(timeline, left_id)?;
+    let (right_track, right) = locate(timeline, right_id)?;
+    if left_track != right_track || left.timeline_end().0 != right.timeline_start.0 {
+        return None;
+    }
+    Some(vec![EditCommand::RollClip {
+        left_id,
+        right_id,
+        delta_us,
+    }])
+}
+
+pub fn contiguous_neighbor(
+    timeline: &Timeline,
+    clip_id: ClipId,
+    is_start: bool,
+) -> Option<(ClipId, ClipId)> {
+    let (track_idx, clip) = locate(timeline, clip_id)?;
+    let track = &timeline.tracks[track_idx];
+    if is_start {
+        let end_us = clip.timeline_start.0;
+        track
+            .clips
+            .iter()
+            .find(|c| c.id != clip_id && c.timeline_end().0 == end_us)
+            .map(|prev| (prev.id, clip_id))
+    } else {
+        let end_us = clip.timeline_end().0;
+        track
+            .clips
+            .iter()
+            .find(|c| c.id != clip_id && c.timeline_start.0 == end_us)
+            .map(|next| (clip_id, next.id))
+    }
+}
+
+pub fn max_trim_end_duration_us(clip: &Clip) -> i64 {
+    match &clip.kind {
+        ClipKind::Text(_) | ClipKind::Subtitle(_) | ClipKind::Adjustment(_) => i64::MAX,
+        _ => {
+            if clip.source_total_duration.as_micros() > clip.source_start.as_micros() {
+                clip.local_offset_at_source_offset(
+                    clip.source_total_duration.as_micros() - clip.source_start.as_micros(),
+                )
+            } else {
+                i64::MAX
+            }
+        }
+    }
+}
+
+pub fn ripple_trim_end_commands(
+    timeline: &Timeline,
+    clip_id: ClipId,
+    new_duration_us: i64,
+) -> Option<Vec<EditCommand>> {
+    let (track_idx, clip) = locate(timeline, clip_id)?;
+    let old_duration_us = clip.timeline_duration.as_micros();
+    let clamped = new_duration_us
+        .clamp(1, max_trim_end_duration_us(clip))
+        .max(1);
+    let delta_us = clamped - old_duration_us;
+    let trim = EditCommand::TrimClipEnd {
+        clip_id,
+        new_duration: MediaDuration::from_micros(clamped),
+    };
+    if delta_us == 0 {
+        return Some(vec![trim]);
+    }
+    let shifted = shift_commands(
+        timeline,
+        track_idx,
+        clip.timeline_end().as_micros(),
+        delta_us,
+    );
+    if delta_us > 0 {
+        let mut cmds = shifted;
+        cmds.push(trim);
+        Some(cmds)
+    } else {
+        let mut cmds = vec![trim];
+        cmds.extend(shifted);
+        Some(cmds)
+    }
+}
+
+pub fn ripple_trim_start_commands(
+    timeline: &Timeline,
+    clip_id: ClipId,
+    new_start_us: i64,
+    new_source_start_us: i64,
+) -> Option<Vec<EditCommand>> {
+    let (track_idx, clip) = locate(timeline, clip_id)?;
+    let old_start_us = clip.timeline_start.0;
+    let prev_end_us = timeline.tracks[track_idx]
+        .clips
+        .iter()
+        .filter(|c| c.id != clip_id && c.timeline_end().0 <= old_start_us)
+        .map(|c| c.timeline_end().0)
+        .max()
+        .unwrap_or(0);
+    let new_start_us = new_start_us.max(prev_end_us).max(0);
+    let head_delta_us = new_start_us - old_start_us;
+    let mut cmds = vec![EditCommand::TrimClipStart {
+        clip_id,
+        new_start: Timestamp(new_start_us),
+        new_source_start: MediaDuration::from_micros(new_source_start_us.max(0)),
+    }];
+    if head_delta_us != 0 {
+        cmds.push(EditCommand::MoveClip {
+            clip_id,
+            new_track_id: timeline.tracks[track_idx].id,
+            new_start: Timestamp(old_start_us),
+        });
+        cmds.extend(shift_commands(
+            timeline,
+            track_idx,
+            clip.timeline_end().as_micros(),
+            -head_delta_us,
+        ));
+    }
+    Some(cmds)
+}
+
+fn freeze_chain(
+    timeline: &Timeline,
+    track_idx: usize,
+    clip: &Clip,
+    at_us: i64,
+    hold_us: i64,
+    frame_timeline_us: i64,
+) -> Vec<EditCommand> {
+    let track_id = timeline.tracks[track_idx].id;
+    let mut cmds = Vec::new();
+    let mut freeze_id = clip.id;
+    let mut piece_start_us = clip.timeline_start.0;
+    if at_us > piece_start_us {
+        freeze_id = ClipId::new();
+        cmds.push(EditCommand::SplitClip {
+            clip_id: clip.id,
+            at: Timestamp(at_us),
+            new_clip_id: freeze_id,
+        });
+        piece_start_us = at_us;
+    }
+    let piece_end_us = clip.timeline_end().as_micros();
+    let boundary_us = piece_start_us + frame_timeline_us;
+    let mut right_piece: Option<ClipId> = None;
+    if boundary_us < piece_end_us {
+        let right_id = ClipId::new();
+        cmds.push(EditCommand::SplitClip {
+            clip_id: freeze_id,
+            at: Timestamp(boundary_us),
+            new_clip_id: right_id,
+        });
+        right_piece = Some(right_id);
+    }
+    let shift_us = hold_us - frame_timeline_us;
+    if let Some(right_id) = right_piece {
+        cmds.push(EditCommand::MoveClip {
+            clip_id: right_id,
+            new_track_id: track_id,
+            new_start: Timestamp(boundary_us + shift_us),
+        });
+    }
+    for follower in followers_from(timeline, track_idx, piece_end_us) {
+        cmds.push(EditCommand::MoveClip {
+            clip_id: follower.id,
+            new_track_id: track_id,
+            new_start: Timestamp(follower.timeline_start.0 + shift_us),
+        });
+    }
+    let frame_source_us = scale_us_round(frame_timeline_us, clip.speed.max(0.01)).max(1);
+    cmds.push(EditCommand::SetClipSpeed {
+        clip_id: freeze_id,
+        speed: frame_source_us as f64 / hold_us as f64,
+    });
+    cmds
+}
+
+pub fn freeze_commands(
+    timeline: &Timeline,
+    clip_id: ClipId,
+    at_us: i64,
+    hold_us: i64,
+) -> Option<Vec<EditCommand>> {
+    let (track_idx, clip) = locate(timeline, clip_id)?;
+    let (fps, source_path) = match &clip.kind {
+        ClipKind::Video(v) => (v.fps, v.source_path.clone()),
+        _ => return None,
+    };
+    let speed = clip.speed;
+    if !fps.is_finite() || fps <= 0.0 || !speed.is_finite() || speed <= 0.0 {
+        return None;
+    }
+    if clip.keyframes.keyframes.iter().any(|k| k.param == "speed") {
+        return None;
+    }
+    let start_us = clip.timeline_start.0;
+    let end_us = clip.timeline_end().as_micros();
+    if at_us < start_us || at_us >= end_us {
+        return None;
+    }
+    let frame_source_us = (1_000_000.0 / fps).round().max(1.0) as i64;
+    let frame_timeline_us = unscale_us_round(frame_source_us, speed).max(1);
+    if hold_us <= frame_timeline_us {
+        return None;
+    }
+    let mut cmds = freeze_chain(timeline, track_idx, clip, at_us, hold_us, frame_timeline_us);
+    let twin = timeline.tracks.iter().enumerate().find_map(|(idx, track)| {
+        track.clips.iter().find_map(|c| match &c.kind {
+            ClipKind::Audio(a)
+                if a.source_path == source_path
+                    && c.timeline_start.0 == start_us
+                    && at_us < c.timeline_end().0 =>
+            {
+                Some((idx, c))
+            }
+            _ => None,
+        })
+    });
+    if let Some((twin_track, twin_clip)) = twin {
+        let twin_clip = twin_clip.clone();
+        cmds.extend(freeze_chain(
+            timeline,
+            twin_track,
+            &twin_clip,
+            at_us,
+            hold_us,
+            frame_timeline_us,
+        ));
+    }
+    Some(cmds)
+}
+
+pub fn dispatch_batch(store: &crate::state::Store, label: &str, mut cmds: Vec<EditCommand>) {
+    if cmds.is_empty() {
+        return;
+    }
+    if cmds.len() == 1 {
+        store.dispatch_edit(cmds.remove(0));
+    } else {
+        store.dispatch_edit(EditCommand::Batch {
+            label: label.to_string(),
+            commands: cmds,
+        });
     }
 }
 

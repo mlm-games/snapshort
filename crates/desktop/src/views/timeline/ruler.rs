@@ -176,8 +176,11 @@ fn marker_view(store: Rc<Store>, m: TimelineMarker, scale: TimelineScale) -> Vie
             .cursor(repose_core::CursorIcon::Pointer)
             .on_pointer_down(move |event| match &event.event {
                 PointerEventKind::Down(PointerButton::Secondary) => {
-                    // Removing a marker goes through the engine so the saved
-                    // project and the ruler stay in step.
+                    // Removing a marker updates the ruler's marker list and
+                    // the engine copy so the saved project stays in step.
+                    let mut list = store_for_mk.state.timeline_markers.get();
+                    list.retain(|m| m.timestamp_us != ts);
+                    store_for_mk.state.timeline_markers.set(list);
                     store_for_mk
                         .run_engine_command("marker.remove", serde_json::json!({"at": {"us": ts}}));
                 }
