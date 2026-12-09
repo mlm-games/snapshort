@@ -398,7 +398,7 @@ fn filter_param_sliders(filter: &VideoFilter) -> Vec<ParamSliderDef> {
             step: Some(1.0),
         }],
         VideoFilter::Flip { .. } => vec![],
-        VideoFilter::Transform { scale, translate_x, translate_y, rotate } => {
+        VideoFilter::Transform { scale, translate_x, translate_y, rotate, .. } => {
             vec![
                 ParamSliderDef {
                     label: "Scale",
@@ -590,12 +590,12 @@ fn filter_apply_value(filter: &VideoFilter, idx: usize, new_val: f32) -> VideoFi
         }
         VideoFilter::Rotate { .. } => VideoFilter::Rotate { degrees: new_val },
         VideoFilter::Flip { horizontal, vertical } => VideoFilter::Flip { horizontal: *horizontal, vertical: *vertical },
-        VideoFilter::Transform { scale, translate_x, translate_y, rotate } => {
+        VideoFilter::Transform { scale, scale_y, translate_x, translate_y, rotate } => {
             match idx {
-                0 => VideoFilter::Transform { scale: new_val, translate_x: *translate_x, translate_y: *translate_y, rotate: *rotate },
-                1 => VideoFilter::Transform { scale: *scale, translate_x: new_val, translate_y: *translate_y, rotate: *rotate },
-                2 => VideoFilter::Transform { scale: *scale, translate_x: *translate_x, translate_y: new_val, rotate: *rotate },
-                _ => VideoFilter::Transform { scale: *scale, translate_x: *translate_x, translate_y: *translate_y, rotate: new_val },
+                0 => VideoFilter::Transform { scale: new_val, scale_y: *scale_y, translate_x: *translate_x, translate_y: *translate_y, rotate: *rotate },
+                1 => VideoFilter::Transform { scale: *scale, scale_y: *scale_y, translate_x: new_val, translate_y: *translate_y, rotate: *rotate },
+                2 => VideoFilter::Transform { scale: *scale, scale_y: *scale_y, translate_x: *translate_x, translate_y: new_val, rotate: *rotate },
+                _ => VideoFilter::Transform { scale: *scale, scale_y: *scale_y, translate_x: *translate_x, translate_y: *translate_y, rotate: new_val },
             }
         }
         VideoFilter::Speed { .. } => VideoFilter::Speed { factor: new_val as f64 },
@@ -1546,7 +1546,7 @@ fn add_filter_dropdown(
         ("Crop", || VideoFilter::Crop { left: 0.0, top: 0.0, right: 1.0, bottom: 1.0 }),
         ("Rotate", || VideoFilter::Rotate { degrees: 0.0 }),
         ("Flip", || VideoFilter::Flip { horizontal: false, vertical: false }),
-        ("Transform", || VideoFilter::Transform { scale: 1.0, translate_x: 0.0, translate_y: 0.0, rotate: 0.0 }),
+        ("Transform", || VideoFilter::Transform { scale: 1.0, scale_y: None, translate_x: 0.0, translate_y: 0.0, rotate: 0.0 }),
         ("Speed", || VideoFilter::Speed { factor: 1.0 }),
         ("Opacity", || VideoFilter::Opacity { value: 1.0 }),
         ("Blend Mode", || VideoFilter::BlendMode { mode: BlendMode::Normal }),

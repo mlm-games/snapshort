@@ -3475,6 +3475,7 @@ fn effect_filter(name: &str) -> Option<VideoFilter> {
         "Sepia" => VideoFilter::Sepia,
         "Position & Scale" => VideoFilter::Transform {
             scale: 1.0,
+            scale_y: None,
             translate_x: 0.0,
             translate_y: 0.0,
             rotate: 0.0,
