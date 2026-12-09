@@ -267,3 +267,4 @@ mod tests {
         assert!(check_text("Hi").is_ok());
     }
 }
+

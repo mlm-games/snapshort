@@ -6423,6 +6423,7 @@ dependencies = [
  "rustls-rustcrypto",
  "serde",
  "serde_json",
+ "sha2",
  "snapshort-captions",
  "snapshort-edit",
  "snapshort-infra-audio",
