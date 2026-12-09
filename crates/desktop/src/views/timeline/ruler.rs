@@ -122,7 +122,21 @@ pub fn ruler_row(
     let store_for_scroll = store.clone();
     let scroll_for_scroll = scroll_state_xy.clone();
 
-    let ruler_content = Column(Modifier::new().width(Dp(total_w.max(1.0)))).child(children);
+    let ruler_content = Column(Modifier::new()
+        .width(Dp(total_w.max(1.0)))
+        .on_pointer_move(move |event| {
+            axis_hover(
+                &store_for_axis,
+                scale,
+                panel_origin,
+                &scroll_for_axis,
+                &event,
+            );
+        })
+        .on_pointer_leave(move |_| {
+            store_for_axis_leave.state.preview_axis_us.set(None);
+        }))
+    .child(children);
 
     let content_area = Box(Modifier::new()
         .fill_max_width()
@@ -157,18 +171,7 @@ pub fn ruler_row(
             .height(Dp(RULER_HEIGHT))
             .absolute()
             .offset(Some(Dp(-scroll_dp)), Some(Dp(0.0)), None, None)
-            .on_pointer_move(move |event| {
-                axis_hover(
-                    &store_for_axis,
-                    scale,
-                    panel_origin,
-                    &scroll_for_axis,
-                    &event,
-                );
-            })
-            .on_pointer_leave(move |_| {
-                store_for_axis_leave.state.preview_axis_us.set(None);
-            }))
+            ))
         .child(ruler_content),
     );
 
