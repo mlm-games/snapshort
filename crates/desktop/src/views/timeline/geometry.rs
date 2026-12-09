@@ -786,6 +786,7 @@ mod tests {
             muted: false,
             solo: false,
             locked: false,
+            gain: 1.0,
             clips: vec![],
         }
     }

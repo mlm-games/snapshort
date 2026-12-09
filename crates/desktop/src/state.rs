@@ -414,11 +414,6 @@ impl Store {
             return;
         }
         if !self.state.axis_burst.get() {
-            #[cfg(target_arch = "wasm32")]
-            web_sys::console::log_1(&wasm_bindgen::JsValue::from_str(&format!(
-                "DBG6 burst start us={us} restore={}",
-                self.state.playhead.get().0
-            )));
             self.state
                 .axis_burst_restore_us
                 .set(self.state.playhead.get().0);
@@ -441,8 +436,6 @@ impl Store {
             .borrow()
             .is_some_and(|t| t.elapsed() > std::time::Duration::from_millis(500));
         if stale {
-            #[cfg(target_arch = "wasm32")]
-            web_sys::console::log_1(&wasm_bindgen::JsValue::from_str("DBG6 watchdog fire"));
             self.axis_leave();
         }
     }
@@ -1443,5 +1436,64 @@ impl Store {
                 self.state.status_msg.set(format!("Error: {}", message));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod axis_burst_tests {
+    use super::*;
+
+    fn test_store() -> (
+        std::rc::Rc<Store>,
+        flume::Receiver<BackendCommand>,
+    ) {
+        let (tx, rx) = flume::bounded(16);
+        (
+            std::rc::Rc::new(Store::new(
+                tx,
+                repose_docking::DockState::new_with_tabs(vec![]),
+            )),
+            rx,
+        )
+    }
+
+    #[test]
+    fn watchdog_restores_playhead_after_idle() {
+        let (store, rx) = test_store();
+        store.state.playhead.set(Timestamp(9_000_000));
+        store.axis_audio_hover(2_000_000);
+        assert!(store.state.axis_burst.get(), "burst should engage");
+        let first: Vec<_> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
+        assert_eq!(first.len(), 2, "seek+play dispatched: {first:?}");
+
+        // Fresh hover stamp: watchdog must not fire.
+        store.axis_burst_watchdog();
+        assert!(store.state.axis_burst.get());
+
+        // Stale stamp: watchdog pauses and seeks back to the restore point.
+        *store.state.axis_last_move.borrow_mut() =
+            Some(web_time::Instant::now() - std::time::Duration::from_millis(600));
+        store.axis_burst_watchdog();
+        assert!(!store.state.axis_burst.get(), "burst should end");
+        let second: Vec<_> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
+        assert_eq!(second.len(), 2, "pause+restore dispatched: {second:?}");
+        assert!(matches!(
+            second[0],
+            BackendCommand::Playback(PlaybackCommand::Pause)
+        ));
+        assert!(matches!(
+            &second[1],
+            BackendCommand::Playback(PlaybackCommand::Seek { timestamp })
+                if timestamp.0 == 9_000_000
+        ));
+    }
+
+    #[test]
+    fn burst_suppressed_while_transport_playing() {
+        let (store, rx) = test_store();
+        store.state.playback_state.set("Playing".to_string());
+        store.axis_audio_hover(1_000_000);
+        assert!(!store.state.axis_burst.get());
+        assert!(rx.try_recv().is_err());
     }
 }

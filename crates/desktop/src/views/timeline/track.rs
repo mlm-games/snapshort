@@ -1167,6 +1167,7 @@ mod tests {
             muted: false,
             solo: false,
             locked: false,
+            gain: 1.0,
             clips: vec![video_clip(clip_id, 5_000_000, 2_000_000)],
         });
         tl.add_track(Track {
@@ -1176,6 +1177,7 @@ mod tests {
             muted: false,
             solo: false,
             locked: false,
+            gain: 1.0,
             clips: vec![],
         });
         store.state.timeline.set(Some(tl));
