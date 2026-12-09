@@ -104,7 +104,15 @@ pub fn clip_view(
     let render_w = (dur_us as f32 * scale.dp_per_us).max(MIN_CLIP_WIDTH);
     let x = scale.us_to_x(clip.timeline_start.0);
 
-    let is_selected = selected_clip == Some(clip.id);
+    let is_selected = selected_clip == Some(clip.id)
+        || (selected_clip.is_some()
+            && store.state.timeline_linkage.get()
+            && store
+                .state
+                .timeline
+                .get()
+                .and_then(|tl| super::geometry::linked_twin(&tl, selected_clip.unwrap()))
+                == Some(clip.id));
     let clip_id = clip.id;
     let original_start = clip.timeline_start;
     let original_track = track_id;

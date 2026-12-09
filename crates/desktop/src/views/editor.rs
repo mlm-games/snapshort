@@ -446,6 +446,28 @@ fn tools_row(store: Rc<Store>) -> View {
             None,
             Default::default(),
         ),
+        material3::FilterChip(
+            store.state.timeline_linkage.get(),
+            {
+                let store = store.clone();
+                move || {
+                    let current = store.state.timeline_linkage.get();
+                    store.state.timeline_linkage.set(!current);
+                    store.state.status_msg.set(
+                        if current {
+                            "Linkage off — split twins move independently"
+                        } else {
+                            "Linkage on — split twins move, trim and delete together"
+                        }
+                        .into(),
+                    );
+                }
+            },
+            Text("Linkage").size(theme().typography.label_large),
+            None,
+            None,
+            Default::default(),
+        ),
         ToolIcon(
             "add-text",
             Icons::text_fields,

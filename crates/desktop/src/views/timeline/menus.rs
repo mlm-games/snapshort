@@ -186,17 +186,7 @@ pub fn clip_menu_items(store: &Store, clip: &Clip, track_id: TrackId) -> Vec<Dro
             let store = store.clone();
             move || {
                 let at = store.state.playhead.get();
-                let Some(timeline) = store.state.timeline.get() else {
-                    return;
-                };
-                if !super::can_split_clip(&timeline, clip_id, at) {
-                    return;
-                }
-                store.dispatch_edit(EditCommand::SplitClip {
-                    clip_id,
-                    at,
-                    new_clip_id: miniter_domain::ClipId::new(),
-                });
+                store.split_clip_at(clip_id, at);
             }
         })
         .leading_icon(icon_view(Icons::content_cut))
@@ -206,16 +196,7 @@ pub fn clip_menu_items(store: &Store, clip: &Clip, track_id: TrackId) -> Vec<Dro
     items.push(DropdownMenuEntry::Item(
         DropdownMenuItem::new("Duplicate", {
             let store = store.clone();
-            let target_track_id = track_id;
-            let target_start = clip.timeline_end();
-            move || {
-                store.dispatch_edit(EditCommand::DuplicateClip {
-                    source_clip_id: clip_id,
-                    new_clip_id: miniter_domain::ClipId::new(),
-                    target_track_id,
-                    target_start,
-                });
-            }
+            move || store.duplicate_selected_clip()
         })
         .leading_icon(icon_view(Icons::layers)),
     ));
@@ -226,9 +207,7 @@ pub fn clip_menu_items(store: &Store, clip: &Clip, track_id: TrackId) -> Vec<Dro
         DropdownMenuItem::new(if clip.muted { "Unmute" } else { "Mute" }, {
             let store = store.clone();
             let muted = !clip.muted;
-            move || {
-                store.dispatch_edit(EditCommand::SetClipMuted { clip_id, muted });
-            }
+            move || store.set_clip_muted_both(clip_id, muted)
         })
         .leading_icon(icon_view(if clip.muted {
             Icons::volume_up
@@ -597,6 +576,49 @@ pub fn edit_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
             .leading_icon(icon_view(Icons::content_paste))
             .let_enabled(has_clipboard),
         ),
+        DropdownMenuEntry::Divider,
+        DropdownMenuEntry::Item(
+            DropdownMenuItem::new("Snap to Edges", {
+                let store = store.clone();
+                move || {
+                    let on = store.state.timeline_snap.get();
+                    store.state.timeline_snap.set(!on);
+                }
+            })
+            .leading_icon(icon_view(if store.state.timeline_snap.get() {
+                Icons::check
+            } else {
+                Icons::straighten
+            })),
+        ),
+        DropdownMenuEntry::Item(
+            DropdownMenuItem::new("Magnetic Timeline", {
+                let store = store.clone();
+                move || {
+                    let on = store.state.timeline_magnetic.get();
+                    store.state.timeline_magnetic.set(!on);
+                }
+            })
+            .leading_icon(icon_view(if store.state.timeline_magnetic.get() {
+                Icons::check
+            } else {
+                Icons::bolt
+            })),
+        ),
+        DropdownMenuEntry::Item(
+            DropdownMenuItem::new("Linkage", {
+                let store = store.clone();
+                move || {
+                    let on = store.state.timeline_linkage.get();
+                    store.state.timeline_linkage.set(!on);
+                }
+            })
+            .leading_icon(icon_view(if store.state.timeline_linkage.get() {
+                Icons::check
+            } else {
+                Icons::sync
+            })),
+        ),
     ]
 }
 
@@ -624,14 +646,7 @@ pub fn clip_top_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
                     let Some(timeline) = store.state.timeline.get() else {
                         return;
                     };
-                    if !super::can_split_clip(&timeline, clip_id, at) {
-                        return;
-                    }
-                    store.dispatch_edit(EditCommand::SplitClip {
-                        clip_id,
-                        at,
-                        new_clip_id: miniter_domain::ClipId::new(),
-                    });
+                    store.split_clip_at(clip_id, at);
                 }
             })
             .leading_icon(icon_view(Icons::content_cut))
@@ -640,24 +655,7 @@ pub fn clip_top_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
         DropdownMenuEntry::Item(
             DropdownMenuItem::new("Duplicate", {
                 let store = store.clone();
-                move || {
-                    let Some(timeline) = store.state.timeline.get() else {
-                        return;
-                    };
-                    let Some((clip, track)) = timeline
-                        .tracks
-                        .iter()
-                        .find_map(|t| t.clip_by_id(clip_id).map(|c| (c, t)))
-                    else {
-                        return;
-                    };
-                    store.dispatch_edit(EditCommand::DuplicateClip {
-                        source_clip_id: clip_id,
-                        new_clip_id: miniter_domain::ClipId::new(),
-                        target_track_id: track.id,
-                        target_start: clip.timeline_end(),
-                    });
-                }
+                move || store.duplicate_selected_clip()
             })
             .leading_icon(icon_view(Icons::layers)),
         ),

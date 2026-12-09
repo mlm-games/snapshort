@@ -131,27 +131,8 @@ fn toggle_tool(store: &Store, tool: crate::state::TimelineTool) {
 }
 
 fn duplicate_selected(store: &Store) {
-    let Some(clip_id) = store.state.selected_clip_id.get() else {
-        return;
-    };
-    let Some(timeline) = store.state.timeline.get() else {
-        return;
-    };
-    let Some((clip, track)) = timeline
-        .tracks
-        .iter()
-        .find_map(|t| t.clip_by_id(clip_id).map(|c| (c, t)))
-    else {
-        return;
-    };
-    store.dispatch_edit(EditCommand::DuplicateClip {
-        source_clip_id: clip_id,
-        new_clip_id: miniter_domain::ClipId::new(),
-        target_track_id: track.id,
-        target_start: clip.timeline_end(),
-    });
+    store.duplicate_selected_clip();
 }
-
 fn zoom_by(store: &Store, factor: f32) {
     let zoom = store.state.timeline_zoom.get();
     store
@@ -354,10 +335,7 @@ pub fn root_view(store: Rc<Store>) -> View {
                                     .map(|c| !c.muted)
                             })
                             .unwrap_or(true);
-                        store_for_shortcuts.dispatch_edit(EditCommand::SetClipMuted {
-                            clip_id,
-                            muted,
-                        });
+                        store_for_shortcuts.set_clip_muted_both(clip_id, muted);
                     }
                     true
                 }
@@ -399,16 +377,8 @@ pub fn root_view(store: Rc<Store>) -> View {
                 }
                 shortcuts::Action::Custom(name) if name.as_ref() == "timeline:split" => {
                     if let Some(clip_id) = store_for_shortcuts.state.selected_clip_id.get() {
-                        if let Some(timeline) = store_for_shortcuts.state.timeline.get() {
-                            let at = store_for_shortcuts.state.playhead.get();
-                            if crate::views::timeline::can_split_clip(&timeline, clip_id, at) {
-                                store_for_shortcuts.dispatch_edit(EditCommand::SplitClip {
-                                    clip_id,
-                                    at,
-                                    new_clip_id: miniter_domain::ClipId::new(),
-                                });
-                            }
-                        }
+                        let at = store_for_shortcuts.state.playhead.get();
+                        store_for_shortcuts.split_clip_at(clip_id, at);
                     }
                     true
                 }

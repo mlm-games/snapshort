@@ -67,6 +67,9 @@ pub struct AppState {
     /// Magnetic timeline: deletes and trims ripple-close the lane
     /// (Concat's magnetic switch; off leaves gaps).
     pub timeline_magnetic: repose_core::signal::Signal<bool>,
+    /// Linkage: split video+audio twins select, move, trim and delete
+    /// together (Concat's Linkage switch, on by default).
+    pub timeline_linkage: repose_core::signal::Signal<bool>,
     /// Export range in/out points (microseconds), set with I/O keys.
     pub export_in_us: repose_core::signal::Signal<Option<i64>>,
     pub export_out_us: repose_core::signal::Signal<Option<i64>>,
@@ -126,6 +129,13 @@ pub struct AppState {
     /// process-wide thread-locals.
     pub inspector_flags: std::rc::Rc<std::cell::RefCell<HashMap<String, bool>>>,
     pub inspector_strings: std::rc::Rc<std::cell::RefCell<HashMap<String, String>>>,
+}
+
+fn t_is_locked(timeline: &miniter_domain::Timeline, clip_id: ClipId) -> bool {
+    timeline
+        .tracks
+        .iter()
+        .any(|t| t.locked && t.clip_by_id(clip_id).is_some())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -244,6 +254,7 @@ impl Store {
                 selected_clip_id: signal(None),
                 timeline_tool: signal(TimelineTool::Select),
                 timeline_magnetic: signal(false),
+                timeline_linkage: signal(true),
                 export_in_us: signal(None),
                 export_out_us: signal(None),
                 timeline_viewport_dp: Rc::new(RefCell::new(0.0)),
@@ -437,6 +448,27 @@ impl Store {
         };
         let kind = crate::views::timeline::track_kind_for_clip(&clip);
         if let Some(track_id) = crate::views::timeline::preferred_track_for_kind(&timeline, kind) {
+            // Linkage on: a video asset with sound lands as a split twin
+            // (video + audio clips sharing source and timeline start).
+            if self.state.timeline_linkage.get() && matches!(clip.kind, ClipKind::Video(_)) {
+                if let Some((audio_track_id, twin)) = self.audio_twin_for(&timeline, &clip) {
+                    crate::views::timeline::geometry::dispatch_batch(
+                        self,
+                        "Add clip",
+                        vec![
+                            EditCommand::AddClip {
+                                track_id,
+                                clip: clip.clone(),
+                            },
+                            EditCommand::AddClip {
+                                track_id: audio_track_id,
+                                clip: twin,
+                            },
+                        ],
+                    );
+                    return;
+                }
+            }
             self.dispatch_edit(EditCommand::AddClip { track_id, clip });
             return;
         }
@@ -459,23 +491,48 @@ impl Store {
 
     /// Delete the selected clip; with `ripple` the lane closes up behind it
     /// (Concat's magnetic delete; Shift+Delete always ripples).
+    /// The linked twin of `clip_id` when linkage is on.
+    pub fn linked_twin_id(&self, clip_id: ClipId) -> Option<ClipId> {
+        if !self.state.timeline_linkage.get() {
+            return None;
+        }
+        let timeline = self.state.timeline.get()?;
+        crate::views::timeline::geometry::linked_twin(&timeline, clip_id)
+    }
+
     pub fn delete_selected_clip(&self, ripple: bool) {
         let Some((clip_id, timeline)) = self.selected_clip_and_timeline() else {
             self.state.status_msg.set("No clip selected".into());
             return;
         };
-        if ripple {
+        let twin_id = crate::views::timeline::geometry::linked_twin(&timeline, clip_id)
+            .filter(|_| self.state.timeline_linkage.get());
+        let mut cmds = if ripple {
             match crate::views::timeline::geometry::ripple_delete_commands(&timeline, clip_id) {
-                Some(cmds) => crate::views::timeline::geometry::dispatch_batch(
-                    self,
-                    "Ripple delete",
-                    cmds,
-                ),
+                Some(cmds) => cmds,
                 None => return,
             }
         } else {
-            self.dispatch_edit(EditCommand::RemoveClip { clip_id });
+            vec![EditCommand::RemoveClip { clip_id }]
+        };
+        if let Some(twin_id) = twin_id {
+            if ripple {
+                if let Some(twin_cmds) =
+                    crate::views::timeline::geometry::ripple_delete_commands(&timeline, twin_id)
+                {
+                    cmds.extend(twin_cmds);
+                }
+            } else {
+                cmds.push(EditCommand::RemoveClip {
+                    clip_id: twin_id,
+                });
+            }
         }
+        crate::views::timeline::geometry::dispatch_batch(
+            self,
+            if ripple { "Ripple delete" } else { "Delete" },
+            cmds,
+        );
         self.state.selected_clip_id.set(None);
     }
 
@@ -497,6 +554,19 @@ impl Store {
             return;
         }
         let removed = matches!(cmds.first(), Some(EditCommand::RemoveClip { clip_id: id }) if *id == clip_id);
+        let mut cmds = cmds;
+        if self.state.timeline_linkage.get()
+            && let Some(twin_id) =
+                crate::views::timeline::geometry::linked_twin(&timeline, clip_id)
+            && let Some(twin_cmds) = crate::views::timeline::geometry::delete_left_commands(
+                &timeline,
+                twin_id,
+                at_us,
+                ripple,
+            )
+        {
+            cmds.extend(twin_cmds);
+        }
         crate::views::timeline::geometry::dispatch_batch(self, "Delete left", cmds);
         if removed {
             self.state.selected_clip_id.set(None);
@@ -524,10 +594,108 @@ impl Store {
             return;
         }
         let removed = matches!(cmds.first(), Some(EditCommand::RemoveClip { clip_id: id }) if *id == clip_id);
+        let mut cmds = cmds;
+        if self.state.timeline_linkage.get()
+            && let Some(twin_id) =
+                crate::views::timeline::geometry::linked_twin(&timeline, clip_id)
+            && let Some(twin_cmds) = crate::views::timeline::geometry::delete_right_commands(
+                &timeline,
+                twin_id,
+                at_us,
+                ripple,
+            )
+        {
+            cmds.extend(twin_cmds);
+        }
         crate::views::timeline::geometry::dispatch_batch(self, "Delete right", cmds);
         if removed {
             self.state.selected_clip_id.set(None);
         }
+    }
+
+    pub fn split_clip_at(&self, clip_id: ClipId, at: Timestamp) {
+        let Some(timeline) = self.state.timeline.get() else {
+            return;
+        };
+        let mut cmds: Vec<EditCommand> = Vec::new();
+        if crate::views::timeline::can_split_clip(&timeline, clip_id, at) {
+            cmds.push(EditCommand::SplitClip {
+                clip_id,
+                at,
+                new_clip_id: ClipId::new(),
+            });
+        }
+        if self.state.timeline_linkage.get()
+            && let Some(twin_id) =
+                crate::views::timeline::geometry::linked_twin(&timeline, clip_id)
+        {
+            let twin_inside = timeline
+                .tracks
+                .iter()
+                .find_map(|t| t.clip_by_id(twin_id))
+                .map(|c| {
+                    at.0 > c.timeline_start.0 && at.0 < c.timeline_end().0 && !t_is_locked(&timeline, twin_id)
+                })
+                .unwrap_or(false);
+            if twin_inside {
+                cmds.push(EditCommand::SplitClip {
+                    clip_id: twin_id,
+                    at,
+                    new_clip_id: ClipId::new(),
+                });
+            }
+        }
+        crate::views::timeline::geometry::dispatch_batch(self, "Split clip", cmds);
+    }
+
+    pub fn duplicate_selected_clip(&self) {
+        let Some((clip_id, timeline)) = self.selected_clip_and_timeline() else {
+            return;
+        };
+        let Some((clip, track)) = timeline
+            .tracks
+            .iter()
+            .find_map(|t| t.clip_by_id(clip_id).map(|c| (c, t)))
+        else {
+            return;
+        };
+        let mut cmds = vec![EditCommand::DuplicateClip {
+            source_clip_id: clip_id,
+            new_clip_id: ClipId::new(),
+            target_track_id: track.id,
+            target_start: clip.timeline_end(),
+        }];
+        if self.state.timeline_linkage.get()
+            && let Some(twin_id) =
+                crate::views::timeline::geometry::linked_twin(&timeline, clip_id)
+            && let Some((twin, twin_track)) = timeline
+                .tracks
+                .iter()
+                .find_map(|t| t.clip_by_id(twin_id).map(|c| (c, t)))
+        {
+            cmds.push(EditCommand::DuplicateClip {
+                source_clip_id: twin_id,
+                new_clip_id: ClipId::new(),
+                target_track_id: twin_track.id,
+                target_start: twin.timeline_end(),
+            });
+        }
+        crate::views::timeline::geometry::dispatch_batch(self, "Duplicate", cmds);
+    }
+
+    pub fn set_clip_muted_both(&self, clip_id: ClipId, muted: bool) {
+        let mut cmds = vec![EditCommand::SetClipMuted { clip_id, muted }];
+        if self.state.timeline_linkage.get()
+            && let Some(timeline) = self.state.timeline.get()
+            && let Some(twin_id) =
+                crate::views::timeline::geometry::linked_twin(&timeline, clip_id)
+        {
+            cmds.push(EditCommand::SetClipMuted {
+                clip_id: twin_id,
+                muted,
+            });
+        }
+        crate::views::timeline::geometry::dispatch_batch(self, "Mute", cmds);
     }
 
     pub fn freeze_selected_at_playhead(&self) {
@@ -662,6 +830,49 @@ impl Store {
         self.state
             .status_msg
             .set("Text clip added — edit it in the Inspector".into());
+    }
+
+    fn audio_twin_for(
+        &self,
+        timeline: &miniter_domain::Timeline,
+        clip: &Clip,
+    ) -> Option<(TrackId, Clip)> {
+        let ClipKind::Video(video) = &clip.kind else {
+            return None;
+        };
+        let assets = self.state.assets.get();
+        let asset = assets.iter().find(|a| {
+            a.path.to_string_lossy() == video.source_path
+                || a.effective_path().to_string_lossy() == video.source_path
+        })?;
+        let audio = asset.media_info.as_ref().and_then(|m| m.primary_audio())?;
+        let track_id = crate::views::timeline::preferred_track_for_kind(
+            timeline,
+            miniter_domain::TrackKind::Audio,
+        )?;
+        let twin = Clip {
+            id: ClipId::new(),
+            timeline_start: clip.timeline_start,
+            timeline_duration: clip.timeline_duration,
+            source_start: clip.source_start,
+            source_end: clip.source_end,
+            source_total_duration: clip.source_total_duration,
+            speed: clip.speed,
+            volume: clip.volume,
+            opacity: 1.0,
+            muted: false,
+            transition_in: None,
+            transition_out: None,
+            kind: ClipKind::Audio(miniter_domain::AudioClip {
+                source_path: video.source_path.clone(),
+                sample_rate: audio.sample_rate,
+                channels: audio.channels,
+                filters: Vec::new(),
+            }),
+            keyframes: Default::default(),
+            blend_mode: BlendMode::Normal,
+        };
+        Some((track_id, twin))
     }
 
     pub fn handle_event(&self, event: AppEvent) {

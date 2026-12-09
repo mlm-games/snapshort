@@ -285,6 +285,34 @@ fn shift_commands(timeline: &Timeline, track_idx: usize, from_us: i64, delta_us:
         .collect()
 }
 
+/// The linked twin of a clip: the other half of a split video+audio pair
+/// (same source media, same timeline start), as created when a video asset
+/// lands with its sound on the audio track.
+pub fn linked_twin(timeline: &Timeline, clip_id: ClipId) -> Option<ClipId> {
+    let (_, clip) = locate(timeline, clip_id)?;
+    let (path, is_video) = match &clip.kind {
+        ClipKind::Video(v) => (v.source_path.clone(), true),
+        ClipKind::Audio(a) => (a.source_path.clone(), false),
+        _ => return None,
+    };
+    for track in &timeline.tracks {
+        for cand in &track.clips {
+            if cand.id == clip_id || cand.timeline_start.0 != clip.timeline_start.0 {
+                continue;
+            }
+            let matched = match (&cand.kind, is_video) {
+                (ClipKind::Audio(a), true) => a.source_path == path,
+                (ClipKind::Video(v), false) => v.source_path == path,
+                _ => false,
+            };
+            if matched {
+                return Some(cand.id);
+            }
+        }
+    }
+    None
+}
+
 pub fn ripple_delete_commands(timeline: &Timeline, clip_id: ClipId) -> Option<Vec<EditCommand>> {
     let (track_idx, clip) = locate(timeline, clip_id)?;
     let duration_us = clip.timeline_duration.as_micros();

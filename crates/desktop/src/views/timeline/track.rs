@@ -669,41 +669,104 @@ fn handle_trim(
         let new_source_start =
             MediaDuration::from_micros((clip.source_start.as_micros() + delta_source_us).max(0));
 
-        if store.state.timeline_magnetic.get() && new_start_us != old_start_us {
-            if let Some(cmds) = super::geometry::ripple_trim_start_commands(
-                &timeline,
-                payload.clip_id,
-                new_start_us,
-                new_source_start.as_micros(),
-            ) {
-                super::geometry::dispatch_batch(&store, "Ripple trim", cmds);
-            }
-        } else {
-            store.dispatch_edit(EditCommand::TrimClipStart {
-                clip_id: payload.clip_id,
-                new_start: Timestamp(new_start_us),
-                new_source_start,
+        let mut cmds: Vec<EditCommand> =
+            if store.state.timeline_magnetic.get() && new_start_us != old_start_us {
+                super::geometry::ripple_trim_start_commands(
+                    &timeline,
+                    payload.clip_id,
+                    new_start_us,
+                    new_source_start.as_micros(),
+                )
+                .unwrap_or_else(|| {
+                    vec![EditCommand::TrimClipStart {
+                        clip_id: payload.clip_id,
+                        new_start: Timestamp(new_start_us),
+                        new_source_start,
+                    }]
+                })
+            } else {
+                vec![EditCommand::TrimClipStart {
+                    clip_id: payload.clip_id,
+                    new_start: Timestamp(new_start_us),
+                    new_source_start,
+                }]
+            };
+        if delta_timeline_us != 0
+            && store.state.timeline_linkage.get()
+            && let Some(twin_id) = super::geometry::linked_twin(&timeline, payload.clip_id)
+            && let Some(twin) = timeline
+                .tracks
+                .iter()
+                .find_map(|t| t.clip_by_id(twin_id))
+        {
+            let twin_speed = twin.speed.max(0.01);
+            cmds.push(EditCommand::TrimClipStart {
+                clip_id: twin_id,
+                new_start: Timestamp((twin.timeline_start.0 + delta_timeline_us).max(0)),
+                new_source_start: MediaDuration::from_micros(
+                    (twin.source_start.as_micros()
+                        + scale_us_round(delta_timeline_us, twin_speed))
+                    .max(0),
+                ),
             });
         }
+        super::geometry::dispatch_batch(
+            &store,
+            if store.state.timeline_magnetic.get() {
+                "Ripple trim"
+            } else {
+                "Trim clip"
+            },
+            cmds,
+        );
     } else {
         if trim_us <= clip.timeline_start.0 {
             return true;
         }
         let new_duration_us = (trim_us - clip.timeline_start.0).max(1);
-        if store.state.timeline_magnetic.get() {
-            if let Some(cmds) = super::geometry::ripple_trim_end_commands(
+        let mut cmds: Vec<EditCommand> = if store.state.timeline_magnetic.get() {
+            super::geometry::ripple_trim_end_commands(
                 &timeline,
                 payload.clip_id,
                 new_duration_us,
-            ) {
-                super::geometry::dispatch_batch(&store, "Ripple trim", cmds);
-            }
+            )
+            .unwrap_or_else(|| {
+                vec![EditCommand::TrimClipEnd {
+                    clip_id: payload.clip_id,
+                    new_duration: MediaDuration::from_micros(new_duration_us),
+                }]
+            })
         } else {
-            store.dispatch_edit(EditCommand::TrimClipEnd {
+            vec![EditCommand::TrimClipEnd {
                 clip_id: payload.clip_id,
                 new_duration: MediaDuration::from_micros(new_duration_us),
+            }]
+        };
+        let delta_us = new_duration_us - clip.timeline_duration.as_micros();
+        if delta_us != 0
+            && store.state.timeline_linkage.get()
+            && let Some(twin_id) = super::geometry::linked_twin(&timeline, payload.clip_id)
+            && let Some(twin) = timeline
+                .tracks
+                .iter()
+                .find_map(|t| t.clip_by_id(twin_id))
+        {
+            cmds.push(EditCommand::TrimClipEnd {
+                clip_id: twin_id,
+                new_duration: MediaDuration::from_micros(
+                    (twin.timeline_duration.as_micros() + delta_us).max(1),
+                ),
             });
         }
+        super::geometry::dispatch_batch(
+            &store,
+            if store.state.timeline_magnetic.get() {
+                "Ripple trim"
+            } else {
+                "Trim clip"
+            },
+            cmds,
+        );
     }
     true
 }
@@ -744,13 +807,26 @@ fn handle_slip(
     if delta_source_us == 0 {
         return true;
     }
-    store.dispatch_edit_labeled(
-        "Slip clip",
-        EditCommand::SlipClip {
-            clip_id: payload.clip_id,
-            delta_us: delta_source_us,
-        },
-    );
+    let mut cmds = vec![EditCommand::SlipClip {
+        clip_id: payload.clip_id,
+        delta_us: delta_source_us,
+    }];
+    if store.state.timeline_linkage.get()
+        && let Some(twin_id) = super::geometry::linked_twin(&timeline, payload.clip_id)
+        && let Some(twin) = timeline
+            .tracks
+            .iter()
+            .find_map(|t| t.clip_by_id(twin_id))
+    {
+        let twin_delta = scale_us_round(delta_timeline_us, twin.speed.max(0.01));
+        if twin_delta != 0 {
+            cmds.push(EditCommand::SlipClip {
+                clip_id: twin_id,
+                delta_us: twin_delta,
+            });
+        }
+    }
+    super::geometry::dispatch_batch(&store, "Slip clip", cmds);
     true
 }
 
@@ -770,7 +846,19 @@ fn handle_roll(
     let dropped_us = window_px_to_us(event.position.x, panel_origin, scroll_x, scale);
     let delta_us = dropped_us - payload.cut_us;
     match super::geometry::roll_commands(&timeline, payload.left_id, payload.right_id, delta_us) {
-        Some(cmds) => super::geometry::dispatch_batch(&store, "Roll edit", cmds),
+        Some(mut cmds) => {
+            if store.state.timeline_linkage.get()
+                && let Some(twin_left) = super::geometry::linked_twin(&timeline, payload.left_id)
+                && let Some(twin_right) =
+                    super::geometry::linked_twin(&timeline, payload.right_id)
+                && twin_left != twin_right
+                && let Some(twin_cmds) =
+                    super::geometry::roll_commands(&timeline, twin_left, twin_right, delta_us)
+            {
+                cmds.extend(twin_cmds);
+            }
+            super::geometry::dispatch_batch(&store, "Roll edit", cmds)
+        }
         None => {
             store
                 .state
@@ -848,11 +936,28 @@ fn handle_clip_move(
         return true;
     }
 
-    store.dispatch_edit(EditCommand::MoveClip {
+    let mut cmds = vec![EditCommand::MoveClip {
         clip_id: payload.clip_id,
         new_track_id: target_track_id,
         new_start: Timestamp(snap_result.value_us),
-    });
+    }];
+    if store.state.timeline_linkage.get() {
+        let delta_us = snap_result.value_us - payload.original_start.0;
+        if delta_us != 0
+            && let Some(twin_id) = super::geometry::linked_twin(&timeline, payload.clip_id)
+            && let Some((twin_track_id, twin)) = timeline
+                .tracks
+                .iter()
+                .find_map(|t| t.clip_by_id(twin_id).map(|c| (t.id, c)))
+        {
+            cmds.push(EditCommand::MoveClip {
+                clip_id: twin_id,
+                new_track_id: twin_track_id,
+                new_start: Timestamp((twin.timeline_start.0 + delta_us).max(0)),
+            });
+        }
+    }
+    super::geometry::dispatch_batch(&store, "Move clip", cmds);
 
     // Guide is painted live during on_drag_over; clear it once the clip lands.
     store.state.timeline_snap_indicator.set(None);
