@@ -2338,37 +2338,44 @@ fn templates_panel_content(store: Rc<Store>) -> View {
     let store_save = store.clone();
     let name_for_save = name_state.clone();
     rows.push(
+        BasicTextField(
+            name_state,
+            Modifier::new()
+                .fill_max_width()
+                .height(Dp(32.0))
+                .background(th.surface_variant.with_alpha(80))
+                .border(Dp(1.0), th.outline, Dp(6.0))
+                .padding(Dp(6.0)),
+            "Template name…",
+            TextFieldConfig::default(),
+        ),
+    );
+    rows.push(v_spacer(6.0));
+    rows.push(
         Row(Modifier::new()
             .fill_max_width()
-            .align_items(repose_core::AlignItems::CENTER)
-            .gap(Dp(6.0)))
+            .align_items(repose_core::AlignItems::CENTER))
         .child(vec![
-            BasicTextField(
-                name_state,
-                Modifier::new()
-                    .flex_grow(1.0)
-                    .height(Dp(32.0))
-                    .background(th.surface_variant.with_alpha(80))
-                    .border(Dp(1.0), th.outline, Dp(6.0))
-                    .padding(Dp(6.0)),
-                "Template name…",
-                TextFieldConfig::default(),
-            ),
+            Box(Modifier::new().flex_grow(1.0)),
             material3::TextButton(
                 Modifier::new(),
-                move || {
-                    let name = name_for_save.borrow().text.trim().to_string();
-                    if name.is_empty() {
-                        store_save
-                            .state
-                            .status_msg
-                            .set("Name the template first".into());
-                        return;
+                {
+                    let store = store.clone();
+                    let name_for_save = name_state.clone();
+                    move || {
+                        let name = name_for_save.borrow().text.trim().to_string();
+                        if name.is_empty() {
+                            store
+                                .state
+                                .status_msg
+                                .set("Name the template first".into());
+                            return;
+                        }
+                        store.run_engine_command(
+                            "template.save",
+                            serde_json::json!({ "name": name }),
+                        );
                     }
-                    store_save.run_engine_command(
-                        "template.save",
-                        serde_json::json!({ "name": name }),
-                    );
                 },
                 Default::default(),
                 || {
