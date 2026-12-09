@@ -337,8 +337,6 @@ impl WasmBackend {
                 // The web shell has no agent driving a selection.
             }
             BackendCommand::RunJson { id, .. } if id == "clip.stabilize" => {
-                #[cfg(target_arch = "wasm32")]
-                web_sys::console::log_1(&wasm_bindgen::JsValue::from_str("DBG5 wasm arm hit"));
                 store.state.status_msg.set(
                     "Stabilization analysis needs the desktop app (no video decoder on web)"
                         .into(),
