@@ -128,7 +128,6 @@ pub struct AppState {
     pub inspector_strings: std::rc::Rc<std::cell::RefCell<HashMap<String, String>>>,
 }
 
-#[derive(Debug, Clone)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TimelineTool {
     Select,
@@ -137,6 +136,7 @@ pub enum TimelineTool {
     Roll,
 }
 
+#[derive(Debug, Clone)]
 pub struct TimelineMarker {
     pub timestamp_us: i64,
     pub label: String,

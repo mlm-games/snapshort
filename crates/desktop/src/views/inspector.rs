@@ -2818,8 +2818,8 @@ fn font_row(
         .fold(0x53554246u64, |acc, b| acc.wrapping_mul(31).wrapping_add(*b as u64));
     let font_state = get_textfield_state(font_field_key).unwrap_or_else(|| {
         let st = Rc::new(RefCell::new(TextFieldState::new()));
-        if let Some(fp) = &s.font_path {
-            st.borrow_mut().text = fp.clone();
+        if let Some(fp) = str_val_get(&store, &font_path_key) {
+            st.borrow_mut().text = fp;
         }
         set_textfield_state(font_field_key, st.clone());
         st
