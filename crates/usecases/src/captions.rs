@@ -47,7 +47,7 @@ pub fn parse_srt_cues(content: &str) -> Vec<CaptionCue> {
         ) else {
             continue;
         };
-        let text = lines.join("\n").trim().to_string();
+        let text = lines.collect::<Vec<_>>().join("\n").trim().to_string();
         if text.is_empty() || end_us <= start_us {
             continue;
         }
