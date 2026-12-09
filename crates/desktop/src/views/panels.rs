@@ -2361,7 +2361,6 @@ fn templates_panel_content(store: Rc<Store>) -> View {
                 Modifier::new(),
                 {
                     let store = store.clone();
-                    let name_for_save = name_state.clone();
                     move || {
                         let name = name_for_save.borrow().text.trim().to_string();
                         if name.is_empty() {
