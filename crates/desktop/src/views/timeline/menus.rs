@@ -679,7 +679,7 @@ pub fn clip_top_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
                 move || store.toggle_reverse_selected()
             },
         )
-        .leading_icon(icon_view(Icons::sync)),
+        .leading_icon(icon_view(Icons::sync))),
         DropdownMenuEntry::Divider,
         DropdownMenuEntry::Item(
             DropdownMenuItem::new("Delete Left of Playhead",
@@ -691,7 +691,7 @@ pub fn clip_top_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
                 }
             },
         )
-        .leading_icon(icon_view(Icons::arrow_upward)),
+        .leading_icon(icon_view(Icons::arrow_upward))),
         DropdownMenuEntry::Item(
             DropdownMenuItem::new("Delete Right of Playhead",
             {
@@ -702,7 +702,7 @@ pub fn clip_top_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
                 }
             },
         )
-        .leading_icon(icon_view(Icons::arrow_downward)),
+        .leading_icon(icon_view(Icons::arrow_downward))),
         DropdownMenuEntry::Item(
             DropdownMenuItem::new("Ripple Delete",
             {
@@ -710,7 +710,7 @@ pub fn clip_top_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
                 move || store.delete_selected_clip(true)
             },
         )
-        .leading_icon(icon_view(Icons::bolt)),
+        .leading_icon(icon_view(Icons::bolt))),
         DropdownMenuEntry::Divider,
         DropdownMenuEntry::Item(
             DropdownMenuItem::new("Delete", {
