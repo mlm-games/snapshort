@@ -1786,9 +1786,10 @@ fn speed_panel_content(store: Rc<Store>) -> View {
         .map(|off| speed_key_index(&clip, off).is_some())
         .unwrap_or(false);
     rows.push(
-        Row(Modifier::new()
-            .fill_max_width()
-            .align_items(repose_core::AlignItems::CENTER))
+        FlowRow(
+            Modifier::new().fill_max_width(),
+            repose_ui::FlowRowConfig::default(),
+        )
         .child(vec![
             material3::TextButton(
                 Modifier::new(),
@@ -1829,7 +1830,6 @@ fn speed_panel_content(store: Rc<Store>) -> View {
                     ))
                 },
             ),
-            Box(Modifier::new().flex_grow(1.0)),
             material3::TextButton(
                 Modifier::new(),
                 {
