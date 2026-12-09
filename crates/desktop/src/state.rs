@@ -96,6 +96,10 @@ pub struct AppState {
     pub preview_axis_us: repose_core::signal::Signal<Option<i64>>,
     /// True while preview-axis hover is driving audio playback (scrub burst).
     pub axis_burst: repose_core::signal::Signal<bool>,
+    /// Last preview-axis hover time; the burst watchdog restores + pauses
+    /// when hover motion stops (pointer-leave alone proved unreliable
+    /// across hit regions).
+    pub axis_last_move: std::rc::Rc<std::cell::RefCell<Option<web_time::Instant>>>,
     /// Playhead to restore when an axis burst ends.
     pub axis_burst_restore_us: repose_core::signal::Signal<i64>,
     /// Speed graph measured size in physical px (written by the draw pass).
@@ -306,6 +310,7 @@ impl Store {
                 preview_axis_us: signal(None),
                 axis_burst: signal(false),
                 axis_burst_restore_us: signal(0),
+                axis_last_move: Rc::new(RefCell::new(None)),
                 speed_graph_px: Rc::new(RefCell::new((0.0, 0.0))),
                 speed_drag: Rc::new(RefCell::new(None)),
                 speed_selected_offset: signal(None),
@@ -401,6 +406,7 @@ impl Store {
         if self.state.playback_state.get() == "Playing" {
             return;
         }
+        *self.state.axis_last_move.borrow_mut() = Some(web_time::Instant::now());
         if self.state.axis_burst.get()
             && let Some(prev) = self.state.preview_axis_us.get()
             && (us - prev).abs() < 40_000
@@ -419,8 +425,24 @@ impl Store {
         self.dispatch_playback(PlaybackCommand::Play);
     }
 
+    /// Stop the burst when hover motion has been still for a while.
+    pub fn axis_burst_watchdog(&self) {
+        if !self.state.axis_burst.get() {
+            return;
+        }
+        let stale = self
+            .state
+            .axis_last_move
+            .borrow()
+            .is_some_and(|t| t.elapsed() > std::time::Duration::from_millis(500));
+        if stale {
+            self.axis_leave();
+        }
+    }
+
     /// Preview-axis pointer left: stop the burst and restore the playhead.
     pub fn axis_leave(&self) {
+        *self.state.axis_last_move.borrow_mut() = None;
         self.state.preview_axis_us.set(None);
         if self.state.axis_burst.get() {
             self.state.axis_burst.set(false);

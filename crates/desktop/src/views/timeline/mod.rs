@@ -91,6 +91,7 @@ pub fn preferred_track_for_kind(
 }
 
 pub fn timeline_panel(store: Rc<Store>) -> View {
+    store.axis_burst_watchdog();
     let timeline = store.state.timeline.get();
     let zoom = store.state.timeline_zoom.get();
     let scale = TimelineScale::new(zoom);
