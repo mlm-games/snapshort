@@ -1340,12 +1340,15 @@ impl WasmBackend {
             }
             .await;
             let _ = match fetched {
-                Ok(bytes) if miniter_media_native::register_subject_model(bytes) => {
-                    subject_tx.send(SubjectMsg::Ready)
+                Ok(bytes) => {
+                    if miniter_media_native::register_subject_model(bytes) {
+                        subject_tx.send(SubjectMsg::Ready)
+                    } else {
+                        subject_tx.send(SubjectMsg::Failed(
+                            "Subject segmentation model failed to load".to_string(),
+                        ))
+                    }
                 }
-                Ok(_) => subject_tx.send(SubjectMsg::Failed(
-                    "Subject segmentation model failed to load".to_string(),
-                )),
                 Err(e) => {
                     subject_tx.send(SubjectMsg::Failed(format!(
                         "Subject model download failed: {e}"
