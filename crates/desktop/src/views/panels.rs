@@ -2837,12 +2837,8 @@ fn sequences_panel_content(store: Rc<Store>) -> View {
                 .size(Sp(16.0))
                 .color(th.primary),
             h_spacer(8.0),
-            Text(name.clone())
-                .size(th.typography.body_small)
-                .color(th.on_surface)
-                .single_line()
-                .overflow_ellipsize()
-                .modifier(Modifier::new().flex_grow(1.0))
+            Box(Modifier::new()
+                .flex_grow(1.0)
                 .clickable()
                 .on_pointer_down(move |_| {
                     if !is_active {
@@ -2851,7 +2847,14 @@ fn sequences_panel_content(store: Rc<Store>) -> View {
                             serde_json::json!({ "name": name_switch }),
                         );
                     }
-                }),
+                }))
+            .child(
+                Text(name.clone())
+                    .size(th.typography.body_small)
+                    .color(th.on_surface)
+                    .single_line()
+                    .overflow_ellipsize(),
+            ),
         ];
         if is_active {
             row_children.push(
