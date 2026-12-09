@@ -170,8 +170,7 @@ pub fn ruler_row(
             .width(Dp(total_w.max(1.0)))
             .height(Dp(RULER_HEIGHT))
             .absolute()
-            .offset(Some(Dp(-scroll_dp)), Some(Dp(0.0)), None, None)
-            ))
+            .offset(Some(Dp(-scroll_dp)), Some(Dp(0.0)), None, None))
         .child(ruler_content),
     );
 
