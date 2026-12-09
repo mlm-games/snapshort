@@ -86,6 +86,32 @@ fn frame_us(store: &Store) -> i64 {
     }
 }
 
+fn nudge_selected(store: &Store, frames: i64) {
+    let Some(clip_id) = store.state.selected_clip_id.get() else {
+        return;
+    };
+    let Some(timeline) = store.state.timeline.get() else {
+        return;
+    };
+    let Some((track_id, clip)) = timeline
+        .tracks
+        .iter()
+        .find_map(|t| t.clip_by_id(clip_id).map(|c| (t.id, c)))
+    else {
+        return;
+    };
+    let new_start = clip.timeline_start.0 + frames * frame_us(store);
+    let cmds = crate::views::timeline::geometry::move_commands(
+        &timeline,
+        clip_id,
+        track_id,
+        new_start.max(0),
+        store.state.timeline_magnetic.get(),
+        store.state.timeline_linkage.get(),
+    );
+    crate::views::timeline::geometry::dispatch_batch(store, "Nudge clip", cmds);
+}
+
 fn seek_to(store: &Store, us: i64) {
     let target = miniter_domain::Timestamp(us.max(0));
     store.state.playhead.set(target);
@@ -317,6 +343,14 @@ pub fn root_view(store: Rc<Store>) -> View {
                         .set(crate::state::TimelineTool::Select);
                     true
                 }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:nudge-left" => {
+                    nudge_selected(&store_for_shortcuts, -1);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:nudge-right" => {
+                    nudge_selected(&store_for_shortcuts, 1);
+                    true
+                }
                 shortcuts::Action::Custom(name) if name.as_ref() == "timeline:preview-axis" => {
                     let on = store_for_shortcuts.state.preview_axis.get();
                     store_for_shortcuts.state.preview_axis.set(!on);
@@ -435,6 +469,8 @@ pub fn root_view(store: Rc<Store>) -> View {
             .bind(Key::Character('v'), none, custom("timeline:tool-select"))
             .bind(Key::Character('n'), none, custom("timeline:snap-toggle"))
             .bind(Key::Character('s'), none, custom("timeline:preview-axis"))
+            .bind(Key::Character(','), alt, custom("timeline:nudge-left"))
+            .bind(Key::Character('.'), alt, custom("timeline:nudge-right"))
             .bind(Key::Character('m'), none, custom("timeline:mute"))
             .bind(Key::Character('f'), none, custom("timeline:freeze"))
             .bind(Key::Character('q'), none, custom("timeline:delete-left"))

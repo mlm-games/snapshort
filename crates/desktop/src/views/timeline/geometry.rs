@@ -313,6 +313,130 @@ pub fn linked_twin(timeline: &Timeline, clip_id: ClipId) -> Option<ClipId> {
     None
 }
 
+fn suffix_move_commands(
+    timeline: &Timeline,
+    track_id: miniter_domain::TrackId,
+    clip_id: ClipId,
+    orig_start: i64,
+    orig_end: i64,
+    delta: i64,
+) -> Option<Vec<EditCommand>> {
+    let track = timeline.tracks.iter().find(|t| t.id == track_id)?;
+    let prev_end = track
+        .clips
+        .iter()
+        .filter(|c| c.id != clip_id && c.timeline_end().0 <= orig_start)
+        .map(|c| c.timeline_end().0)
+        .max()
+        .unwrap_or(0);
+    let clamped = delta.max(prev_end - orig_start);
+    if clamped == 0 {
+        return Some(Vec::new());
+    }
+    let primary = EditCommand::MoveClip {
+        clip_id,
+        new_track_id: track_id,
+        new_start: Timestamp((orig_start + clamped).max(0)),
+    };
+    let mut followers: Vec<&Clip> = track
+        .clips
+        .iter()
+        .filter(|c| c.id != clip_id && c.timeline_start.0 >= orig_end)
+        .collect();
+    followers.sort_by_key(|c| c.timeline_start.0);
+    let follower_cmds: Vec<EditCommand> = followers
+        .iter()
+        .map(|c| EditCommand::MoveClip {
+            clip_id: c.id,
+            new_track_id: track_id,
+            new_start: Timestamp((c.timeline_start.0 + clamped).max(0)),
+        })
+        .collect();
+    if clamped > 0 {
+        let mut cmds: Vec<EditCommand> = follower_cmds.into_iter().rev().collect();
+        cmds.push(primary);
+        Some(cmds)
+    } else {
+        let mut cmds = vec![primary];
+        cmds.extend(follower_cmds);
+        Some(cmds)
+    }
+}
+
+/// Move commands for one clip drag/nudge: plain move, linked-twin move,
+/// or magnetic suffix ripple when `magnetic` and the move stays on the
+/// clip's own track.
+pub fn move_commands(
+    timeline: &Timeline,
+    clip_id: ClipId,
+    target_track_id: miniter_domain::TrackId,
+    new_start_us: i64,
+    magnetic: bool,
+    linkage: bool,
+) -> Vec<EditCommand> {
+    let Some((_, clip)) = locate(timeline, clip_id) else {
+        return Vec::new();
+    };
+    let clip_track_id = timeline
+        .tracks
+        .iter()
+        .find(|t| t.clip_by_id(clip_id).is_some())
+        .map(|t| t.id);
+    let delta_us = new_start_us - clip.timeline_start.0;
+    if delta_us == 0 {
+        return Vec::new();
+    }
+    if magnetic && clip_track_id == Some(target_track_id) {
+        let mut cmds = suffix_move_commands(
+            timeline,
+            target_track_id,
+            clip_id,
+            clip.timeline_start.0,
+            clip.timeline_end().0,
+            delta_us,
+        )
+        .unwrap_or_default();
+        if linkage
+            && let Some(twin_id) = linked_twin(timeline, clip_id)
+            && let Some((twin_track_id, twin)) = timeline
+                .tracks
+                .iter()
+                .find_map(|t| t.clip_by_id(twin_id).map(|c| (t.id, c)))
+        {
+            if let Some(twin_cmds) = suffix_move_commands(
+                timeline,
+                twin_track_id,
+                twin_id,
+                twin.timeline_start.0,
+                twin.timeline_end().0,
+                delta_us,
+            ) {
+                cmds.extend(twin_cmds);
+            }
+        }
+        return cmds;
+    }
+    let mut cmds = vec![EditCommand::MoveClip {
+        clip_id,
+        new_track_id: target_track_id,
+        new_start: Timestamp(new_start_us.max(0)),
+    }];
+    if linkage
+        && let Some(twin_id) = linked_twin(timeline, clip_id)
+        && let Some((twin_track_id, twin)) = timeline
+            .tracks
+            .iter()
+            .find_map(|t| t.clip_by_id(twin_id).map(|c| (t.id, c)))
+    {
+        cmds.push(EditCommand::MoveClip {
+            clip_id: twin_id,
+            new_track_id: twin_track_id,
+            new_start: Timestamp((twin.timeline_start.0 + delta_us).max(0)),
+        });
+    }
+    cmds
+}
+
 pub fn ripple_delete_commands(timeline: &Timeline, clip_id: ClipId) -> Option<Vec<EditCommand>> {
     let (track_idx, clip) = locate(timeline, clip_id)?;
     let duration_us = clip.timeline_duration.as_micros();
