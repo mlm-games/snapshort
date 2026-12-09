@@ -746,7 +746,6 @@ fn discard_dialog(store: Rc<Store>) -> View {
         // renders nothing while dismissed.
         return Dialog(
             state.clone(),
-            store.overlay.clone(),
             Modifier::new(),
             DialogProperties::default(),
             Box(Modifier::new()),
@@ -809,7 +808,6 @@ fn discard_dialog(store: Rc<Store>) -> View {
 
     Dialog(
         state.clone(),
-        store.overlay.clone(),
         Modifier::new(),
         DialogProperties {
             on_dismiss_request: Some(Rc::new({
@@ -836,7 +834,6 @@ fn recovery_dialog(store: Rc<Store>) -> View {
     let Some(info) = store.state.recovery_prompt.get() else {
         return Dialog(
             state.clone(),
-            store.overlay.clone(),
             Modifier::new(),
             DialogProperties::default(),
             Box(Modifier::new()),
@@ -894,7 +891,6 @@ fn recovery_dialog(store: Rc<Store>) -> View {
 
     Dialog(
         state.clone(),
-        store.overlay.clone(),
         Modifier::new(),
         DialogProperties {
             // Sticky: no project is open behind this dialog, so there is no

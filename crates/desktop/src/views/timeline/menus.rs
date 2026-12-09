@@ -56,7 +56,7 @@ impl Default for MenuTarget {
 /// 1×1 box — the visible position comes from the `MenuState` anchor set by
 /// `MenuTarget::open_at_window`, not from trigger measurement.
 pub fn popover_view(
-    overlay: OverlayHandle,
+    _overlay: OverlayHandle,
     target: &MenuTarget,
     items: Vec<DropdownMenuEntry>,
 ) -> View {
@@ -66,7 +66,6 @@ pub fn popover_view(
 
     DropdownMenu(
         state,
-        overlay,
         Modifier::new(),
         trigger,
         items,
@@ -472,7 +471,6 @@ pub fn top_menu_dropdown(
 
     DropdownMenu(
         state,
-        store.overlay.clone(),
         Modifier::new(),
         trigger,
         items,

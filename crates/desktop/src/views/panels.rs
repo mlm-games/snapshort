@@ -57,6 +57,7 @@ pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
     vec![
         DockPanel {
             id: PANEL_PROJECT,
+            icon: Some('\u{E2C8}'),
             title: "Project".into(),
             content: {
                 let store = store.clone();
@@ -65,6 +66,7 @@ pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
         },
         DockPanel {
             id: PANEL_MEDIA_BROWSER,
+            icon: Some('\u{E8B6}'),
             title: "Media Browser".into(),
             content: {
                 let store = store.clone();
@@ -73,6 +75,7 @@ pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
         },
         DockPanel {
             id: PANEL_EFFECTS,
+            icon: Some('\u{E648}'),
             title: "Effects".into(),
             content: {
                 let store = store.clone();
@@ -81,6 +84,7 @@ pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
         },
         DockPanel {
             id: PANEL_PROGRAM_MONITOR,
+            icon: Some('\u{E02C}'),
             title: "Program".into(),
             content: {
                 let store = store.clone();
@@ -89,6 +93,7 @@ pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
         },
         DockPanel {
             id: PANEL_SOURCE_MONITOR,
+            icon: Some('\u{E8F4}'),
             title: "Source".into(),
             content: {
                 let store = store.clone();
@@ -97,6 +102,7 @@ pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
         },
         DockPanel {
             id: PANEL_TIMELINE,
+            icon: Some('\u{E8F1}'),
             title: "Timeline".into(),
             content: {
                 let store = store.clone();
@@ -105,6 +111,7 @@ pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
         },
         DockPanel {
             id: PANEL_INSPECTOR,
+            icon: Some('\u{E429}'),
             title: "Inspector".into(),
             content: {
                 let store = store.clone();
@@ -113,6 +120,7 @@ pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
         },
         DockPanel {
             id: PANEL_HISTORY,
+            icon: Some('\u{E166}'),
             title: "History".into(),
             content: {
                 let store = store.clone();
@@ -121,6 +129,7 @@ pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
         },
         DockPanel {
             id: PANEL_AUDIO_MIXER,
+            icon: Some('\u{E01D}'),
             title: "Audio Mixer".into(),
             content: {
                 let store = store.clone();
@@ -129,6 +138,7 @@ pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
         },
         DockPanel {
             id: PANEL_EXPORT,
+            icon: Some('\u{E2C6}'),
             title: "Export".into(),
             content: {
                 let store = store.clone();
@@ -137,6 +147,7 @@ pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
         },
         DockPanel {
             id: PANEL_KEYFRAMES,
+            icon: Some('\u{E19B}'),
             title: "Keyframes".into(),
             content: {
                 let store = store.clone();
@@ -145,6 +156,7 @@ pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
         },
         DockPanel {
             id: PANEL_CAPTIONS,
+            icon: Some('\u{E061}'),
             title: "Captions".into(),
             content: {
                 let store = store.clone();
@@ -153,6 +165,7 @@ pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
         },
         DockPanel {
             id: PANEL_MARKERS,
+            icon: Some('\u{E153}'),
             title: "Markers".into(),
             content: {
                 let store = store.clone();
@@ -161,6 +174,7 @@ pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
         },
         DockPanel {
             id: PANEL_TRANSITIONS,
+            icon: Some('\u{E627}'),
             title: "Transitions".into(),
             content: {
                 let store = store.clone();
@@ -169,6 +183,7 @@ pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
         },
         DockPanel {
             id: PANEL_TEXT_STYLES,
+            icon: Some('\u{E262}'),
             title: "Text Styles".into(),
             content: {
                 let store = store.clone();
