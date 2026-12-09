@@ -70,7 +70,10 @@ pub fn popover_view(
         Modifier::new(),
         trigger,
         items,
-        DropdownMenuConfig::default(),
+        DropdownMenuConfig {
+            item_height: Dp(32.0),
+            ..Default::default()
+        },
     )
 }
 
@@ -831,7 +834,7 @@ pub fn window_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
         ("Keyframes", PANEL_KEYFRAMES, Icons::diamond, PANEL_INSPECTOR),
         ("Captions", PANEL_CAPTIONS, Icons::subtitle, PANEL_PROJECT),
         ("Markers", PANEL_MARKERS, Icons::flag, PANEL_TIMELINE),
-        ("Transitions", PANEL_TRANSITIONS, Icons::transition, PANEL_TIMELINE),
+        ("Transitions", PANEL_TRANSITIONS, Icons::sync, PANEL_TIMELINE),
         ("Text Styles", PANEL_TEXT_STYLES, Icons::text_fields, PANEL_PROJECT),
     ];
 

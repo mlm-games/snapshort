@@ -1326,7 +1326,7 @@ fn transitions_panel_content(store: Rc<Store>) -> View {
                         .justify_content(repose_core::AlignContent::CENTER)
                         .gap(Dp(4.0)))
                     .child((
-                        Icon(Icons::transition)
+                        Icon(Icons::sync)
                             .size(Sp(20.0))
                             .color(th.primary),
                         Text(*label)
