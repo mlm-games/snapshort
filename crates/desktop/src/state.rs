@@ -77,6 +77,9 @@ pub struct AppState {
     pub asr_model: repose_core::signal::Signal<String>,
     /// Transcript word count (ASR / derive / import), 0 = no transcript.
     pub transcript_count: repose_core::signal::Signal<usize>,
+    /// Voiceover panel: selected TTS voice id and speaking pace.
+    pub tts_voice: repose_core::signal::Signal<String>,
+    pub tts_pace: repose_core::signal::Signal<f32>,
     /// Latest stereo peaks (linear) with decay, for the timeline VU meter.
     pub meters: repose_core::signal::Signal<(f32, f32)>,
     pub timeline_meters: repose_core::signal::Signal<bool>,
@@ -279,6 +282,8 @@ impl Store {
                 templates_requested: signal(false),
                 asr_model: signal("whisper-tiny".to_string()),
                 transcript_count: signal(0),
+                tts_voice: signal(snapshort_tts::default_voice_id().to_string()),
+                tts_pace: signal(1.0),
                 meters: signal((0.0, 0.0)),
                 timeline_meters: signal(true),
                 preview_axis: signal(false),

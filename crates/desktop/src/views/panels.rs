@@ -55,6 +55,7 @@ pub const PANEL_SPEED: PanelId = 16;
 pub const PANEL_SOUNDS: PanelId = 17;
 pub const PANEL_STICKERS: PanelId = 18;
 pub const PANEL_TEMPLATES: PanelId = 19;
+pub const PANEL_VOICEOVER: PanelId = 20;
 
 /// Create all dockable panels with their content factories
 pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
@@ -201,6 +202,15 @@ pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
             content: {
                 let store = store.clone();
                 Rc::new(move || speed_panel_content(store.clone()))
+            },
+        },
+        DockPanel {
+            id: PANEL_VOICEOVER,
+            icon: Some('\u{E31C}'),
+            title: "Voiceover".into(),
+            content: {
+                let store = store.clone();
+                Rc::new(move || voiceover_panel_content(store.clone()))
             },
         },
         DockPanel {
@@ -2589,6 +2599,194 @@ fn templates_panel_content(store: Rc<Store>) -> View {
         ScrollArea(
             Modifier::new().fill_max_size(),
             remember_scroll_state("templates_scroll"),
+            Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
+        ),
+    )
+}
+
+fn voiceover_panel_content(store: Rc<Store>) -> View {
+    let th = theme();
+    let voice_id = store.state.tts_voice.get();
+    let pace = store.state.tts_pace.get();
+
+    let mut rows: Vec<View> = Vec::new();
+    rows.push(
+        Text("Type a script, pick a built-in voice, and place the narration on the timeline at the playhead. [pause 1s] marks a pause. The formant voices are robotic by design - no download needed.")
+            .size(th.typography.body_small)
+            .color(th.on_surface_variant),
+    );
+    rows.push(v_spacer(10.0));
+
+    rows.push(
+        Text("Voice")
+            .size(th.typography.label_large)
+            .color(th.on_surface),
+    );
+    rows.push(v_spacer(4.0));
+    let mut voice_chips: Vec<View> = Vec::new();
+    for v in snapshort_tts::voices() {
+        let store_chip = store.clone();
+        let chip_id = v.id.to_string();
+        let active = voice_id == v.id;
+        let label = v.name.to_string();
+        voice_chips.push(material3::TextButton(
+            Modifier::new(),
+            move || {
+                store_chip.state.tts_voice.set(chip_id.clone());
+            },
+            Default::default(),
+            move || {
+                Text(if active {
+                    format!("{label} \u{00b7} active")
+                } else {
+                    label.clone()
+                })
+                .size(th.typography.label_small)
+            },
+        ));
+    }
+    rows.push(
+        FlowRow(
+            Modifier::new().fill_max_width(),
+            repose_ui::FlowRowConfig::default(),
+        )
+        .child(voice_chips),
+    );
+    rows.push(v_spacer(8.0));
+
+    rows.push(
+        Text("Pace")
+            .size(th.typography.label_large)
+            .color(th.on_surface),
+    );
+    rows.push(v_spacer(4.0));
+    let mut pace_chips: Vec<View> = Vec::new();
+    for (value, label) in [(0.75f32, "0.75x"), (1.0, "1x"), (1.25, "1.25x"), (1.5, "1.5x")] {
+        let store_chip = store.clone();
+        let active = (pace - value).abs() < 0.01;
+        pace_chips.push(material3::TextButton(
+            Modifier::new(),
+            move || {
+                store_chip.state.tts_pace.set(value);
+            },
+            Default::default(),
+            move || {
+                Text(if active {
+                    format!("{label} \u{00b7} active")
+                } else {
+                    label.to_string()
+                })
+                .size(th.typography.label_small)
+            },
+        ));
+    }
+    rows.push(
+        FlowRow(
+            Modifier::new().fill_max_width(),
+            repose_ui::FlowRowConfig::default(),
+        )
+        .child(pace_chips),
+    );
+    rows.push(v_spacer(10.0));
+
+    const SCRIPT_FIELD_KEY: u64 = 0x564F4943;
+    let script_state = get_textfield_state(SCRIPT_FIELD_KEY).unwrap_or_else(|| {
+        let st = Rc::new(RefCell::new(TextFieldState::new()));
+        set_textfield_state(SCRIPT_FIELD_KEY, st.clone());
+        st
+    });
+    rows.push(
+        BasicTextField(
+            script_state.clone(),
+            Modifier::new()
+                .fill_max_width()
+                .height(Dp(32.0))
+                .background(th.surface_variant.with_alpha(80))
+                .border(Dp(1.0), th.outline, Dp(6.0))
+                .padding(Dp(6.0)),
+            "Narration script...",
+            TextFieldConfig::default(),
+        ),
+    );
+    rows.push(v_spacer(8.0));
+
+    let store_preview = store.clone();
+    let script_preview = script_state.clone();
+    let store_add = store.clone();
+    let script_add = script_state.clone();
+    rows.push(
+        FlowRow(
+            Modifier::new().fill_max_width(),
+            repose_ui::FlowRowConfig::default(),
+        )
+        .child(vec![
+            material3::TextButton(
+                Modifier::new(),
+                move || {
+                    let text = script_preview.borrow().text.trim().to_string();
+                    if text.is_empty() {
+                        store_preview
+                            .state
+                            .status_msg
+                            .set("Write a narration script first".into());
+                        return;
+                    }
+                    store_preview.run_engine_command(
+                        "tts.preview",
+                        serde_json::json!({
+                            "text": text,
+                            "voice": store_preview.state.tts_voice.get(),
+                            "pace": store_preview.state.tts_pace.get() as f64,
+                        }),
+                    );
+                },
+                Default::default(),
+                || {
+                    Row(Modifier::new().align_items(repose_core::AlignItems::CENTER)).child((
+                        Icon(Icons::play_arrow).size(Sp(14.0)),
+                        h_spacer(4.0),
+                        Text("Speak preview").size(th.typography.label_small),
+                    ))
+                },
+            ),
+            material3::TextButton(
+                Modifier::new(),
+                move || {
+                    let text = script_add.borrow().text.trim().to_string();
+                    if text.is_empty() {
+                        store_add
+                            .state
+                            .status_msg
+                            .set("Write a narration script first".into());
+                        return;
+                    }
+                    let playhead_us = store_add.state.playhead.get().0;
+                    store_add.run_engine_command(
+                        "tts.addToTimeline",
+                        serde_json::json!({
+                            "text": text,
+                            "voice": store_add.state.tts_voice.get(),
+                            "pace": store_add.state.tts_pace.get() as f64,
+                            "start": { "us": playhead_us },
+                        }),
+                    );
+                },
+                Default::default(),
+                || {
+                    Row(Modifier::new().align_items(repose_core::AlignItems::CENTER)).child((
+                        Icon(Icons::mic).size(Sp(14.0)),
+                        h_spacer(4.0),
+                        Text("Add voiceover at playhead").size(th.typography.label_small),
+                    ))
+                },
+            ),
+        ]),
+    );
+
+    PanelSurface(
+        ScrollArea(
+            Modifier::new().fill_max_size(),
+            remember_scroll_state("voiceover_scroll"),
             Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
         ),
     )

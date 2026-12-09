@@ -15,7 +15,7 @@
 
 use crate::state::{BackendCommand, Store};
 use miniter_domain::{
-    BlendMode, Clip, ClipKind, MediaDuration, Project, TextOverlay, TextStyle,
+    AudioClip, BlendMode, Clip, ClipKind, MediaDuration, Project, TextOverlay, TextStyle,
     Timestamp, TrackId, TrackKind,
 };
 use miniter_usecases::reducer::{EditorState, dispatch_labeled, redo, undo};
@@ -76,6 +76,7 @@ pub struct WasmBackend {
     asr_tx: flume::Sender<AsrMsg>,
     asr_rx: flume::Receiver<AsrMsg>,
     transcript_words: Vec<snapshort_speech::Word>,
+    narration_seq: u64,
     status_tx: flume::Sender<String>,
     status_rx: flume::Receiver<String>,
     last_autosave: Option<web_time::Instant>,
@@ -101,6 +102,7 @@ impl WasmBackend {
             asr_tx,
             asr_rx,
             transcript_words: Vec::new(),
+            narration_seq: 0,
             status_tx,
             status_rx,
             last_autosave: None,
@@ -262,6 +264,11 @@ impl WasmBackend {
             }
             BackendCommand::Select { .. } => {
                 // The web shell has no agent driving a selection.
+            }
+            BackendCommand::RunJson { id, params }
+                if id == "tts.preview" || id == "tts.addToTimeline" =>
+            {
+                self.handle_tts_command(store, &id, &params);
             }
             BackendCommand::RunJson { id, params }
                 if id == "transcript.asr" || id == "transcript.captions" =>
@@ -776,6 +783,150 @@ impl WasmBackend {
         }
     }
 
+    fn handle_tts_command(&mut self, store: &Store, id: &str, params: &serde_json::Value) {
+        let text = params
+            .get("text")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let voice_id = params
+            .get("voice")
+            .and_then(|v| v.as_str())
+            .unwrap_or("basic-female");
+        let tts_params = snapshort_tts::Params {
+            semitones: params
+                .get("semitones")
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0),
+            pace: params.get("pace").and_then(|v| v.as_f64()).unwrap_or(1.0),
+        };
+        let fail = |store: &Store, msg: String| {
+            store.state.status_msg.set(format!("Voiceover failed: {msg}"));
+        };
+        if let Err(e) = tts_params.check() {
+            fail(store, e.to_string());
+            return;
+        }
+        let voice = match snapshort_tts::voice(voice_id) {
+            Ok(v) => v,
+            Err(e) => {
+                fail(store, e.to_string());
+                return;
+            }
+        };
+        let audio = match voice.synthesize(&text, &tts_params) {
+            Ok(a) => a,
+            Err(e) => {
+                fail(store, e.to_string());
+                return;
+            }
+        };
+        if id == "tts.preview" {
+            store.state.status_msg.set(format!(
+                "Voice preview: {:.1}s ready - Add voiceover to place it",
+                audio.seconds()
+            ));
+            return;
+        }
+        let Some(editor) = self.editor.as_ref() else {
+            store.state.status_msg.set("No project open".into());
+            return;
+        };
+        let playhead_us = editor.playhead.0;
+        let start_us = match params.get("start") {
+            Some(serde_json::Value::Object(o)) => o
+                .get("us")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(playhead_us),
+            Some(serde_json::Value::Number(n)) => {
+                let f = n.as_f64().unwrap_or(0.0);
+                if f.abs() < 1e6 {
+                    (f * 1e6) as i64
+                } else {
+                    f as i64
+                }
+            }
+            _ => playhead_us,
+        };
+        self.narration_seq += 1;
+        let name = format!("narration-{}.wav", self.narration_seq);
+        let duration_us = (audio.seconds() * 1e6) as i64;
+        let sample_rate = audio.sample_rate;
+        let wav = encode_wav(&audio);
+        self.ingest_media_bytes(store, name.clone(), wav);
+
+        let result = {
+            let editor = self.editor.as_mut().expect("checked above");
+            let mut cmds = Vec::with_capacity(2);
+            let audio_track_id = editor
+                .project
+                .timeline
+                .tracks
+                .iter()
+                .find(|t| t.kind == TrackKind::Audio && !t.locked)
+                .map(|t| t.id);
+            let audio_track_id = match audio_track_id {
+                Some(track_id) => track_id,
+                None => {
+                    let track_id = TrackId::new();
+                    cmds.push(miniter_usecases::EditCommand::AddTrack {
+                        kind: TrackKind::Audio,
+                        name: "Narration".to_string(),
+                        track_id: Some(track_id),
+                    });
+                    track_id
+                }
+            };
+            let duration = MediaDuration::from_micros(duration_us.max(1));
+            cmds.push(miniter_usecases::EditCommand::AddClip {
+                track_id: audio_track_id,
+                clip: Clip {
+                    id: miniter_domain::ClipId::new(),
+                    timeline_start: Timestamp(start_us.max(0)),
+                    timeline_duration: duration,
+                    source_start: MediaDuration::ZERO,
+                    source_end: duration,
+                    source_total_duration: duration,
+                    speed: 1.0,
+                    volume: 1.0,
+                    opacity: 1.0,
+                    muted: false,
+                    transition_in: None,
+                    transition_out: None,
+                    kind: ClipKind::Audio(AudioClip {
+                        source_path: name.clone(),
+                        sample_rate,
+                        channels: 1,
+                        filters: Vec::new(),
+                    }),
+                    keyframes: Default::default(),
+                    blend_mode: BlendMode::Normal,
+                },
+            });
+            dispatch_labeled(
+                editor,
+                "Add voiceover",
+                miniter_usecases::EditCommand::Batch {
+                    label: "Add voiceover".to_string(),
+                    commands: cmds,
+                },
+            )
+        };
+        match result {
+            Ok(()) => {
+                self.emit_timeline(store);
+                let at = start_us.max(0);
+                store.state.status_msg.set(format!(
+                    "Added {:.1}s voiceover at {}.{}s",
+                    audio.seconds(),
+                    at / 1_000_000,
+                    (at % 1_000_000) / 100_000
+                ));
+            }
+            Err(e) => fail(store, e.to_string()),
+        }
+    }
+
     fn handle_asr_command(&mut self, store: &Store, id: &str, params: &serde_json::Value) {
         if id == "transcript.captions" {
             if self.transcript_words.is_empty() {
@@ -1136,5 +1287,30 @@ async fn transcribe_downloaded(
         .transcribe(pcm, &opts, &mut progress)
         .map_err(|e| e.to_string())?;
     Ok(transcript.words)
+}
+
+fn encode_wav(audio: &snapshort_tts::Audio) -> Vec<u8> {
+    let mut pcm = Vec::with_capacity(audio.samples.len() * 2);
+    for sample in &audio.samples {
+        let value = (sample.clamp(-1.0, 1.0) * 32_767.0) as i16;
+        pcm.extend_from_slice(&value.to_le_bytes());
+    }
+    let rate = audio.sample_rate;
+    let mut wav = Vec::with_capacity(44 + pcm.len());
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&((36 + pcm.len()) as u32).to_le_bytes());
+    wav.extend_from_slice(b"WAVE");
+    wav.extend_from_slice(b"fmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&rate.to_le_bytes());
+    wav.extend_from_slice(&(rate * 2).to_le_bytes());
+    wav.extend_from_slice(&2u16.to_le_bytes());
+    wav.extend_from_slice(&16u16.to_le_bytes());
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&(pcm.len() as u32).to_le_bytes());
+    wav.extend_from_slice(&pcm);
+    wav
 }
 
