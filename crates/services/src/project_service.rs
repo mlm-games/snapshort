@@ -408,6 +408,7 @@ impl ProjectService {
             .create(name)
             .map_err(AppError::InvalidInput)?;
         self.emit_sequences_changed(&store);
+        self.mark_dirty().await;
         Ok(())
     }
 
@@ -424,6 +425,7 @@ impl ProjectService {
             .duplicate(source, new_name, &editor.project.timeline)
             .map_err(AppError::InvalidInput)?;
         self.emit_sequences_changed(&store);
+        self.mark_dirty().await;
         Ok(())
     }
 
@@ -456,6 +458,7 @@ impl ProjectService {
             .delete(name)
             .map_err(AppError::InvalidInput)?;
         self.emit_sequences_changed(&store);
+        self.mark_dirty().await;
         Ok(())
     }
 
@@ -465,7 +468,22 @@ impl ProjectService {
             .rename(old, new_name)
             .map_err(AppError::InvalidInput)?;
         self.emit_sequences_changed(&store);
+        self.mark_dirty().await;
         Ok(())
+    }
+
+    /// Re-emit the current timeline so the UI marks the project dirty and
+    /// the next autosave persists sequence-only changes.
+    async fn mark_dirty(&self) {
+        let timeline = self
+            .editor
+            .read()
+            .await
+            .as_ref()
+            .map(|e| e.project.timeline.clone());
+        if let Some(timeline) = timeline {
+            self.event_bus.emit(AppEvent::TimelineUpdated { timeline });
+        }
     }
 
     /// A restorable autosave, if one exists and is newer than the last

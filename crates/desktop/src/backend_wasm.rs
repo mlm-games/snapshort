@@ -794,6 +794,14 @@ impl WasmBackend {
         }
     }
 
+    fn save_autosave_now(&self) {
+        if let Some(bytes) = self.serialize_snapshot(Vec::new()) {
+            web_workers::spawn_async_unified(move || async move {
+                let _ = crate::wasm_persist::save_autosave(&bytes).await;
+            });
+        }
+    }
+
     fn emit_sequences_changed(&self, store: &Store) {
         store.handle_event(AppEvent::SequencesChanged {
             names: self.sequences.names(),
@@ -821,6 +829,7 @@ impl WasmBackend {
             "sequence.create" => match self.sequences.create(&name_of("name")) {
                 Ok(()) => {
                     self.emit_sequences_changed(store);
+                    self.save_autosave_now();
                     store.state.status_msg.set(format!(
                         "Sequence created: {}",
                         self.sequences.names().last().cloned().unwrap_or_default()
@@ -848,6 +857,7 @@ impl WasmBackend {
                 {
                     Ok(()) => {
                         self.emit_sequences_changed(store);
+                        self.save_autosave_now();
                         store
                             .state
                             .status_msg
@@ -875,6 +885,7 @@ impl WasmBackend {
                         self.stop_playback(store);
                         self.emit_timeline(store);
                         self.emit_sequences_changed(store);
+                        self.save_autosave_now();
                         store
                             .state
                             .status_msg
@@ -886,6 +897,7 @@ impl WasmBackend {
             "sequence.delete" => match self.sequences.delete(&name_of("name")) {
                 Ok(()) => {
                     self.emit_sequences_changed(store);
+                    self.save_autosave_now();
                     store
                         .state
                         .status_msg
@@ -898,7 +910,10 @@ impl WasmBackend {
                     .sequences
                     .rename(&name_of("name"), &name_of("newName"))
                 {
-                    Ok(()) => self.emit_sequences_changed(store),
+                    Ok(()) => {
+                        self.emit_sequences_changed(store);
+                        self.save_autosave_now();
+                    }
                     Err(e) => self.sequence_fail(store, e),
                 }
             }
