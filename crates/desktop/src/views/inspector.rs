@@ -1429,6 +1429,8 @@ fn filter_row(
                 material3::TextButton(
                     Modifier::new().height(Dp(24.0)),
                     move || {
+                        #[cfg(target_arch = "wasm32")]
+                        web_sys::console::log_1(&wasm_bindgen::JsValue::from_str("DBG5 analyze clicked"));
                         store_a.run_engine_command(
                             "clip.stabilize",
                             serde_json::json!({ "clipId": clip_id.0.to_string() }),
