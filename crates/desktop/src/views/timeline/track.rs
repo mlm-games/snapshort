@@ -917,6 +917,13 @@ fn handle_clip_move(
     }
 
     let dropped_us = window_px_to_us(event.position.x, panel_origin, scroll_x, scale);
+    #[cfg(target_arch = "wasm32")]
+    web_sys::console::log_1(&wasm_bindgen::JsValue::from_str(&format!(
+        "DBG4 drop posx={:.0} dropped={dropped_us} grab_off={} desired={}",
+        event.position.x,
+        payload.grab_offset_us,
+        dropped_us.saturating_sub(payload.grab_offset_us).max(0)
+    )));
     let desired_start_us = dropped_us.saturating_sub(payload.grab_offset_us).max(0);
     let duration_us = clip.timeline_duration.as_micros();
 
