@@ -216,6 +216,11 @@ pub fn clip_view(
             let grab_dp = (pointer_dp - clip_window_dp).max(0.0);
             let grab_offset_us = scale.x_to_us(grab_dp);
             let edge_zone = (render_w * 0.15).clamp(12.0, 32.0);
+            #[cfg(target_arch = "wasm32")]
+            web_sys::console::log_1(&wasm_bindgen::JsValue::from_str(&format!(
+                "DBG3 rect={:?} ptr={pointer_dp:.0} clipwin={clip_window_dp:.0} grab={grab_dp:.0} render_w={render_w:.0}",
+                clip_rect_for_drag.borrow()
+            )));
             if grab_dp <= edge_zone {
                 return edge_drag_payload(&store_for_body_drag, clip_id, true);
             }
