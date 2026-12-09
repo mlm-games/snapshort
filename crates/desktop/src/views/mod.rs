@@ -387,6 +387,12 @@ pub fn root_view(store: Rc<Store>) -> View {
 
         let ctrl = repose_core::input::Modifiers {
             ctrl: true,
+            command: true,
+            ..Default::default()
+        };
+        let cmd = repose_core::input::Modifiers {
+            meta: true,
+            command: true,
             ..Default::default()
         };
         let shift = repose_core::input::Modifiers {
@@ -405,6 +411,7 @@ pub fn root_view(store: Rc<Store>) -> View {
             .bind(Key::Delete, shift, custom("timeline:ripple-delete"))
             .bind(Key::Backspace, shift, custom("timeline:ripple-delete"))
             .bind(Key::Character('b'), ctrl, custom("timeline:split"))
+            .bind(Key::Character('b'), cmd, custom("timeline:split"))
             .bind(Key::Space, none, custom("timeline:play-toggle"))
             .bind(Key::ArrowLeft, none, custom("timeline:frame-back"))
             .bind(Key::ArrowRight, none, custom("timeline:frame-fwd"))
@@ -424,10 +431,15 @@ pub fn root_view(store: Rc<Store>) -> View {
             .bind(Key::Character('q'), none, custom("timeline:delete-left"))
             .bind(Key::Character('w'), none, custom("timeline:delete-right"))
             .bind(Key::Character('d'), ctrl, custom("timeline:duplicate"))
+            .bind(Key::Character('d'), cmd, custom("timeline:duplicate"))
             .bind(Key::Character('='), ctrl, custom("timeline:zoom-in"))
+            .bind(Key::Character('='), cmd, custom("timeline:zoom-in"))
             .bind(Key::Character('+'), ctrl, custom("timeline:zoom-in"))
+            .bind(Key::Character('+'), cmd, custom("timeline:zoom-in"))
             .bind(Key::Character('-'), ctrl, custom("timeline:zoom-out"))
+            .bind(Key::Character('-'), cmd, custom("timeline:zoom-out"))
             .bind(Key::Character('0'), ctrl, custom("timeline:zoom-fit"))
+            .bind(Key::Character('0'), cmd, custom("timeline:zoom-fit"))
             .bind(Key::Character('i'), none, custom("timeline:mark-in"))
             .bind(Key::Character('o'), none, custom("timeline:mark-out"))
             .bind(Key::Character('i'), alt, custom("timeline:clear-in"))

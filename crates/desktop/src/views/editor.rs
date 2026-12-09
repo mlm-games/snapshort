@@ -310,13 +310,7 @@ fn tools_row(store: Rc<Store>) -> View {
                         store.state.timeline.get(),
                     ) {
                         let at = store.state.playhead.get();
-                        if super::timeline::can_split_clip(&timeline, clip_id, at) {
-                            store.dispatch_edit(EditCommand::SplitClip {
-                                clip_id,
-                                at,
-                                new_clip_id: ClipId::new(),
-                            });
-                        }
+                        store.split_clip_at(clip_id, at);
                     }
                 }
             },
