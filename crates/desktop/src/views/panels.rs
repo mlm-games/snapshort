@@ -15,7 +15,8 @@ use repose_ui::{
 };
 use miniter_domain::filter::{VideoEffect, VideoFilter};
 use miniter_domain::{
-    AudioClip, BlurKind, Clip, ClipId, ClipKind, MediaDuration, Timestamp, VideoClip,
+    AudioClip, BlurKind, Clip, ClipId, ClipKind, MediaDuration, TextAlignment, TextStyle,
+    Timestamp, Transition, TransitionKind, VideoClip,
 };
 use miniter_usecases::EditCommand;
 use snapshort_usecases::{OutputFormat, QualityPreset};
@@ -48,6 +49,8 @@ pub const PANEL_EXPORT: PanelId = 10;
 pub const PANEL_KEYFRAMES: PanelId = 11;
 pub const PANEL_CAPTIONS: PanelId = 12;
 pub const PANEL_MARKERS: PanelId = 13;
+pub const PANEL_TRANSITIONS: PanelId = 14;
+pub const PANEL_TEXT_STYLES: PanelId = 15;
 
 /// Create all dockable panels with their content factories
 pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
@@ -154,6 +157,22 @@ pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
             content: {
                 let store = store.clone();
                 Rc::new(move || markers_panel_content(store.clone()))
+            },
+        },
+        DockPanel {
+            id: PANEL_TRANSITIONS,
+            title: "Transitions".into(),
+            content: {
+                let store = store.clone();
+                Rc::new(move || transitions_panel_content(store.clone()))
+            },
+        },
+        DockPanel {
+            id: PANEL_TEXT_STYLES,
+            title: "Text Styles".into(),
+            content: {
+                let store = store.clone();
+                Rc::new(move || text_styles_panel_content(store.clone()))
             },
         },
     ]
@@ -1171,6 +1190,325 @@ fn markers_panel_content(store: Rc<Store>) -> View {
         ScrollArea(
             Modifier::new().fill_max_size(),
             remember_scroll_state("markers_scroll"),
+            Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
+        ),
+    )
+}
+
+fn apply_transition_at_nearest_cut(store: &Store, kind: TransitionKind) {
+    let Some(timeline) = store.state.timeline.get() else {
+        store.state.status_msg.set("No timeline loaded".into());
+        return;
+    };
+    let playhead = store.state.playhead.get().0;
+    let mut best: Option<(i64, bool, ClipId, ClipId, i64, i64)> = None;
+    for track in &timeline.tracks {
+        let mut clips: Vec<&Clip> = track.clips.iter().collect();
+        clips.sort_by_key(|c| c.timeline_start.0);
+        for pair in clips.windows(2) {
+            let (left, right) = (pair[0], pair[1]);
+            if left.timeline_end().0 != right.timeline_start.0 {
+                continue;
+            }
+            let cut = left.timeline_end().0;
+            let is_video = matches!(track.kind, miniter_domain::TrackKind::Video);
+            let candidate = (
+                (cut - playhead).abs(),
+                is_video,
+                left.id,
+                right.id,
+                left.timeline_duration.as_micros(),
+                right.timeline_duration.as_micros(),
+            );
+            let better = match &best {
+                None => true,
+                Some(b) => {
+                    candidate.0 < b.0 || (candidate.0 == b.0 && candidate.1 && !b.1)
+                }
+            };
+            if better {
+                best = Some(candidate);
+            }
+        }
+    }
+    let Some((_, _, left_id, right_id, left_dur, right_dur)) = best else {
+        store.state.status_msg.set(
+            "No cut near the playhead — place it between two touching clips".into(),
+        );
+        return;
+    };
+    let duration_us = 500_000.min(left_dur).min(right_dur).max(1);
+    let transition = Transition::new(kind, MediaDuration::from_micros(duration_us));
+    crate::views::timeline::geometry::dispatch_batch(
+        store,
+        "Add transition",
+        vec![
+            EditCommand::SetTransitionOut {
+                clip_id: left_id,
+                transition: Some(transition.clone()),
+            },
+            EditCommand::SetTransitionIn {
+                clip_id: right_id,
+                transition: Some(transition),
+            },
+        ],
+    );
+}
+
+fn transitions_panel_content(store: Rc<Store>) -> View {
+    let th = theme();
+    let groups: &[(&str, &[(&str, TransitionKind)])] = &[
+        (
+            "Fade",
+            &[
+                ("Cross Fade", TransitionKind::CrossFade),
+                ("Dissolve", TransitionKind::Dissolve),
+                ("Fade Through Black", TransitionKind::FadeThroughBlack),
+            ],
+        ),
+        (
+            "Slide & Wipe",
+            &[
+                ("Slide Left", TransitionKind::SlideLeft),
+                ("Slide Right", TransitionKind::SlideRight),
+                ("Slide Up", TransitionKind::SlideUp),
+                ("Slide Down", TransitionKind::SlideDown),
+                ("Wipe From Left", TransitionKind::WipeFromLeft),
+                ("Wipe From Right", TransitionKind::WipeFromRight),
+                ("Wipe From Top", TransitionKind::WipeFromTop),
+                ("Wipe From Bottom", TransitionKind::WipeFromBottom),
+            ],
+        ),
+        (
+            "Zoom",
+            &[
+                ("Zoom In", TransitionKind::ZoomIn),
+                ("Zoom Out", TransitionKind::ZoomOut),
+                ("Iris Open", TransitionKind::IrisOpen),
+            ],
+        ),
+    ];
+
+    let mut rows: Vec<View> = Vec::new();
+    rows.push(
+        Text("Click a transition to add it at the cut nearest the playhead.")
+            .size(th.typography.body_small)
+            .color(th.on_surface_variant),
+    );
+    rows.push(v_spacer(10.0));
+
+    for (group_name, items) in groups {
+        rows.push(
+            Text(*group_name)
+                .size(th.typography.label_large)
+                .color(th.on_surface),
+        );
+        rows.push(v_spacer(4.0));
+        let mut cards: Vec<View> = Vec::new();
+        for (label, kind) in *items {
+            let kind = *kind;
+            let store_card = store.clone();
+            cards.push(
+                Box(Modifier::new()
+                    .width(Dp(104.0))
+                    .height(Dp(64.0))
+                    .background(th.surface_container_highest.with_alpha(160))
+                    .border(Dp(1.0), th.outline_variant, Dp(6.0))
+                    .clip_rounded(Dp(6.0))
+                    .clickable()
+                    .on_pointer_down(move |_| {
+                        apply_transition_at_nearest_cut(&store_card, kind);
+                    }))
+                .child(
+                    Column(Modifier::new()
+                        .fill_max_size()
+                        .align_items(repose_core::AlignItems::CENTER)
+                        .justify_content(repose_core::AlignContent::CENTER)
+                        .gap(Dp(4.0)))
+                    .child((
+                        Icon(Icons::transition)
+                            .size(Sp(20.0))
+                            .color(th.primary),
+                        Text(*label)
+                            .size(th.typography.label_small)
+                            .color(th.on_surface)
+                            .max_lines(2),
+                    )),
+                ),
+            );
+        }
+        rows.push(
+            FlowRow(
+                Modifier::new().fill_max_width(),
+                repose_ui::FlowRowConfig::default(),
+            )
+            .child(cards),
+        );
+        rows.push(v_spacer(12.0));
+    }
+
+    PanelSurface(
+        ScrollArea(
+            Modifier::new().fill_max_size(),
+            remember_scroll_state("transitions_scroll"),
+            Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
+        ),
+    )
+}
+
+fn text_style_presets() -> Vec<(&'static str, &'static str, TextStyle)> {
+    let base = TextStyle::default();
+    vec![
+        (
+            "Title",
+            "Title",
+            TextStyle {
+                font_size: 48.0,
+                bold: true,
+                position_y: 0.85,
+                shadow: true,
+                ..base.clone()
+            },
+        ),
+        (
+            "Lower Third",
+            "Lower third",
+            TextStyle {
+                font_size: 28.0,
+                alignment: TextAlignment::Left,
+                position_x: 0.08,
+                position_y: 0.82,
+                background_color: Some("99000000".to_string()),
+                ..base.clone()
+            },
+        ),
+        (
+            "Subtitle",
+            "Subtitle",
+            TextStyle {
+                font_size: 24.0,
+                position_y: 0.92,
+                outline_color: Some("FF000000".to_string()),
+                outline_width: 2.0,
+                ..base.clone()
+            },
+        ),
+        (
+            "Caption",
+            "Caption",
+            TextStyle {
+                font_size: 22.0,
+                position_y: 0.9,
+                background_color: Some("CC000000".to_string()),
+                ..base.clone()
+            },
+        ),
+        (
+            "Heading",
+            "Heading",
+            TextStyle {
+                font_size: 36.0,
+                bold: true,
+                alignment: TextAlignment::Left,
+                position_x: 0.08,
+                position_y: 0.15,
+                ..base.clone()
+            },
+        ),
+        (
+            "Big Bold",
+            "Big text",
+            TextStyle {
+                font_size: 64.0,
+                bold: true,
+                color: "FFFFFF00".to_string(),
+                position_y: 0.5,
+                shadow: true,
+                ..base.clone()
+            },
+        ),
+        (
+            "Mono",
+            "Mono",
+            TextStyle {
+                font_family: "monospace".to_string(),
+                font_size: 20.0,
+                alignment: TextAlignment::Left,
+                position_x: 0.08,
+                position_y: 0.9,
+                ..base.clone()
+            },
+        ),
+        (
+            "Italic Note",
+            "Note",
+            TextStyle {
+                font_size: 20.0,
+                italic: true,
+                position_y: 0.88,
+                ..base.clone()
+            },
+        ),
+    ]
+}
+
+fn text_styles_panel_content(store: Rc<Store>) -> View {
+    let th = theme();
+    let mut rows: Vec<View> = Vec::new();
+    rows.push(
+        Text("Click a style to add a text clip at the playhead, then edit its words in the Inspector or Captions panel.")
+            .size(th.typography.body_small)
+            .color(th.on_surface_variant),
+    );
+    rows.push(v_spacer(10.0));
+
+    let mut cards: Vec<View> = Vec::new();
+    for (name, sample, style) in text_style_presets() {
+        let store_card = store.clone();
+        let preview_size = style.font_size.min(22.0).max(10.0);
+        cards.push(
+            Box(Modifier::new()
+                .width(Dp(150.0))
+                .height(Dp(84.0))
+                .background(th.surface_container_highest.with_alpha(160))
+                .border(Dp(1.0), th.outline_variant, Dp(6.0))
+                .clip_rounded(Dp(6.0))
+                .clickable()
+                .on_pointer_down(move |_| {
+                    store_card.add_text_clip_with_style(style.clone(), sample);
+                }))
+            .child(
+                Column(Modifier::new()
+                    .fill_max_size()
+                    .padding(Dp(8.0))
+                    .align_items(repose_core::AlignItems::CENTER)
+                    .justify_content(repose_core::AlignContent::CENTER)
+                    .gap(Dp(4.0)))
+                .child((
+                    Text(sample)
+                        .size(Sp(preview_size))
+                        .color(th.on_surface)
+                        .single_line()
+                        .overflow_ellipsize(),
+                    Text(name)
+                        .size(th.typography.label_small)
+                        .color(th.on_surface_variant),
+                )),
+            ),
+        );
+    }
+    rows.push(
+        FlowRow(
+            Modifier::new().fill_max_width(),
+            repose_ui::FlowRowConfig::default(),
+        )
+        .child(cards),
+    );
+
+    PanelSurface(
+        ScrollArea(
+            Modifier::new().fill_max_size(),
+            remember_scroll_state("text_styles_scroll"),
             Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
         ),
     )

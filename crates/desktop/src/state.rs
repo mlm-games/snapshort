@@ -631,6 +631,10 @@ impl Store {
     }
 
     pub fn add_text_clip_at_playhead(&self) {
+        self.add_text_clip_with_style(TextStyle::default(), "Text");
+    }
+
+    pub fn add_text_clip_with_style(&self, style: TextStyle, text: &str) {
         let duration = MediaDuration::from_secs(5.0);
         let clip = Clip {
             id: ClipId::new(),
@@ -646,8 +650,8 @@ impl Store {
             transition_in: None,
             transition_out: None,
             kind: ClipKind::Text(TextOverlay {
-                text: "Text".into(),
-                style: TextStyle::default(),
+                text: text.to_string(),
+                style,
             }),
             keyframes: Default::default(),
             blend_mode: BlendMode::Normal,
