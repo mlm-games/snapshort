@@ -70,10 +70,7 @@ pub fn popover_view(
         Modifier::new(),
         trigger,
         items,
-        DropdownMenuConfig {
-            item_height: Dp(32.0),
-            ..Default::default()
-        },
+        DropdownMenuConfig::default(),
     )
 }
 
