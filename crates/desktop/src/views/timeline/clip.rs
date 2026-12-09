@@ -128,7 +128,7 @@ pub fn clip_view(
     let store_for_body_drag = store.clone();
     let store_for_axis = store.clone();
     let store_for_axis_leave = store.clone();
-    let scroll_for_axis = scroll_for_drag.clone();
+    let scroll_for_axis = scroll_state_xy.clone();
     let store_for_left_trim = store.clone();
     let store_for_right_trim = store.clone();
     let scroll_for_drag = scroll_state_xy.clone();
