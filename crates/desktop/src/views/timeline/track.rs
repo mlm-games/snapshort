@@ -945,15 +945,107 @@ fn handle_clip_move(
         return true;
     }
 
+    let delta_us = snap_result.value_us - payload.original_start.0;
+    let magnetic = store.state.timeline_magnetic.get()
+        && payload.original_track == target_track_id
+        && delta_us != 0;
+    if magnetic {
+        // Magnetic move: the clip and everything after it on the lane
+        // shift together (pushing right, or closing onto the previous
+        // clip when moving left). Order the moves so no intermediate
+        // state overlaps a neighbour the reducer would clamp against.
+        fn track_suffix(
+            timeline: &miniter_domain::Timeline,
+            track_id: TrackId,
+            clip_id: ClipId,
+            orig_start: i64,
+            orig_end: i64,
+            delta: i64,
+        ) -> Option<Vec<EditCommand>> {
+            let track = timeline.tracks.iter().find(|t| t.id == track_id)?;
+            let prev_end = track
+                .clips
+                .iter()
+                .filter(|c| c.id != clip_id && c.timeline_end().0 <= orig_start)
+                .map(|c| c.timeline_end().0)
+                .max()
+                .unwrap_or(0);
+            let clamped = delta.max(prev_end - orig_start);
+            if clamped == 0 {
+                return Some(Vec::new());
+            }
+            let primary = EditCommand::MoveClip {
+                clip_id,
+                new_track_id: track_id,
+                new_start: Timestamp((orig_start + clamped).max(0)),
+            };
+            let mut followers: Vec<&Clip> = track
+                .clips
+                .iter()
+                .filter(|c| c.id != clip_id && c.timeline_start.0 >= orig_end)
+                .collect();
+            followers.sort_by_key(|c| c.timeline_start.0);
+            let follower_cmds: Vec<EditCommand> = followers
+                .iter()
+                .map(|c| EditCommand::MoveClip {
+                    clip_id: c.id,
+                    new_track_id: track_id,
+                    new_start: Timestamp((c.timeline_start.0 + clamped).max(0)),
+                })
+                .collect();
+            if clamped > 0 {
+                let mut cmds: Vec<EditCommand> = follower_cmds.into_iter().rev().collect();
+                cmds.push(primary);
+                Some(cmds)
+            } else {
+                let mut cmds = vec![primary];
+                cmds.extend(follower_cmds);
+                Some(cmds)
+            }
+        }
+
+        let orig_end = payload.original_start.0 + duration_us;
+        let mut cmds = track_suffix(
+            &timeline,
+            target_track_id,
+            payload.clip_id,
+            payload.original_start.0,
+            orig_end,
+            delta_us,
+        )
+        .unwrap_or_default();
+        if store.state.timeline_linkage.get()
+            && let Some(twin_id) = super::geometry::linked_twin(&timeline, payload.clip_id)
+            && let Some((twin_track_id, twin)) = timeline
+                .tracks
+                .iter()
+                .find_map(|t| t.clip_by_id(twin_id).map(|c| (t.id, c)))
+        {
+            if let Some(twin_cmds) = track_suffix(
+                &timeline,
+                twin_track_id,
+                twin_id,
+                twin.timeline_start.0,
+                twin.timeline_end().0,
+                delta_us,
+            ) {
+                cmds.extend(twin_cmds);
+            }
+        }
+        if !cmds.is_empty() {
+            super::geometry::dispatch_batch(&store, "Magnetic move", cmds);
+        }
+        store.state.timeline_snap_indicator.set(None);
+        return true;
+    }
+
     let mut cmds = vec![EditCommand::MoveClip {
         clip_id: payload.clip_id,
         new_track_id: target_track_id,
         new_start: Timestamp(snap_result.value_us),
     }];
-    if store.state.timeline_linkage.get() {
-        let delta_us = snap_result.value_us - payload.original_start.0;
-        if delta_us != 0
-            && let Some(twin_id) = super::geometry::linked_twin(&timeline, payload.clip_id)
+    if store.state.timeline_linkage.get() && delta_us != 0 {
+        if let Some(twin_id) = super::geometry::linked_twin(&timeline, payload.clip_id)
             && let Some((twin_track_id, twin)) = timeline
                 .tracks
                 .iter()

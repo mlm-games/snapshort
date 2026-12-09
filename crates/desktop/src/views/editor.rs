@@ -429,7 +429,7 @@ fn tools_row(store: Rc<Store>) -> View {
                         if current {
                             "Magnetic timeline off — deletes and trims leave gaps"
                         } else {
-                            "Magnetic timeline on — deletes and trims close the lane"
+                            "Magnetic timeline on — deletes, trims and moves ripple the lane"
                         }
                         .into(),
                     );
