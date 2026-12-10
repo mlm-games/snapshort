@@ -579,7 +579,7 @@ impl WasmBackend {
         )?;
         let mut png = Vec::new();
         image::codecs::png::PngEncoder::new(std::io::Cursor::new(&mut png))
-            .write_image(&rgba, width, height, image::ColorType::Rgba8)
+            .write_image(&rgba, width, height, image::ExtendedColorType::Rgba8)
             .map_err(|e| e.to_string())?;
         Ok(png)
     }
