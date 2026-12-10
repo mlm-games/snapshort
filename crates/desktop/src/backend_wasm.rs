@@ -20,7 +20,8 @@ use miniter_domain::{
 };
 use miniter_usecases::reducer::{EditorState, dispatch_labeled, redo, undo};
 use snapshort_usecases::{
-    AppEvent, Asset, AssetId, AssetType, ProjectSnapshot, SequenceStore, TimelineMarkerData,
+    AppEvent, Asset, AssetId, AssetType, PreviewCommand, ProjectSnapshot, SequenceStore,
+    TimelineMarkerData,
 };
 use std::collections::HashMap;
 
@@ -471,9 +472,79 @@ impl WasmBackend {
             }
             BackendCommand::Asset(c) => self.apply_asset(store, c),
             BackendCommand::Playback(c) => self.apply_playback(store, c),
-            BackendCommand::Preview(_) => {
-                // No decoders on web; the monitor keeps its last frame.
-            }
+            BackendCommand::Preview(cmd) => match cmd {
+                PreviewCommand::RequestFrame { timestamp } => {
+                    let Some(editor) = self.editor.as_ref() else {
+                        return;
+                    };
+                    let _ = editor;
+                    match self.render_preview_png(timestamp.0, 854, 480) {
+                        Ok(png_bytes) => {
+                            store.handle_event(AppEvent::PreviewFrameReady {
+                                timestamp,
+                                png_bytes,
+                            });
+                        }
+                        Err(error) => {
+                            store.handle_event(AppEvent::PreviewFrameFailed {
+                                timestamp,
+                                error,
+                            });
+                        }
+                    }
+                }
+                PreviewCommand::RequestTimelineThumbnail {
+                    asset_id,
+                    source_time,
+                } => {
+                    let path = self
+                        .assets
+                        .get(&asset_id)
+                        .map(|asset| asset.path.to_string_lossy().into_owned());
+                    let timestamp = path.as_ref().and_then(|path| {
+                        self.editor.as_ref().and_then(|editor| {
+                            editor
+                                .project
+                                .timeline
+                                .tracks
+                                .iter()
+                                .flat_map(|track| track.clips.iter())
+                                .find_map(|clip| match &clip.kind {
+                                    ClipKind::Video(video) if &video.source_path == path => {
+                                        Some(clip.timeline_start.0 + source_time)
+                                    }
+                                    _ => None,
+                                })
+                        })
+                    });
+                    match timestamp {
+                        Some(ts) => match self.render_preview_png(ts, 160, 90) {
+                            Ok(png_bytes) => {
+                                store.handle_event(AppEvent::TimelineThumbnailReady {
+                                    asset_id,
+                                    source_time,
+                                    png_bytes,
+                                });
+                            }
+                            Err(error) => {
+                                store.handle_event(AppEvent::TimelineThumbnailFailed {
+                                    asset_id,
+                                    source_time,
+                                    error,
+                                });
+                            }
+                        },
+                        None => {
+                            store.handle_event(AppEvent::TimelineThumbnailFailed {
+                                asset_id,
+                                source_time,
+                                error: "asset is not on the timeline".to_string(),
+                            });
+                        }
+                    }
+                }
+                PreviewCommand::SetPreferProxy { .. } => {}
+            },
             BackendCommand::Render(c) => {
                 use snapshort_usecases::RenderCommand;
                 match c {
@@ -490,6 +561,27 @@ impl WasmBackend {
                 }
             }
         }
+    }
+
+    fn render_preview_png(&self, timestamp_us: i64, width: u32, height: u32) -> Result<Vec<u8>, String> {
+        use image::ImageEncoder as _;
+        let editor = self.editor.as_ref().ok_or("no project open")?;
+        let media = &self.media_bytes;
+        let mut load_source = |path: &str| media.get(path).cloned();
+        let rgba = miniter_media_native::wasm_export::render_preview_frame(
+            &editor.project,
+            timestamp_us,
+            width,
+            height,
+            false,
+            None,
+            &mut load_source,
+        )?;
+        let mut png = Vec::new();
+        image::codecs::png::PngEncoder::new(std::io::Cursor::new(&mut png))
+            .write_image(&rgba, width, height, image::ColorType::Rgba8)
+            .map_err(|e| e.to_string())?;
+        Ok(png)
     }
 
     fn apply_project(&mut self, store: &Store, cmd: snapshort_usecases::ProjectCommand) {
