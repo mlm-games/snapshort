@@ -110,6 +110,8 @@ pub struct AppState {
     pub speed_selected_offset: repose_core::signal::Signal<Option<i64>>,
     pub curve_graph_px: Rc<std::cell::RefCell<(f32, f32)>>,
     pub curve_drag: Rc<std::cell::RefCell<Option<(ClipId, String, i64)>>>,
+    pub curve_selected: Rc<std::cell::RefCell<Option<(String, i64)>>>,
+    pub curve_handle_drag: Rc<std::cell::RefCell<Option<(String, i64, bool)>>>,
     /// Export range in/out points (microseconds), set with I/O keys.
     pub export_in_us: repose_core::signal::Signal<Option<i64>>,
     pub export_out_us: repose_core::signal::Signal<Option<i64>>,
@@ -319,6 +321,8 @@ impl Store {
                 speed_selected_offset: signal(None),
                 curve_graph_px: Rc::new(RefCell::new((0.0, 0.0))),
                 curve_drag: Rc::new(RefCell::new(None)),
+                curve_selected: Rc::new(RefCell::new(None)),
+                curve_handle_drag: Rc::new(RefCell::new(None)),
                 export_in_us: signal(None),
                 export_out_us: signal(None),
                 timeline_viewport_dp: Rc::new(RefCell::new(0.0)),

@@ -1105,36 +1105,84 @@ fn keyframes_panel_content(store: Rc<Store>) -> View {
                                 y1 - ((val - lo_p) / (hi_p - lo_p)) * (y1 - y0),
                             )
                         };
-                        let nearest = down_store
+                        let group_keys: Vec<(i64, f32, miniter_domain::Easing)> = down_store
                             .state
                             .timeline
                             .get()
                             .and_then(|tl| tl.tracks.iter().find_map(|t| t.clip_by_id(cid_g).cloned()))
-                            .and_then(|now| {
+                            .map(|now| {
                                 now.keyframes
                                     .keyframes
                                     .iter()
                                     .filter(|k| k.param == param_down)
-                                    .map(|k| (k.offset.as_micros(), k.value))
-                                    .min_by(|a, b| {
-                                        let da = {
-                                            let (px, py) = to_px(a.0, a.1);
-                                            (px - pos.x).powi(2) + (py - pos.y).powi(2)
-                                        };
-                                        let db = {
-                                            let (px, py) = to_px(b.0, b.1);
-                                            (px - pos.x).powi(2) + (py - pos.y).powi(2)
-                                        };
-                                        da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
-                                    })
-                                    .and_then(|(off, val)| {
-                                        let (px, py) = to_px(off, val);
-                                        let d = ((px - pos.x).powi(2) + (py - pos.y).powi(2)).sqrt();
-                                        if d <= 20.0 { Some(off) } else { None }
-                                    })
+                                    .map(|k| (k.offset.as_micros(), k.value, k.easing))
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        let selected_now = down_store
+                            .state
+                            .curve_selected
+                            .borrow()
+                            .clone()
+                            .filter(|(p, _)| *p == param_down)
+                            .map(|(_, off)| off);
+                        if let Some(sel_off) = selected_now {
+                            if let Some(pos_in_group) = group_keys.iter().position(|(o, _, _)| *o == sel_off) {
+                                let mut handle_hit: Option<(i64, bool)> = None;
+                                if pos_in_group + 1 < group_keys.len() {
+                                    let (ao, av, ae) = group_keys[pos_in_group];
+                                    let (bo, bv, _) = group_keys[pos_in_group + 1];
+                                    let (ax, ay) = to_px(ao, av);
+                                    let (bx, by) = to_px(bo, bv);
+                                    let (cx1, cy1, _, _) = easing_bezier(ae);
+                                    let hx = ax + (bx - ax) * cx1;
+                                    let hy = ay + (by - ay) * cy1;
+                                    if (hx - pos.x).hypot(hy - pos.y) <= 14.0 {
+                                        handle_hit = Some((ao, true));
+                                    }
+                                }
+                                if handle_hit.is_none() && pos_in_group > 0 {
+                                    let (ao, av, ae) = group_keys[pos_in_group - 1];
+                                    let (bo, bv, _) = group_keys[pos_in_group];
+                                    let (ax, ay) = to_px(ao, av);
+                                    let (bx, by) = to_px(bo, bv);
+                                    let (_, _, cx2, cy2) = easing_bezier(ae);
+                                    let hx = ax + (bx - ax) * cx2;
+                                    let hy = ay + (by - ay) * cy2;
+                                    if (hx - pos.x).hypot(hy - pos.y) <= 14.0 {
+                                        handle_hit = Some((ao, false));
+                                    }
+                                }
+                                if let Some((seg_off, outgoing)) = handle_hit {
+                                    *down_store.state.curve_handle_drag.borrow_mut() =
+                                        Some((param_down.clone(), seg_off, outgoing));
+                                    return;
+                                }
+                            }
+                        }
+                        let nearest = group_keys
+                            .iter()
+                            .map(|(off, val, _)| (*off, *val))
+                            .min_by(|a, b| {
+                                let da = {
+                                    let (px, py) = to_px(a.0, a.1);
+                                    (px - pos.x).powi(2) + (py - pos.y).powi(2)
+                                };
+                                let db = {
+                                    let (px, py) = to_px(b.0, b.1);
+                                    (px - pos.x).powi(2) + (py - pos.y).powi(2)
+                                };
+                                da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
+                            })
+                            .and_then(|(off, val)| {
+                                let (px, py) = to_px(off, val);
+                                let d = ((px - pos.x).powi(2) + (py - pos.y).powi(2)).sqrt();
+                                if d <= 20.0 { Some(off) } else { None }
                             });
                         match nearest {
                             Some(off) => {
+                                *down_store.state.curve_selected.borrow_mut() =
+                                    Some((param_down.clone(), off));
                                 *down_store.state.curve_drag.borrow_mut() =
                                     Some((cid_g, param_down.clone(), off));
                             }
@@ -1148,12 +1196,95 @@ fn keyframes_panel_content(store: Rc<Store>) -> View {
                                         easing: Default::default(),
                                     },
                                 });
+                                *down_store.state.curve_selected.borrow_mut() =
+                                    Some((param_down.clone(), offset_us));
                                 *down_store.state.curve_drag.borrow_mut() =
                                     Some((cid_g, param_down.clone(), offset_us));
                             }
                         }
                     })
                     .on_pointer_move(move |event| {
+                        if let Some((hparam, seg_off, outgoing)) =
+                            move_store.state.curve_handle_drag.borrow().clone()
+                        {
+                            if hparam == param_move {
+                                let (w, h) = *move_store.state.curve_graph_px.borrow();
+                                if w <= 0.0 || h <= 0.0 {
+                                    return;
+                                }
+                                let (x0, y0, x1, y1) = speed_plot_rect(w, h);
+                                let pos = event.position;
+                                let frac_x = ((pos.x - x0) / (x1 - x0)).clamp(0.0, 1.0);
+                                let frac_y = ((y1 - pos.y) / (y1 - y0)).clamp(0.0, 1.0);
+                                let drag_off = (frac_x * duration_us as f32).round() as i64;
+                                let drag_val = lo_p + frac_y * (hi_p - lo_p);
+                                let Some(timeline_now) = move_store.state.timeline.get() else {
+                                    return;
+                                };
+                                let Some(clip_now) = timeline_now
+                                    .tracks
+                                    .iter()
+                                    .find_map(|t| t.clip_by_id(cid_g).cloned())
+                                else {
+                                    return;
+                                };
+                                let keys_now: Vec<(usize, i64, f32, miniter_domain::Easing)> =
+                                    clip_now
+                                        .keyframes
+                                        .keyframes
+                                        .iter()
+                                        .enumerate()
+                                        .filter(|(_, k)| k.param == param_move)
+                                        .map(|(i, k)| (i, k.offset.as_micros(), k.value, k.easing))
+                                        .collect();
+                                let seg_idx = keys_now.iter().position(|(_, o, _, _)| *o == seg_off);
+                                let Some(seg_idx) = seg_idx else {
+                                    return;
+                                };
+                                let (seg_global, ao, av, ae) = keys_now[seg_idx];
+                                let nb = if outgoing {
+                                    keys_now.get(seg_idx + 1)
+                                } else {
+                                    keys_now.get(seg_idx + 1)
+                                };
+                                let Some((_, bo, bv, _)) = nb else {
+                                    return;
+                                };
+                                let (mut cx1, mut cy1, mut cx2, mut cy2) = easing_bezier(ae);
+                                let dx_px = ((bo - ao) as f32 / duration_us.max(1) as f32) * (x1 - x0);
+                                let dv = bv - av;
+                                if outgoing {
+                                    if dx_px.abs() > 1.0 {
+                                        cx1 = (((pos.x - x0) - (ao as f32 / duration_us.max(1) as f32) * (x1 - x0)) / dx_px).clamp(0.0, 1.0);
+                                    }
+                                    if dv.abs() > 1.0e-6 {
+                                        cy1 = (((drag_val - av) / dv)).clamp(-0.5, 1.5);
+                                    }
+                                } else {
+                                    if dx_px.abs() > 1.0 {
+                                        cx2 = (((pos.x - x0) - (ao as f32 / duration_us.max(1) as f32) * (x1 - x0)) / dx_px).clamp(0.0, 1.0);
+                                    }
+                                    if dv.abs() > 1.0e-6 {
+                                        cy2 = (((drag_val - av) / dv)).clamp(-0.5, 1.5);
+                                    }
+                                }
+                                let _ = drag_off;
+                                move_store.dispatch_edit_labeled(
+                                    "Keyframe easing",
+                                    EditCommand::UpdateKeyframe {
+                                        clip_id: cid_g,
+                                        index: seg_global,
+                                        keyframe: miniter_domain::Keyframe {
+                                            param: param_move.clone(),
+                                            offset: MediaDuration::from_micros(ao),
+                                            value: av,
+                                            easing: miniter_domain::Easing::Bezier { x1: cx1, y1: cy1, x2: cx2, y2: cy2 },
+                                        },
+                                    },
+                                );
+                                return;
+                            }
+                        }
                         let drag = move_store.state.curve_drag.borrow().clone();
                         let Some((drag_clip, drag_param, drag_offset)) = drag else {
                             return;
@@ -1202,16 +1333,28 @@ fn keyframes_panel_content(store: Rc<Store>) -> View {
                         );
                         *move_store.state.curve_drag.borrow_mut() =
                             Some((cid_g, param_move.clone(), new_offset));
+                        *move_store.state.curve_selected.borrow_mut() =
+                            Some((param_move.clone(), new_offset));
                     })
                     .on_pointer_up(move |_| {
-                        *up_store.state.curve_drag.borrow_mut() = None;
+                        if let Some((_, p, off)) = up_store.state.curve_drag.borrow_mut().take() {
+                            *up_store.state.curve_selected.borrow_mut() = Some((p, off));
+                        }
+                        *up_store.state.curve_handle_drag.borrow_mut() = None;
                     }))
                 .child(repose_canvas::Canvas(
                     Modifier::new().fill_max_size(),
                     move |scope: &mut repose_canvas::DrawScope| {
                         *draw_store.state.curve_graph_px.borrow_mut() =
                             (scope.size.width, scope.size.height);
-                        draw_curve_graph(scope, &draw_clip_g, &param_g, duration_us, lo_p, hi_p, playhead_local);
+                        let sel_off = draw_store
+                            .state
+                            .curve_selected
+                            .borrow()
+                            .clone()
+                            .filter(|(p, _)| *p == param_g)
+                            .map(|(_, o)| o);
+                        draw_curve_graph(scope, &draw_clip_g, &param_g, duration_us, lo_p, hi_p, playhead_local, sel_off);
                     },
                 )),
             );
@@ -2589,6 +2732,13 @@ fn speed_keys_nearest(
     best.map(|(_, i, o)| (i, o))
 }
 
+fn easing_bezier(e: miniter_domain::Easing) -> (f32, f32, f32, f32) {
+    match e {
+        miniter_domain::Easing::Bezier { x1, y1, x2, y2 } => (x1, y1, x2, y2),
+        _ => (0.42, 0.0, 0.58, 1.0),
+    }
+}
+
 fn draw_curve_graph(
     scope: &mut repose_canvas::DrawScope,
     clip: &Clip,
@@ -2597,6 +2747,7 @@ fn draw_curve_graph(
     lo: f32,
     hi: f32,
     playhead_local: i64,
+    selected_offset: Option<i64>,
 ) {
     let w = scope.size.width;
     let h = scope.size.height;
@@ -2651,6 +2802,38 @@ fn draw_curve_graph(
         let center = to_px(key.offset.as_micros(), key.value);
         scope.draw_circle(center, 7.0, th.primary);
         scope.draw_circle_stroke(center, 7.0, th.on_primary, repose_core::Px(2.5));
+    }
+    if let Some(sel) = selected_offset {
+        let keys: Vec<&miniter_domain::Keyframe> = clip
+            .keyframes
+            .keyframes
+            .iter()
+            .filter(|k| k.param == param)
+            .collect();
+        if let Some(pos) = keys.iter().position(|k| k.offset.as_micros() == sel) {
+            let handle = |a: &miniter_domain::Keyframe, b: &miniter_domain::Keyframe, cx: f32, cy: f32| {
+                let pa = to_px(a.offset.as_micros(), a.value);
+                let pb = to_px(b.offset.as_micros(), b.value);
+                repose_core::Vec2 { x: pa.x + (pb.x - pa.x) * cx, y: pa.y + (pb.y - pa.y) * cy }
+            };
+            if pos + 1 < keys.len() {
+                let (cx1, cy1, _, _) = easing_bezier(keys[pos].easing);
+                let h = handle(keys[pos], keys[pos + 1], cx1, cy1);
+                let a = to_px(keys[pos].offset.as_micros(), keys[pos].value);
+                scope.draw_line(a, h, th.on_surface_variant, repose_core::Px(2.0), repose_core::StrokeCap::Round);
+                scope.draw_circle(h, 5.0, th.primary);
+                scope.draw_circle_stroke(h, 5.0, th.on_primary, repose_core::Px(2.0));
+            }
+            if pos > 0 {
+                let (a, b) = (keys[pos - 1], keys[pos]);
+                let (_, _, cx2, cy2) = easing_bezier(a.easing);
+                let h = handle(a, b, cx2, cy2);
+                let bp = to_px(b.offset.as_micros(), b.value);
+                scope.draw_line(bp, h, th.on_surface_variant, repose_core::Px(2.0), repose_core::StrokeCap::Round);
+                scope.draw_circle(h, 5.0, th.primary);
+                scope.draw_circle_stroke(h, 5.0, th.on_primary, repose_core::Px(2.0));
+            }
+        }
     }
     if playhead_local >= 0 && playhead_local <= duration_us {
         let x = x0 + (playhead_local as f32 / duration_us.max(1) as f32) * (x1 - x0);
@@ -3830,6 +4013,10 @@ static EFFECTS: &[EffectCategory] = &[
             e("Pixelate", Icons::filter, || v(VideoFilter::Mosaic { kind: Default::default(), size: 16.0 })),
             e("LUT", Icons::auto_fix, || v(VideoFilter::Lut { path: String::new(), strength: 1.0 })),
             e("Enhance", Icons::auto_fix, || v(VideoFilter::Enhance { brightness: 0.05, contrast: 1.08, saturation: 1.12, sharpness: 0.35 })),
+            e("Invert Colors", Icons::palette, || v(VideoFilter::Invert)),
+            e("Chromatic Aberration", Icons::palette, || v(VideoFilter::ChromaticAberration { offset: 6.0 })),
+            e("Swirl", Icons::filter, || v(VideoFilter::Swirl { amount: 2.0 })),
+            e("Edge Detect", Icons::filter, || v(VideoFilter::EdgeDetect)),
         ],
     },
     EffectCategory {
@@ -3883,6 +4070,10 @@ static EFFECTS: &[EffectCategory] = &[
             e("Chipmunk (+12 st)", Icons::volume_up, || a(AudioFilter::PitchShift { semitones: 12.0 })),
             e("Deep Voice (-12 st)", Icons::volume_up, || a(AudioFilter::PitchShift { semitones: -12.0 })),
             e("Robot Voice (Ring Mod)", Icons::volume_up, || a(AudioFilter::RingMod { frequency_hz: 30.0 })),
+            e("Delay / Echo", Icons::volume_up, || a(AudioFilter::Delay { time_us: 250_000, feedback: 0.35, mix: 0.3 })),
+            e("Tremolo", Icons::volume_up, || a(AudioFilter::Tremolo { rate_hz: 5.0, depth: 0.5 })),
+            e("Bit Crush", Icons::volume_up, || a(AudioFilter::BitCrush { bits: 8.0 })),
+            e("Flanger", Icons::volume_up, || a(AudioFilter::Flanger { rate_hz: 0.25, depth_ms: 3.0 })),
             e("EQ Natural", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::Natural })),
             e("EQ Voice", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::Voice })),
             e("EQ Bass Booster", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::BassBooster })),

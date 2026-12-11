@@ -284,6 +284,10 @@ fn filter_label(filter: &VideoFilter) -> &'static str {
         VideoFilter::Duotone { .. } => "Duotone",
         VideoFilter::Grain { .. } => "Grain",
         VideoFilter::Vignette { .. } => "Vignette",
+        VideoFilter::Invert => "Invert",
+        VideoFilter::ChromaticAberration { .. } => "Chromatic Aberration",
+        VideoFilter::Swirl { .. } => "Swirl",
+        VideoFilter::EdgeDetect => "Edge Detect",
         _ => "Unknown",
     }
 }
@@ -556,6 +560,22 @@ fn filter_param_sliders(filter: &VideoFilter) -> Vec<ParamSliderDef> {
             step: Some(1.0),
         }],
         VideoFilter::Duotone { .. } => vec![],
+        VideoFilter::Invert => vec![],
+        VideoFilter::EdgeDetect => vec![],
+        VideoFilter::ChromaticAberration { offset } => vec![ParamSliderDef {
+            label: "Offset",
+            value: *offset,
+            min: 0.0,
+            max: 20.0,
+            step: Some(0.5),
+        }],
+        VideoFilter::Swirl { amount } => vec![ParamSliderDef {
+            label: "Amount",
+            value: *amount,
+            min: -6.0,
+            max: 6.0,
+            step: Some(0.1),
+        }],
         _ => vec![],
     }
 }
@@ -708,6 +728,10 @@ fn filter_apply_value(filter: &VideoFilter, idx: usize, new_val: f32) -> VideoFi
             dark: dark.clone(),
             light: light.clone(),
         },
+        VideoFilter::Invert => VideoFilter::Invert,
+        VideoFilter::EdgeDetect => VideoFilter::EdgeDetect,
+        VideoFilter::ChromaticAberration { .. } => VideoFilter::ChromaticAberration { offset: new_val },
+        VideoFilter::Swirl { .. } => VideoFilter::Swirl { amount: new_val },
         _ => filter.clone(),
     }
 }
@@ -727,6 +751,10 @@ fn audio_filter_label(filter: &AudioFilter) -> &'static str {
         AudioFilter::Denoise { .. } => "Denoise",
         AudioFilter::PitchShift { .. } => "Pitch Shift",
         AudioFilter::RingMod { .. } => "Ring Mod",
+        AudioFilter::Delay { .. } => "Delay",
+        AudioFilter::Tremolo { .. } => "Tremolo",
+        AudioFilter::BitCrush { .. } => "Bit Crush",
+        AudioFilter::Flanger { .. } => "Flanger",
         _ => "Unknown",
     }
 }
@@ -1638,6 +1666,10 @@ fn add_filter_dropdown(
         ("Vignette", || VideoFilter::Vignette { amount: 0.5, radius: 0.6, softness: 0.4 }),
         ("Duotone", || VideoFilter::Duotone { dark: "FF1A1A3E".to_string(), light: "FFF2C14E".to_string() }),
         ("Canvas Background", || VideoFilter::CanvasBackground { mode: Default::default(), color: "FF000000".to_string(), blur_radius: 24.0 }),
+        ("Invert", || VideoFilter::Invert),
+        ("Chromatic Aberration", || VideoFilter::ChromaticAberration { offset: 6.0 }),
+        ("Swirl", || VideoFilter::Swirl { amount: 2.0 }),
+        ("Edge Detect", || VideoFilter::EdgeDetect),
     ];
 
     children.push(
@@ -3071,6 +3103,10 @@ fn add_audio_filter_dropdown(
         ("Channel", || AudioFilter::Channel { index: 0 }),
         ("Pitch Shift", || AudioFilter::PitchShift { semitones: 0.0 }),
         ("Ring Mod", || AudioFilter::RingMod { frequency_hz: 30.0 }),
+        ("Delay", || AudioFilter::Delay { time_us: 250_000, feedback: 0.35, mix: 0.3 }),
+        ("Tremolo", || AudioFilter::Tremolo { rate_hz: 5.0, depth: 0.5 }),
+        ("Bit Crush", || AudioFilter::BitCrush { bits: 8.0 }),
+        ("Flanger", || AudioFilter::Flanger { rate_hz: 0.25, depth_ms: 3.0 }),
     ];
     children.push(
         material3::TextButton(
@@ -3159,6 +3195,10 @@ fn audio_filter_row(
                 | AudioFilter::Reverb { .. }
                 | AudioFilter::PitchShift { .. }
                 | AudioFilter::RingMod { .. }
+                | AudioFilter::Delay { .. }
+                | AudioFilter::Tremolo { .. }
+                | AudioFilter::BitCrush { .. }
+                | AudioFilter::Flanger { .. }
         );
 
     children.push(
@@ -3317,6 +3357,145 @@ fn audio_filter_row(
                         });
                     },
                 )));
+            }
+            AudioFilter::Delay {
+                time_us,
+                feedback,
+                mix,
+            } => {
+                let (time_us, feedback, mix) = (*time_us, *feedback, *mix);
+                let st = store.clone();
+                let st2 = store.clone();
+                let st3 = store.clone();
+                children.push(params_box(
+                    Column(Modifier::new().fill_max_width()).child((
+                        slider_row(
+                            "Time",
+                            time_us as f32 / 1_000_000.0,
+                            0.02, 2.0, Some(0.01),
+                            |v| format!("{v:.2}s"),
+                            move |v| {
+                                st.dispatch_edit_labeled("Delay", EditCommand::UpdateAudioFilter {
+                                    clip_id,
+                                    index: idx,
+                                    filter: AudioFilter::Delay { time_us: (v * 1_000_000.0) as i64, feedback, mix },
+                                });
+                            },
+                        ),
+                        slider_row(
+                            "Feedback",
+                            feedback,
+                            0.0, 0.9, Some(0.05),
+                            |v| format!("{:.0}%", v * 100.0),
+                            move |v| {
+                                st2.dispatch_edit_labeled("Delay", EditCommand::UpdateAudioFilter {
+                                    clip_id,
+                                    index: idx,
+                                    filter: AudioFilter::Delay { time_us, feedback: v, mix },
+                                });
+                            },
+                        ),
+                        slider_row(
+                            "Mix",
+                            mix,
+                            0.0, 1.0, Some(0.05),
+                            |v| format!("{:.0}%", v * 100.0),
+                            move |v| {
+                                st3.dispatch_edit_labeled("Delay", EditCommand::UpdateAudioFilter {
+                                    clip_id,
+                                    index: idx,
+                                    filter: AudioFilter::Delay { time_us, feedback, mix: v },
+                                });
+                            },
+                        ),
+                    )),
+                ));
+            }
+            AudioFilter::Tremolo { rate_hz, depth } => {
+                let (rate_hz, depth) = (*rate_hz, *depth);
+                let st = store.clone();
+                let st2 = store.clone();
+                children.push(params_box(
+                    Column(Modifier::new().fill_max_width()).child((
+                        slider_row(
+                            "Rate",
+                            rate_hz,
+                            0.5, 20.0, Some(0.5),
+                            |v| format!("{v:.1} Hz"),
+                            move |v| {
+                                st.dispatch_edit_labeled("Tremolo", EditCommand::UpdateAudioFilter {
+                                    clip_id,
+                                    index: idx,
+                                    filter: AudioFilter::Tremolo { rate_hz: v, depth },
+                                });
+                            },
+                        ),
+                        slider_row(
+                            "Depth",
+                            depth,
+                            0.0, 1.0, Some(0.05),
+                            |v| format!("{:.0}%", v * 100.0),
+                            move |v| {
+                                st2.dispatch_edit_labeled("Tremolo", EditCommand::UpdateAudioFilter {
+                                    clip_id,
+                                    index: idx,
+                                    filter: AudioFilter::Tremolo { rate_hz, depth: v },
+                                });
+                            },
+                        ),
+                    )),
+                ));
+            }
+            AudioFilter::BitCrush { bits } => {
+                let store_b = store.clone();
+                children.push(params_box(slider_row(
+                    "Bits",
+                    *bits,
+                    1.0, 16.0, Some(1.0),
+                    |v| format!("{v:.0} bit"),
+                    move |v| {
+                        store_b.dispatch_edit_labeled("Bit crush", EditCommand::UpdateAudioFilter {
+                            clip_id,
+                            index: idx,
+                            filter: AudioFilter::BitCrush { bits: v },
+                        });
+                    },
+                )));
+            }
+            AudioFilter::Flanger { rate_hz, depth_ms } => {
+                let (rate_hz, depth_ms) = (*rate_hz, *depth_ms);
+                let st = store.clone();
+                let st2 = store.clone();
+                children.push(params_box(
+                    Column(Modifier::new().fill_max_width()).child((
+                        slider_row(
+                            "Rate",
+                            rate_hz,
+                            0.05, 5.0, Some(0.05),
+                            |v| format!("{v:.2} Hz"),
+                            move |v| {
+                                st.dispatch_edit_labeled("Flanger", EditCommand::UpdateAudioFilter {
+                                    clip_id,
+                                    index: idx,
+                                    filter: AudioFilter::Flanger { rate_hz: v, depth_ms },
+                                });
+                            },
+                        ),
+                        slider_row(
+                            "Depth",
+                            depth_ms,
+                            0.0, 15.0, Some(0.5),
+                            |v| format!("{v:.1} ms"),
+                            move |v| {
+                                st2.dispatch_edit_labeled("Flanger", EditCommand::UpdateAudioFilter {
+                                    clip_id,
+                                    index: idx,
+                                    filter: AudioFilter::Flanger { rate_hz, depth_ms: v },
+                                });
+                            },
+                        ),
+                    )),
+                ));
             }
             AudioFilter::Channel { index: channel } => {
                 let channel = *channel;
