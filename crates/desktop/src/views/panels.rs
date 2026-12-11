@@ -1137,7 +1137,7 @@ fn keyframes_panel_content(store: Rc<Store>) -> View {
                                     let (cx1, cy1, _, _) = easing_bezier(ae);
                                     let hx = ax + (bx - ax) * cx1;
                                     let hy = ay + (by - ay) * cy1;
-                                    if (hx - pos.x).hypot(hy - pos.y) <= 14.0 {
+                                    if (hx - pos.x).hypot(hy - pos.y) <= 22.0 {
                                         handle_hit = Some((ao, true));
                                     }
                                 }
@@ -1149,7 +1149,7 @@ fn keyframes_panel_content(store: Rc<Store>) -> View {
                                     let (_, _, cx2, cy2) = easing_bezier(ae);
                                     let hx = ax + (bx - ax) * cx2;
                                     let hy = ay + (by - ay) * cy2;
-                                    if (hx - pos.x).hypot(hy - pos.y) <= 14.0 {
+                                    if (hx - pos.x).hypot(hy - pos.y) <= 22.0 {
                                         handle_hit = Some((ao, false));
                                     }
                                 }
