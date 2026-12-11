@@ -1109,7 +1109,7 @@ fn keyframes_panel_content(store: Rc<Store>) -> View {
                             .state
                             .timeline
                             .get()
-                            .and_then(|tl| tl.tracks.iter().find_map(|t| t.clip_by_id(cid_g)))
+                            .and_then(|tl| tl.tracks.iter().find_map(|t| t.clip_by_id(cid_g).cloned()))
                             .and_then(|now| {
                                 now.keyframes
                                     .keyframes
