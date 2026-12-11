@@ -2661,9 +2661,6 @@ fn text_position_grid(
             let (px, py, sym) = positions[idx];
             let selected = (style.position_x - px).abs() < 0.04 && (style.position_y - py).abs() < 0.04;
             if selected {
-                let store = store.clone();
-                let cid = clip_id;
-                let s = style.clone();
                 row_children.push(
                     material3::FilledTonalButton(
                         Modifier::new().size(Dp(24.0), Dp(24.0)),

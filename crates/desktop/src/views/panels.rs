@@ -1242,30 +1242,35 @@ fn keyframes_panel_content(store: Rc<Store>) -> View {
                                     return;
                                 };
                                 let (seg_global, ao, av, ae) = keys_now[seg_idx];
-                                let nb = if outgoing {
-                                    keys_now.get(seg_idx + 1)
-                                } else {
-                                    keys_now.get(seg_idx + 1)
-                                };
-                                let Some((_, bo, bv, _)) = nb else {
+                                let Some((_, bo, bv, _)) = keys_now.get(seg_idx + 1) else {
                                     return;
                                 };
                                 let (mut cx1, mut cy1, mut cx2, mut cy2) = easing_bezier(ae);
                                 let dx_px = ((bo - ao) as f32 / duration_us.max(1) as f32) * (x1 - x0);
                                 let dv = bv - av;
+                                let sel_cx = if dx_px.abs() > 1.0 {
+                                    Some((((pos.x - x0) - (ao as f32 / duration_us.max(1) as f32) * (x1 - x0)) / dx_px).clamp(0.0, 1.0))
+                                } else {
+                                    None
+                                };
+                                let sel_cy = if dv.abs() > 1.0e-6 {
+                                    Some(((drag_val - av) / dv).clamp(-0.5, 1.5))
+                                } else {
+                                    None
+                                };
                                 if outgoing {
-                                    if dx_px.abs() > 1.0 {
-                                        cx1 = (((pos.x - x0) - (ao as f32 / duration_us.max(1) as f32) * (x1 - x0)) / dx_px).clamp(0.0, 1.0);
+                                    if let Some(v) = sel_cx {
+                                        cx1 = v;
                                     }
-                                    if dv.abs() > 1.0e-6 {
-                                        cy1 = (((drag_val - av) / dv)).clamp(-0.5, 1.5);
+                                    if let Some(v) = sel_cy {
+                                        cy1 = v;
                                     }
                                 } else {
-                                    if dx_px.abs() > 1.0 {
-                                        cx2 = (((pos.x - x0) - (ao as f32 / duration_us.max(1) as f32) * (x1 - x0)) / dx_px).clamp(0.0, 1.0);
+                                    if let Some(v) = sel_cx {
+                                        cx2 = v;
                                     }
-                                    if dv.abs() > 1.0e-6 {
-                                        cy2 = (((drag_val - av) / dv)).clamp(-0.5, 1.5);
+                                    if let Some(v) = sel_cy {
+                                        cy2 = v;
                                     }
                                 }
                                 let _ = drag_off;
@@ -2738,7 +2743,6 @@ fn easing_bezier(e: miniter_domain::Easing) -> (f32, f32, f32, f32) {
         miniter_domain::Easing::Linear => (0.0, 0.0, 1.0, 1.0),
         miniter_domain::Easing::EaseIn => (0.42, 0.0, 1.0, 1.0),
         miniter_domain::Easing::EaseOut => (0.0, 0.0, 0.58, 1.0),
-        miniter_domain::Easing::EaseInOut => (0.42, 0.0, 0.58, 1.0),
         _ => (0.42, 0.0, 0.58, 1.0),
     }
 }

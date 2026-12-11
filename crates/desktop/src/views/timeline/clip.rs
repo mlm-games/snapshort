@@ -124,6 +124,44 @@ fn clip_height() -> f32 {
     TRACK_HEIGHT - 6.0
 }
 
+fn trim_handle(
+    store: &Rc<Store>,
+    clip_id: ClipId,
+    clip_h: f32,
+    is_start: bool,
+    offset_x: Dp,
+    locked: bool,
+    selected: bool,
+) -> View {
+    let drag_store = store.clone();
+    let end_store = store.clone();
+    Box(Modifier::new()
+        .width(Dp(TRIM_HANDLE_WIDTH))
+        .height(Dp(clip_h))
+        .background(if selected {
+            colors::ACCENT_CYAN
+        } else {
+            colors::TRANSPARENT
+        })
+        .cursor(if locked {
+            CursorIcon::Default
+        } else {
+            CursorIcon::EwResize
+        })
+        .on_drag_start(move |_: DragStart| -> Option<DragPayload> {
+            if locked {
+                return None;
+            }
+            edge_drag_payload(&drag_store, clip_id, is_start)
+        })
+        .on_drag_end(move |_| {
+            end_store.state.timeline_snap_indicator.set(None);
+        })
+        .absolute()
+        .offset(Some(offset_x), Some(Dp(0.0)), None, None)
+        .z_index(10.0))
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn clip_view(
     store: Rc<Store>,
@@ -165,8 +203,6 @@ pub fn clip_view(
     let store_for_axis = store.clone();
     let store_for_axis_leave = store.clone();
     let scroll_for_axis = scroll_state_xy.clone();
-    let store_for_left_trim = store.clone();
-    let store_for_right_trim = store.clone();
     let scroll_for_drag = scroll_state_xy.clone();
     let scroll_for_blade = scroll_for_drag.clone();
     let store_for_blade = store.clone();
@@ -271,58 +307,24 @@ pub fn clip_view(
         ),
     );
 
-    let left_handle = Box(Modifier::new()
-        .width(Dp(TRIM_HANDLE_WIDTH))
-        .height(Dp(clip_h))
-        .background(if is_selected {
-            colors::ACCENT_CYAN
-        } else {
-            colors::TRANSPARENT
-        })
-        .cursor(if locked {
-            CursorIcon::Default
-        } else {
-            CursorIcon::EwResize
-        })
-        .on_drag_start(move |_: DragStart| -> Option<DragPayload> {
-            if locked {
-                return None;
-            }
-            edge_drag_payload(&store_for_left_trim, clip_id, true)
-        })
-        .on_drag_end(move |_| {})
-        .absolute()
-        .offset(Some(Dp(0.0)), Some(Dp(0.0)), None, None)
-        .z_index(10.0));
-
-    let right_handle = Box(Modifier::new()
-        .width(Dp(TRIM_HANDLE_WIDTH))
-        .height(Dp(clip_h))
-        .background(if is_selected {
-            colors::ACCENT_CYAN
-        } else {
-            colors::TRANSPARENT
-        })
-        .cursor(if locked {
-            CursorIcon::Default
-        } else {
-            CursorIcon::EwResize
-        })
-        .on_drag_start(move |_: DragStart| -> Option<DragPayload> {
-            if locked {
-                return None;
-            }
-            edge_drag_payload(&store_for_right_trim, clip_id, false)
-        })
-        .on_drag_end(move |_| {})
-        .absolute()
-        .offset(
-            Some(Dp(render_w - TRIM_HANDLE_WIDTH)),
-            Some(Dp(0.0)),
-            None,
-            None,
-        )
-        .z_index(10.0));
+    let left_handle = trim_handle(
+        &store,
+        clip_id,
+        clip_h,
+        true,
+        Dp(0.0),
+        locked,
+        is_selected,
+    );
+    let right_handle = trim_handle(
+        &store,
+        clip_id,
+        clip_h,
+        false,
+        Dp(render_w - TRIM_HANDLE_WIDTH),
+        locked,
+        is_selected,
+    );
 
     let mut stack_children: Vec<View> = vec![body, left_handle, right_handle];
 

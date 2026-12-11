@@ -35,13 +35,6 @@ const SUBJECT_MODEL_URL: &str =
 const SUBJECT_MODEL_SHA256: &str =
     "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8";
 const SUBJECT_MODEL_SIZE: u64 = 4_574_861;
-const VOICE_MODEL_ID: &str = "htdemucs";
-const VOICE_MODEL_FILE: &str = "htdemucs.onnx";
-const VOICE_MODEL_URL: &str =
-    "https://huggingface.co/StemSplitio/htdemucs-onnx/resolve/main/htdemucs.onnx";
-const VOICE_MODEL_SHA256: &str =
-    "68d0bf16428ef66e692cdff8a9ccf28f1ef3f69440d57e58605a4cc55fcc5e74";
-const VOICE_MODEL_SIZE: u64 = 316_446_953;
 
 fn video_ext(name: &str) -> bool {
     ["mp4", "mkv", "webm", "mov", "avi"]
@@ -92,11 +85,6 @@ enum SubjectMsg {
     Failed(String),
 }
 
-enum VoiceMsg {
-    Ready,
-    Failed(String),
-}
-
 enum TemplateMsg {
     Listed(Vec<String>),
     Saved(String),
@@ -126,9 +114,7 @@ pub struct WasmBackend {
     subject_model: u8,
     subject_tx: flume::Sender<SubjectMsg>,
     subject_rx: flume::Receiver<SubjectMsg>,
-    voice_model: u8,
-    voice_tx: flume::Sender<VoiceMsg>,
-    voice_rx: flume::Receiver<VoiceMsg>,
+    voice_checked: bool,
     sounds_tx: flume::Sender<SoundsMsg>,
     sounds_rx: flume::Receiver<SoundsMsg>,
     tts_tx: flume::Sender<TtsMsg>,
@@ -147,7 +133,6 @@ impl WasmBackend {
         let (sounds_tx, sounds_rx) = flume::unbounded();
         let (tts_tx, tts_rx) = flume::unbounded();
         let (subject_tx, subject_rx) = flume::unbounded();
-        let (voice_tx, voice_rx) = flume::unbounded();
         Self {
             editor: None,
             assets: HashMap::new(),
@@ -167,9 +152,7 @@ impl WasmBackend {
             subject_model: 0,
             subject_tx,
             subject_rx,
-            voice_model: 0,
-            voice_tx,
-            voice_rx,
+            voice_checked: false,
             sounds_tx,
             sounds_rx,
             tts_tx,
@@ -209,21 +192,6 @@ impl WasmBackend {
             }
         }
         self.ensure_subject_model();
-        while let Ok(msg) = self.voice_rx.try_recv() {
-            match msg {
-                VoiceMsg::Ready => {
-                    self.voice_model = 2;
-                    store
-                        .state
-                        .status_msg
-                        .set("Voice isolation ready".to_string());
-                }
-                VoiceMsg::Failed(message) => {
-                    self.voice_model = 3;
-                    store.state.status_msg.set(message);
-                }
-            }
-        }
         self.ensure_voice_model();
         if let Ok(data) = self.restore_rx.try_recv() {
             self.open_json(store, "autosave".to_string(), &data);
@@ -1450,12 +1418,12 @@ impl WasmBackend {
     }
 
     fn ensure_voice_model(&mut self) {
-        if self.voice_model != 0 || !self.has_voice_isolate() {
+        if self.voice_checked || !self.has_voice_isolate() {
             return;
         }
+        self.voice_checked = true;
         if miniter_media_native::voice_model_ready() {
             self.install_voice_separator();
-            self.voice_model = 2;
             return;
         }
         // Tract cannot build the 316MB separation graph within wasm worker
@@ -1463,7 +1431,6 @@ impl WasmBackend {
         // wedges input. Keep the web build on the passthrough path (the
         // engine leaves audio untouched with no separator installed) until
         // the graph fits; desktop registers the same model natively.
-        self.voice_model = 2;
         let _ =
             self.status_tx
                 .send("Voice isolation isn't available in the web build yet".to_string());

@@ -286,18 +286,18 @@ fn asset_item(asset: &Asset, idx: usize, store: Rc<Store>) -> View {
         AssetType::Sequence => (Icons::burst_mode, "Sequence", th.secondary),
     };
 
-    let status_label = match &asset.status {
-        snapshort_usecases::AssetStatus::Pending => "Pending".to_string(),
+    let (status_label, status_progress) = match &asset.status {
+        snapshort_usecases::AssetStatus::Pending => ("Pending".to_string(), None),
         snapshort_usecases::AssetStatus::Analyzing { progress } => {
-            format!("Analyzing {progress}%")
+            (format!("Analyzing {progress}%"), Some(*progress as f32 / 100.0))
         }
-        snapshort_usecases::AssetStatus::Ready => "Ready".to_string(),
+        snapshort_usecases::AssetStatus::Ready => ("Ready".to_string(), None),
         snapshort_usecases::AssetStatus::ProxyGenerating { progress } => {
-            format!("Proxy {progress}%")
+            (format!("Proxy {progress}%"), Some(*progress as f32 / 100.0))
         }
-        snapshort_usecases::AssetStatus::ProxyReady => "Proxy Ready".to_string(),
-        snapshort_usecases::AssetStatus::Offline => "Offline".to_string(),
-        snapshort_usecases::AssetStatus::Error(e) => format!("Error: {e}"),
+        snapshort_usecases::AssetStatus::ProxyReady => ("Proxy Ready".to_string(), None),
+        snapshort_usecases::AssetStatus::Offline => ("Offline".to_string(), None),
+        snapshort_usecases::AssetStatus::Error(e) => (format!("Error: {e}"), None),
     };
 
     let duration = asset
@@ -374,7 +374,7 @@ fn asset_item(asset: &Asset, idx: usize, store: Rc<Store>) -> View {
                     .size(Sp(10.0))
                     .color(th.on_surface_variant)
                     .single_line(),
-                status_widget(&asset.status, &status_label, th),
+                status_widget(&asset.status, &status_label, status_progress, th),
             )),
             Box(Modifier::new().height(Dp(3.0))),
             Row(Modifier::new().fill_max_width().align_items(repose_core::AlignItems::CENTER).gap(Dp(6.0))).child(vec![
@@ -525,13 +525,18 @@ fn chip(label: &str, fg: Color, bg: Color) -> View {
     .child(Text(label).size(Sp(10.0)).color(fg))
 }
 
-fn status_widget(status: &snapshort_usecases::AssetStatus, label: &str, th: repose_core::Theme) -> View {
-    match status {
-        snapshort_usecases::AssetStatus::Analyzing { progress } => {
+fn status_widget(
+    status: &snapshort_usecases::AssetStatus,
+    label: &str,
+    progress: Option<f32>,
+    th: repose_core::Theme,
+) -> View {
+    match (status, progress) {
+        (_, Some(progress)) => {
             Column(Modifier::new().width(Dp(80.0)).gap(Dp(2.0))).child((
                 Text(label).size(Sp(9.0)).color(th.on_surface_variant),
                 material3::LinearProgressIndicator(
-                    Some(*progress as f32 / 100.0),
+                    Some(progress),
                     material3::LinearProgressIndicatorConfig {
                         modifier: Modifier::new().height(Dp(4.0)).fill_max_width(),
                         ..Default::default()
@@ -539,7 +544,7 @@ fn status_widget(status: &snapshort_usecases::AssetStatus, label: &str, th: repo
                 ),
             ))
         }
-        snapshort_usecases::AssetStatus::Offline => {
+        (snapshort_usecases::AssetStatus::Offline, None) => {
             chip(label, th.on_error_container, th.error_container)
         }
         _ => chip(label, th.on_surface_variant, th.surface_variant),

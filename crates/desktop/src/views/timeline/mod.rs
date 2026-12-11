@@ -310,12 +310,14 @@ fn playhead_overlay(store: Rc<Store>, scale: TimelineScale, scroll_dp: f32) -> V
 /// Preview Axis hover line (cyan), shown while hovering the ruler/lanes
 /// with Preview Axis on. The playhead itself does not move.
 fn axis_overlay(store: Rc<Store>, scale: TimelineScale, scroll_dp: f32) -> View {
-    let Some(axis_us) = store.state.preview_axis_us.get() else {
+    let axis_us = store
+        .state
+        .preview_axis_us
+        .get()
+        .filter(|_| store.state.preview_axis.get());
+    let Some(axis_us) = axis_us else {
         return Box(Modifier::new().width(Dp(1.0)).height(Dp(1.0)).hit_passthrough());
     };
-    if !store.state.preview_axis.get() {
-        return Box(Modifier::new().width(Dp(1.0)).height(Dp(1.0)).hit_passthrough());
-    }
     let x = scale.us_to_x(axis_us) - scroll_dp;
     Box(Modifier::new()
         .width(Dp(2.0))
@@ -334,7 +336,7 @@ fn snap_guide_overlay(store: Rc<Store>, scale: TimelineScale, scroll_dp: f32) ->
         return Box(Modifier::new().width(Dp(1.0)).height(Dp(1.0)).hit_passthrough());
     };
 
-    let x = scale.timestamp_to_x(guide_us) - scroll_dp;
+    let x = scale.us_to_x(guide_us.0) - scroll_dp;
 
     repose_canvas::Canvas(
         Modifier::new()

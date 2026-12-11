@@ -56,10 +56,6 @@ impl TimelineScale {
         }
     }
 
-    pub fn timestamp_to_x(self, timestamp: Timestamp) -> f32 {
-        timestamp.0.max(0) as f32 * self.dp_per_us
-    }
-
     pub fn us_to_x(self, timestamp_us: i64) -> f32 {
         timestamp_us.max(0) as f32 * self.dp_per_us
     }
