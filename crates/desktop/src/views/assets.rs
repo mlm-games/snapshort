@@ -54,7 +54,7 @@ pub fn assets_panel(store: Rc<Store>) -> View {
                     top: Dp(0.0),
                     bottom: Dp(0.0),
                 }),
-            "Search assets…",
+            "Search…",
             TextFieldConfig {
                 on_change: Some(Rc::new({
                     let store = store.clone();
@@ -200,7 +200,7 @@ pub fn assets_panel(store: Rc<Store>) -> View {
             Default::default(),
             move || Text("Import Media"),
         ),
-        Text("Tip: drag assets into the timeline")
+        Text("Drag files to timeline")
             .size(Sp(11.0))
             .color(th.on_surface_variant)
             .single_line()
@@ -326,7 +326,7 @@ fn asset_item(asset: &Asset, idx: usize, store: Rc<Store>) -> View {
         Modifier::new()
             .key(idx as u64)
             .fill_max_width()
-            .height(Dp(60.0))
+            .height(Dp(68.0))
             .padding_values(repose_core::PaddingValues {
                 left: Dp(8.0),
                 right: Dp(8.0),
@@ -365,14 +365,13 @@ fn asset_item(asset: &Asset, idx: usize, store: Rc<Store>) -> View {
                     .size(Sp(10.0))
                     .color(th.on_surface_variant)
                     .single_line(),
-            )),
-            Box(Modifier::new().height(Dp(4.0))),
-            Row(Modifier::new().align_items(repose_core::AlignItems::CENTER).gap(Dp(6.0))).child((
-                chip(type_label, type_tint, type_tint.with_alpha(24)),
                 status_widget(&asset.status, &status_label, th),
             )),
-        )),
-        Row(Modifier::new().align_items(repose_core::AlignItems::CENTER).gap(Dp(2.0))).child(vec![
+            Box(Modifier::new().height(Dp(3.0))),
+            Row(Modifier::new().fill_max_width().align_items(repose_core::AlignItems::CENTER).gap(Dp(6.0))).child(vec![
+                chip(type_label, type_tint, type_tint.with_alpha(24)),
+                Box(Modifier::new().flex_grow(1.0)),
+                Row(Modifier::new().align_items(repose_core::AlignItems::CENTER).gap(Dp(2.0))).child(vec![
             {
                 let is_ready = asset.media_info.is_some();
                 let add_btn = if is_ready {
@@ -494,7 +493,9 @@ fn asset_item(asset: &Asset, idx: usize, store: Rc<Store>) -> View {
                 },
             ),
             relink_button(asset, store.clone()),
-        ]),
+                ]),
+            ]),
+        )),
     ]);
 
     let captured_asset_id = asset.id;

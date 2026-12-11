@@ -446,14 +446,14 @@ fn program_monitor_content(store: Rc<Store>) -> View {
                 Column(
                     Modifier::new()
                         .fill_max_size()
-                        .padding(Dp(24.0))
+                        .padding(Dp(16.0))
                         .align_items(repose_core::AlignItems::CENTER)
                         .justify_content(repose_core::AlignContent::CENTER)
-                        .gap(Dp(8.0)),
+                        .gap(Dp(6.0)),
                 )
                 .child((
                     Icon(Icons::visibility_off)
-                        .size(Sp(36.0))
+                        .size(Sp(28.0))
                         .color(th.on_surface_variant.with_alpha(140)),
                     Text("No preview yet")
                         .size(th.typography.title_small)
@@ -465,7 +465,7 @@ fn program_monitor_content(store: Rc<Store>) -> View {
                     })
                     .size(th.typography.body_small)
                     .color(th.on_surface_variant.with_alpha(160))
-                    .max_lines(3)
+                    .max_lines(2)
                     .text_align(repose_core::text::TextAlign::Center),
                 ))
             }),
@@ -725,9 +725,11 @@ fn source_monitor_content(store: Rc<Store>) -> View {
                             .source_position_us
                             .set((v * 1_000_000.0) as i64);
                     },
-                    Default::default(),
-                )
-                .modifier(Modifier::new().flex_grow(1.0)),
+                    material3::SliderConfig {
+                        modifier: Modifier::new().flex_grow(1.0),
+                        ..Default::default()
+                    },
+                ),
             )),
             Row(Modifier::new().fill_max_width().justify_content(repose_core::AlignContent::END)).child((
                 material3::TextButton(
@@ -858,9 +860,11 @@ fn keyframes_panel_content(store: Rc<Store>) -> View {
                                 },
                             );
                         },
-                        Default::default(),
-                    )
-                    .modifier(Modifier::new().flex_grow(1.0)),
+                        material3::SliderConfig {
+                            modifier: Modifier::new().flex_grow(1.0),
+                            ..Default::default()
+                        },
+                    ),
                     material3::IconButton(
                         Icon(Icons::close).size(Sp(14.0)),
                         move || {
@@ -2083,9 +2087,11 @@ fn speed_panel_content(store: Rc<Store>) -> View {
                             );
                         }
                     },
-                    Default::default(),
-                )
-                .modifier(Modifier::new().flex_grow(1.0)),
+                    material3::SliderConfig {
+                        modifier: Modifier::new().flex_grow(1.0),
+                        ..Default::default()
+                    },
+                ),
                 h_spacer(8.0),
                 Text(format!("{base_speed:.2}x"))
                     .size(th.typography.body_small)
@@ -4102,9 +4108,11 @@ fn export_panel_content(store: Rc<Store>) -> View {
                                 store.state.export_quality.set(preset);
                             }
                         },
-                        Default::default(),
-                    )
-                    .modifier(Modifier::new().height(Dp(28.0)).fill_max_width()),
+                        material3::SliderConfig {
+                            modifier: Modifier::new().height(Dp(28.0)).fill_max_width(),
+                            ..Default::default()
+                        },
+                    ),
                 )),
             ),
             v_spacer(12.0),

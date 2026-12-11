@@ -537,13 +537,13 @@ fn tools_row(store: Rc<Store>) -> View {
                 move |value| store.state.timeline_zoom.set(value)
             },
             material3::SliderConfig {
+                modifier: Modifier::new().width(Dp(96.0)).height(Dp(28.0)),
                 active_track_color: th.primary,
                 inactive_track_color: th.surface_container_highest,
                 thumb_color: th.primary,
                 ..Default::default()
             },
-        )
-        .modifier(Modifier::new().width(Dp(96.0)).height(Dp(28.0))),
+        ),
     ])
 }
 

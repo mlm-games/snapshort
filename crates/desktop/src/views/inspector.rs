@@ -125,13 +125,13 @@ fn slider_row(
             step,
             on_change,
             material3::SliderConfig {
+                modifier: Modifier::new().fill_max_width().height(Dp(28.0)),
                 active_track_color: th.primary,
                 inactive_track_color: th.surface_container_highest,
                 thumb_color: th.primary,
                 ..Default::default()
             },
-        )
-        .modifier(Modifier::new().fill_max_width().height(Dp(28.0))),
+        ),
     ))
 }
 
@@ -181,13 +181,13 @@ fn slider_row_with_kf(
             step,
             on_change,
             material3::SliderConfig {
+                modifier: Modifier::new().fill_max_width().height(Dp(28.0)),
                 active_track_color: th.primary,
                 inactive_track_color: th.surface_container_highest,
                 thumb_color: th.primary,
                 ..Default::default()
             },
-        )
-        .modifier(Modifier::new().fill_max_width().height(Dp(28.0))),
+        ),
     ))
 }
 
