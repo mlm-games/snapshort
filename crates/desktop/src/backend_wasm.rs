@@ -1382,7 +1382,12 @@ impl WasmBackend {
                         if video
                             .filters
                             .iter()
-                            .any(|effect| matches!(effect.filter, VideoFilter::SubjectBlur { .. }))
+                            .any(|effect| {
+                                matches!(
+                                    effect.filter,
+                                    VideoFilter::SubjectBlur { .. } | VideoFilter::SubjectCutout { .. }
+                                )
+                            })
                 )
             })
     }
