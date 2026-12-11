@@ -2654,72 +2654,6 @@ fn text_position_grid(
     children.push(v_spacer(4.0));
     children.push(Text("Position Preset").size(Sp(11.0)).color(th.on_surface_variant));
 
-    let mut grid_children: Vec<View> = Vec::new();
-    for &(px, py, icon) in &positions {
-        let selected = (style.position_x - px).abs() < 0.04 && (style.position_y - py).abs() < 0.04;
-        let store = store.clone();
-        let cid = clip_id;
-        let s = style.clone();
-        grid_children.push(
-            if selected {
-                material3::FilledTonalButton(
-                    Modifier::new().size(Dp(22.0), Dp(22.0)),
-                    move || {},
-                    Default::default(),
-                    move || Icon(icon).size(Sp(11.0)).color(th.on_primary_container),
-                )
-            } else {
-                material3::TextButton(
-                    Modifier::new().size(Dp(22.0), Dp(22.0)),
-                    {
-                        let store = store.clone();
-                        let cid = clip_id;
-                        let s = style.clone();
-                        move || {
-                            let mut new_style = s.clone();
-                            new_style.position_x = px;
-                            new_style.position_y = py;
-                            store.dispatch_edit(EditCommand::UpdateTextStyle {
-                                clip_id: cid,
-                                style: new_style,
-                            });
-                        }
-                    },
-                    Default::default(),
-                    move || Icon(icon).size(Sp(11.0)).color(th.on_surface_variant),
-                )
-            },
-        );
-    }
-
-    children.push(Row(Modifier::new()
-        .fill_max_width()
-        .align_items(AlignItems::CENTER))
-    .child({
-        let mut cells: Vec<View> = Vec::new();
-        for (i, cell) in grid_children.into_iter().enumerate() {
-            if i > 0 && i % 3 == 0 {
-                cells.push(Box(Modifier::new().width(Dp(9999.0)).height(Dp(0.0))));
-            }
-            if i > 0 && i % 3 != 0 {
-                cells.push(h_spacer(4.0));
-            }
-            cells.push(cell);
-        }
-        let rows: Vec<View> = cells.split_off(0);
-        Column(Modifier::new().fill_max_width()).child(rows)
-    }));
-
-    // Actually, let's do this properly as a 3x3 grid
-    // Clear and rebuild
-    children.pop(); // remove the incorrect row
-    children.pop(); // remove the row above it
-    children.pop(); // remove the spacer
-
-    // Redo properly
-    children.push(v_spacer(4.0));
-    children.push(Text("Position Preset").size(Sp(11.0)).color(th.on_surface_variant));
-
     for row in 0..3 {
         let mut row_children: Vec<View> = Vec::new();
         for col in 0..3 {
@@ -2735,7 +2669,7 @@ fn text_position_grid(
                         Modifier::new().size(Dp(24.0), Dp(24.0)),
                         move || {},
                         Default::default(),
-                        move || Text(sym).size(Sp(11.0)),
+                        move || Icon(sym).size(Sp(11.0)).color(th.on_primary_container),
                     ),
                 );
             } else {
@@ -2757,7 +2691,7 @@ fn text_position_grid(
                             }
                         },
                         Default::default(),
-                        move || Text(sym).size(Sp(11.0)).color(th.on_surface_variant),
+                        move || Icon(sym).size(Sp(11.0)).color(th.on_surface_variant),
                     ),
                 );
             }
