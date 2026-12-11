@@ -31,14 +31,12 @@ pub fn assets_panel(store: Rc<Store>) -> View {
     let search = Row(
         Modifier::new()
             .fill_max_width()
-            .height(Dp(40.0))
             .background(th.surface)
-            .border(Dp(1.0), th.outline, Dp(0.0))
             .padding_values(repose_core::PaddingValues {
                 left: Dp(12.0),
                 right: Dp(12.0),
-                top: Dp(4.0),
-                bottom: Dp(4.0),
+                top: Dp(8.0),
+                bottom: Dp(6.0),
             })
             .align_items(repose_core::AlignItems::CENTER),
     )
@@ -69,28 +67,28 @@ pub fn assets_panel(store: Rc<Store>) -> View {
         )
     );
 
-    let header = Row(
+    let header = Column(
         Modifier::new()
             .fill_max_width()
-            .height(Dp(36.0))
             .background(th.surface)
             .padding_values(repose_core::PaddingValues {
                 left: Dp(12.0),
                 right: Dp(12.0),
                 top: Dp(8.0),
-                bottom: Dp(8.0),
+                bottom: Dp(6.0),
             })
-            .align_items(repose_core::AlignItems::CENTER),
+            .gap(Dp(2.0)),
     )
-    .child(vec![
-        Icon(Icons::movie).size(Sp(18.0)).color(th.primary),
-        Box(Modifier::new().width(Dp(8.0))),
-        Text("Assets").size(Sp(13.0)).color(th.on_surface),
-        Box(Modifier::new().flex_grow(1.0)),
-        Text(format!("{} items", assets.len()))
-            .size(Sp(11.0))
-            .color(th.on_surface_variant),
-        material3::TextButton(
+    .child((
+        Row(Modifier::new().align_items(repose_core::AlignItems::CENTER).gap(Dp(8.0))).child((
+            Icon(Icons::movie).size(Sp(18.0)).color(th.primary),
+            Text("Assets").size(Sp(13.0)).color(th.on_surface),
+            Text(format!("· {} items", assets.len()))
+                .size(Sp(11.0))
+                .color(th.on_surface_variant)
+                .single_line(),
+        )),
+        Row(Modifier::new()).child(material3::TextButton(
             Modifier::new(),
             {
                 let store = store.clone();
@@ -103,7 +101,10 @@ pub fn assets_panel(store: Rc<Store>) -> View {
                     });
                 }
             },
-            Default::default(),
+            material3::ButtonConfig {
+                height: Dp(28.0),
+                ..Default::default()
+            },
             {
                 let label = if store.state.auto_proxy.get() {
                     "Auto-proxy on"
@@ -112,8 +113,8 @@ pub fn assets_panel(store: Rc<Store>) -> View {
                 };
                 move || Text(label).size(Sp(11.0))
             },
-        ),
-    ]);
+        )),
+    ));
 
     let filtered: Vec<&Asset> = if query.is_empty() {
         assets.iter().collect()
@@ -169,10 +170,9 @@ pub fn assets_panel(store: Rc<Store>) -> View {
         )
     };
 
-    let footer = Row(
+    let footer = Column(
         Modifier::new()
             .fill_max_width()
-            .height(Dp(56.0))
             .background(th.surface)
             .border(Dp(1.0), th.outline, Dp(0.0))
             .padding_values(repose_core::PaddingValues {
@@ -181,11 +181,11 @@ pub fn assets_panel(store: Rc<Store>) -> View {
                 top: Dp(10.0),
                 bottom: Dp(10.0),
             })
-            .align_items(repose_core::AlignItems::CENTER),
+            .gap(Dp(6.0)),
     )
     .child((
         material3::Button(
-            Modifier::new().width(Dp(180.0)),
+            Modifier::new().fill_max_width(),
             {
                 let store = store.clone();
                 move || {
@@ -200,10 +200,11 @@ pub fn assets_panel(store: Rc<Store>) -> View {
             Default::default(),
             move || Text("Import Media"),
         ),
-        Spacer().modifier(Modifier::new().flex_grow(1.0)),
         Text("Tip: drag assets into the timeline")
             .size(Sp(11.0))
-            .color(th.on_surface_variant),
+            .color(th.on_surface_variant)
+            .single_line()
+            .overflow_ellipsize(),
     ));
 
     Column(Modifier::new().fill_max_size().background(th.background)).child((
@@ -325,10 +326,10 @@ fn asset_item(asset: &Asset, idx: usize, store: Rc<Store>) -> View {
         Modifier::new()
             .key(idx as u64)
             .fill_max_width()
-            .height(Dp(56.0))
+            .height(Dp(60.0))
             .padding_values(repose_core::PaddingValues {
-                left: Dp(12.0),
-                right: Dp(12.0),
+                left: Dp(8.0),
+                right: Dp(8.0),
                 top: Dp(8.0),
                 bottom: Dp(8.0),
             })
@@ -344,28 +345,34 @@ fn asset_item(asset: &Asset, idx: usize, store: Rc<Store>) -> View {
     .child(vec![
         Box(
             Modifier::new()
-                .size(Dp(40.0), Dp(40.0))
+                .size(Dp(36.0), Dp(36.0))
                 .background(th.surface_variant)
                 .clip_rounded(Dp(10.0))
                 .align_items(repose_core::AlignItems::CENTER)
                 .justify_content(repose_core::AlignContent::CENTER),
         )
         .child(Icon(type_icon).size(Sp(20.0)).color(type_tint)),
-        Box(Modifier::new().width(Dp(10.0))),
+        Box(Modifier::new().width(Dp(8.0))),
         Column(Modifier::new().flex_grow(1.0)).child((
-            Text(asset.name.clone())
-                .size(Sp(12.0))
-                .color(th.on_surface)
-                .single_line()
-                .overflow_ellipsize(),
+            Row(Modifier::new().fill_max_width().align_items(repose_core::AlignItems::CENTER).gap(Dp(6.0))).child((
+                Text(asset.name.clone())
+                    .size(Sp(12.0))
+                    .color(th.on_surface)
+                    .single_line()
+                    .overflow_ellipsize()
+                    .modifier(Modifier::new().flex_grow(1.0)),
+                Text(duration.clone())
+                    .size(Sp(10.0))
+                    .color(th.on_surface_variant)
+                    .single_line(),
+            )),
             Box(Modifier::new().height(Dp(4.0))),
-            Row(Modifier::new().align_items(repose_core::AlignItems::CENTER).gap(Dp(8.0))).child((
+            Row(Modifier::new().align_items(repose_core::AlignItems::CENTER).gap(Dp(6.0))).child((
                 chip(type_label, type_tint, type_tint.with_alpha(24)),
-                chip(&duration, th.on_surface_variant, th.surface_variant),
                 status_widget(&asset.status, &status_label, th),
             )),
         )),
-        Row(Modifier::new().align_items(repose_core::AlignItems::CENTER).gap(Dp(4.0))).child(vec![
+        Row(Modifier::new().align_items(repose_core::AlignItems::CENTER).gap(Dp(2.0))).child(vec![
             {
                 let is_ready = asset.media_info.is_some();
                 let add_btn = if is_ready {
@@ -432,7 +439,11 @@ fn asset_item(asset: &Asset, idx: usize, store: Rc<Store>) -> View {
                                 store.add_clip_to_preferred_track(clip);
                             }
                         },
-                        Default::default(),
+                        material3::IconButtonConfig {
+                            container_size: Some(Dp(30.0)),
+                            shape_radius: Some(Dp(9.0)),
+                            ..Default::default()
+                        },
                     )
                 } else {
                     material3::IconButton(
@@ -443,7 +454,11 @@ fn asset_item(asset: &Asset, idx: usize, store: Rc<Store>) -> View {
                                 store.state.status_msg.set("Asset is still being analyzed".into());
                             }
                         },
-                        Default::default(),
+                        material3::IconButtonConfig {
+                            container_size: Some(Dp(30.0)),
+                            shape_radius: Some(Dp(9.0)),
+                            ..Default::default()
+                        },
                     )
                 };
                 add_btn
@@ -457,7 +472,11 @@ fn asset_item(asset: &Asset, idx: usize, store: Rc<Store>) -> View {
                         store.dispatch_asset(AssetCommand::GenerateProxy { asset_id });
                     }
                 },
-                Default::default(),
+                material3::IconButtonConfig {
+                    container_size: Some(Dp(30.0)),
+                    shape_radius: Some(Dp(9.0)),
+                    ..Default::default()
+                },
             ),
             material3::IconButton(
                 Icon(Icons::delete).size(Sp(16.0)),
@@ -468,7 +487,11 @@ fn asset_item(asset: &Asset, idx: usize, store: Rc<Store>) -> View {
                         store.dispatch_asset(AssetCommand::Delete { asset_id });
                     }
                 },
-                Default::default(),
+                material3::IconButtonConfig {
+                    container_size: Some(Dp(30.0)),
+                    shape_radius: Some(Dp(9.0)),
+                    ..Default::default()
+                },
             ),
             relink_button(asset, store.clone()),
         ]),
@@ -534,7 +557,11 @@ fn relink_button(asset: &Asset, store: Rc<Store>) -> View {
                 );
             }
         },
-        Default::default(),
+        material3::IconButtonConfig {
+            container_size: Some(Dp(30.0)),
+            shape_radius: Some(Dp(9.0)),
+            ..Default::default()
+        },
     )
 }
 

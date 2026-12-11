@@ -5,7 +5,8 @@ use miniter_domain::{ClipId, Timestamp};
 use miniter_usecases::EditCommand;
 use repose_core::prelude::theme;
 use repose_core::{
-    AlignItems, Color, Dp, JustifyContent, Modifier, PaddingValues, Sp, View, remember_with_key,
+    AlignItems, Color, Dp, FlexWrap, JustifyContent, Modifier, PaddingValues, Sp, View,
+    remember_with_key,
 };
 use repose_docking::{DockArea, DockCallbacks};
 use repose_material::Icon;
@@ -285,16 +286,16 @@ fn tools_row(store: Rc<Store>) -> View {
 
     Row(Modifier::new()
         .fill_max_width()
-        .height(Dp(48.0))
+        .flex_wrap(FlexWrap::Wrap)
         .background(th.surface_container_low)
         .padding_values(PaddingValues {
             left: Dp(12.0),
             right: Dp(12.0),
-            top: Dp(4.0),
-            bottom: Dp(4.0),
+            top: Dp(6.0),
+            bottom: Dp(6.0),
         })
         .align_items(AlignItems::CENTER)
-        .gap(Dp(8.0)))
+        .gap(Dp(6.0)))
     .child(vec![
         ToolIcon(
             "split",
@@ -535,9 +536,15 @@ fn tools_row(store: Rc<Store>) -> View {
                 let store = store.clone();
                 move |value| store.state.timeline_zoom.set(value)
             },
-            Default::default(),
+            material3::SliderConfig {
+                track_height: Dp(5.0),
+                active_track_color: th.primary,
+                inactive_track_color: th.surface_container_highest,
+                thumb_color: th.primary,
+                ..Default::default()
+            },
         )
-        .modifier(Modifier::new().width(Dp(120.0))),
+        .modifier(Modifier::new().width(Dp(96.0)).height(Dp(28.0))),
     ])
 }
 

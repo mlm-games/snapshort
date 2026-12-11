@@ -609,7 +609,14 @@ fn clip_thumbnails(store: Rc<Store>, clip: &Clip, width: f32, clip_h: f32) -> Vi
         let placeholder = Box(Modifier::new()
             .width(Dp(slot_width))
             .height(Dp(thumb_height))
-            .background(colors::BG_DARK));
+            .background(colors::BG_DARK)
+            .align_items(repose_core::AlignItems::CENTER)
+            .justify_content(repose_core::AlignContent::CENTER))
+        .child(
+            IconView(Icons::movie)
+                .size(Sp(14.0))
+                .color(colors::TEXT_DISABLED.with_alpha(160)),
+        );
 
         if let Some(handle) = cached {
             children.push(

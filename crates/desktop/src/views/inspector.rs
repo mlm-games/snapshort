@@ -119,8 +119,20 @@ fn slider_row(
             Box(Modifier::new().flex_grow(1.0)),
             Text(display_val).size(Sp(10.0)).color(th.on_surface),
         )),
-        material3::Slider(value, (min, max), step, on_change, Default::default())
-            .modifier(Modifier::new().fill_max_width().height(Dp(20.0))),
+        material3::Slider(
+            value,
+            (min, max),
+            step,
+            on_change,
+            material3::SliderConfig {
+                track_height: Dp(6.0),
+                active_track_color: th.primary,
+                inactive_track_color: th.surface_container_highest,
+                thumb_color: th.primary,
+                ..Default::default()
+            },
+        )
+        .modifier(Modifier::new().fill_max_width().height(Dp(28.0))),
     ))
 }
 
@@ -155,13 +167,29 @@ fn slider_row_with_kf(
                     .size(Sp(12.0))
                     .color(if has_kf { th.primary } else { th.on_surface_variant }),
                 on_kf_toggle,
-                Default::default(),
+                material3::IconButtonConfig {
+                    container_size: Some(Dp(28.0)),
+                    shape_radius: Some(Dp(8.0)),
+                    ..Default::default()
+                },
             ),
             h_spacer(4.0),
             Text(display_val).size(Sp(10.0)).color(th.on_surface),
         )),
-        material3::Slider(value, (min, max), step, on_change, Default::default())
-            .modifier(Modifier::new().fill_max_width().height(Dp(20.0))),
+        material3::Slider(
+            value,
+            (min, max),
+            step,
+            on_change,
+            material3::SliderConfig {
+                track_height: Dp(6.0),
+                active_track_color: th.primary,
+                inactive_track_color: th.surface_container_highest,
+                thumb_color: th.primary,
+                ..Default::default()
+            },
+        )
+        .modifier(Modifier::new().fill_max_width().height(Dp(28.0))),
     ))
 }
 
@@ -835,11 +863,11 @@ fn asset_inspector(asset: &snapshort_usecases::Asset) -> View {
 fn clip_inspector(store: Rc<Store>, clip: &Clip, track: &Track) -> View {
     let th = theme();
     let track_label = match track.kind {
-        miniter_domain::TrackKind::Video => "V",
-        miniter_domain::TrackKind::Audio => "A",
-        miniter_domain::TrackKind::Text => "T",
-        miniter_domain::TrackKind::Subtitle => "S",
-        _ => "?",
+        miniter_domain::TrackKind::Video => "Video",
+        miniter_domain::TrackKind::Audio => "Audio",
+        miniter_domain::TrackKind::Text => "Text",
+        miniter_domain::TrackKind::Subtitle => "Subtitle",
+        _ => "Unknown",
     };
 
     let name = clip_name(clip);

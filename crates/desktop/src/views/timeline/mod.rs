@@ -392,7 +392,7 @@ fn meter_pane(store: Rc<Store>) -> View {
         format!("{:.0} dB", peak_db(left.max(right)))
     };
     Column(Modifier::new()
-        .width(Dp(56.0))
+        .width(Dp(64.0))
         .fill_max_height()
         .background(colors::BG_PANEL)
         .border(Dp(1.0), colors::BORDER, Dp(0.0)))
@@ -452,14 +452,18 @@ fn meter_pane(store: Rc<Store>) -> View {
                     }
                 }
                 for (label, f) in [("0", 1.0f32), ("-18", 0.7), ("-60", 0.0)] {
+                    let ly = if f >= 1.0 {
+                        y_top + 14.0
+                    } else if f <= 0.0 {
+                        y_bot - 8.0
+                    } else {
+                        frac_y(f) - 4.0
+                    };
                     scope.draw_text(
                         label,
-                        repose_core::Vec2 {
-                            x: w * 0.66,
-                            y: frac_y(f) - 4.0,
-                        },
+                        repose_core::Vec2 { x: w * 0.64, y: ly },
                         th.on_surface_variant,
-                        repose_core::Px(16.0),
+                        repose_core::Px(14.0),
                     );
                 }
             },
@@ -467,6 +471,7 @@ fn meter_pane(store: Rc<Store>) -> View {
         Text(readout)
             .size(th.typography.label_small)
             .color(th.on_surface_variant)
+            .text_align(repose_core::text::TextAlign::Center)
             .modifier(Modifier::new().fill_max_width().height(Dp(18.0))),
     ))
 }

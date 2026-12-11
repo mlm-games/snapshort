@@ -348,6 +348,13 @@ fn program_monitor_content(store: Rc<Store>) -> View {
     let store_for_redo = store.clone();
     let last_render_plan = store.state.last_render_plan_summary.get();
     let preview_handle = store.state.preview_image_handle.get();
+    let preview_has_frame = store.state.preview_has_frame.get();
+    let has_clips = store
+        .state
+        .timeline
+        .get()
+        .map(|t| t.tracks.iter().any(|track| !track.clips.is_empty()))
+        .unwrap_or(false);
     let playback_state = store.state.playback_state.get();
     let can_undo = store.state.can_undo.get();
     let can_redo = store.state.can_redo.get();
@@ -426,7 +433,7 @@ fn program_monitor_content(store: Rc<Store>) -> View {
                 .clip_rounded(Dp(12.0))
                 .align_items(repose_core::AlignItems::CENTER)
                 .justify_content(repose_core::AlignContent::CENTER))
-            .child(
+            .child(if preview_has_frame {
                 Image(
                     Modifier::new()
                         .fill_max_width()
@@ -434,8 +441,34 @@ fn program_monitor_content(store: Rc<Store>) -> View {
                         .aspect_ratio(16.0 / 9.0),
                     preview_handle,
                 )
-                .image_fit(repose_core::ImageFit::Contain),
-            ),
+                .image_fit(repose_core::ImageFit::Contain)
+            } else {
+                Column(
+                    Modifier::new()
+                        .fill_max_size()
+                        .padding(Dp(24.0))
+                        .align_items(repose_core::AlignItems::CENTER)
+                        .justify_content(repose_core::AlignContent::CENTER)
+                        .gap(Dp(8.0)),
+                )
+                .child((
+                    Icon(Icons::visibility_off)
+                        .size(Sp(36.0))
+                        .color(th.on_surface_variant.with_alpha(140)),
+                    Text("No preview yet")
+                        .size(th.typography.title_small)
+                        .color(th.on_surface_variant),
+                    Text(if has_clips {
+                        "Import this project's media in this browser, then move the playhead."
+                    } else {
+                        "Add a clip to the timeline to see it here."
+                    })
+                    .size(th.typography.body_small)
+                    .color(th.on_surface_variant.with_alpha(160))
+                    .max_lines(3)
+                    .text_align(repose_core::text::TextAlign::Center),
+                ))
+            }),
             v_spacer(8.0),
             Row(Modifier::new()
                 .fill_max_width()

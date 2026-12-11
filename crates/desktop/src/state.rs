@@ -128,6 +128,7 @@ pub struct AppState {
     /// Auto-submit proxy jobs for qualifying video after analysis.
     pub auto_proxy: repose_core::signal::Signal<bool>,
     pub preview_image_handle: repose_core::signal::Signal<repose_core::ImageHandle>,
+    pub preview_has_frame: repose_core::signal::Signal<bool>,
     /// Last playhead position we requested a preview frame for, so the monitor
     /// doesn't re-request the same frame every render.
     pub last_requested_preview_us: repose_core::signal::Signal<Option<i64>>,
@@ -329,6 +330,7 @@ impl Store {
                 prefer_proxy: signal(true),
                 auto_proxy: signal(true),
                 preview_image_handle: signal(0),
+                preview_has_frame: signal(false),
                 last_requested_preview_us: signal(None),
                 playhead: signal(Timestamp::ZERO),
                 project_path: signal(None),
@@ -997,6 +999,7 @@ impl Store {
                 self.state.project_dirty.set(false);
                 self.suppress_dirty_once.set(true);
                 self.state.pending_clip_add.set(None);
+                self.state.preview_has_frame.set(false);
                 self.state.selected_clip_id.set(None);
                 self.state.selected_asset_id.set(None);
                 self.state.status_msg.set("Project initialized".into());
@@ -1008,6 +1011,7 @@ impl Store {
                 self.state.project.set(Some(project));
                 self.state.playhead.set(Timestamp::ZERO);
                 self.state.project_dirty.set(false);
+                self.state.preview_has_frame.set(false);
                 self.suppress_dirty_once.set(true);
                 self.state.timeline_markers.set(
                     timeline_markers
@@ -1157,6 +1161,7 @@ impl Store {
                             rgba.into_raw(),
                             true,
                         );
+                        self.state.preview_has_frame.set(true);
                         request_frame();
                     }
                 }
