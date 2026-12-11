@@ -2639,23 +2639,23 @@ fn text_position_grid(
     children: &mut Vec<View>,
 ) {
     let th = theme();
-    let positions: [(f32, f32, &str); 9] = [
-        (0.05, 0.05, "↖"),
-        (0.5, 0.05, "↑"),
-        (0.95, 0.05, "↗"),
-        (0.05, 0.5, "←"),
-        (0.5, 0.5, "•"),
-        (0.95, 0.5, "→"),
-        (0.05, 0.95, "↙"),
-        (0.5, 0.95, "↓"),
-        (0.95, 0.95, "↘"),
+    let positions: [(f32, f32, repose_material::Symbol); 9] = [
+        (0.05, 0.05, Icons::north_west),
+        (0.5, 0.05, Icons::arrow_upward),
+        (0.95, 0.05, Icons::north_east),
+        (0.05, 0.5, Icons::arrow_back),
+        (0.5, 0.5, Icons::adjust),
+        (0.95, 0.5, Icons::arrow_forward),
+        (0.05, 0.95, Icons::south_west),
+        (0.5, 0.95, Icons::arrow_downward),
+        (0.95, 0.95, Icons::south_east),
     ];
 
     children.push(v_spacer(4.0));
     children.push(Text("Position Preset").size(Sp(11.0)).color(th.on_surface_variant));
 
     let mut grid_children: Vec<View> = Vec::new();
-    for &(px, py, sym) in &positions {
+    for &(px, py, icon) in &positions {
         let selected = (style.position_x - px).abs() < 0.04 && (style.position_y - py).abs() < 0.04;
         let store = store.clone();
         let cid = clip_id;
@@ -2666,7 +2666,7 @@ fn text_position_grid(
                     Modifier::new().size(Dp(22.0), Dp(22.0)),
                     move || {},
                     Default::default(),
-                    move || Text(sym).size(Sp(10.0)),
+                    move || Icon(icon).size(Sp(11.0)).color(th.on_primary_container),
                 )
             } else {
                 material3::TextButton(
@@ -2686,7 +2686,7 @@ fn text_position_grid(
                         }
                     },
                     Default::default(),
-                    move || Text(sym).size(Sp(10.0)).color(th.on_surface_variant),
+                    move || Icon(icon).size(Sp(11.0)).color(th.on_surface_variant),
                 )
             },
         );

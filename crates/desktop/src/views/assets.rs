@@ -340,6 +340,15 @@ fn asset_item(asset: &Asset, idx: usize, store: Rc<Store>) -> View {
             .on_drag_start({
                 let asset_id = asset.id;
                 move |_| Some(as_drag_payload(AssetDragPayload { asset_id }))
+            })
+            .clickable()
+            .on_click({
+                let store = store.clone();
+                let asset_id = asset.id;
+                move || {
+                    store.state.selected_asset_id.set(Some(asset_id));
+                    store.state.selected_clip_id.set(None);
+                }
             }),
     )
     .child(vec![
@@ -498,11 +507,7 @@ fn asset_item(asset: &Asset, idx: usize, store: Rc<Store>) -> View {
         )),
     ]);
 
-    let captured_asset_id = asset.id;
-    row.modifier(Modifier::new().clickable().on_click(move || {
-        store.state.selected_asset_id.set(Some(captured_asset_id));
-        store.state.selected_clip_id.set(None);
-    }))
+    row
 }
 
 fn chip(label: &str, fg: Color, bg: Color) -> View {
@@ -525,8 +530,13 @@ fn status_widget(status: &snapshort_usecases::AssetStatus, label: &str, th: repo
         snapshort_usecases::AssetStatus::Analyzing { progress } => {
             Column(Modifier::new().width(Dp(80.0)).gap(Dp(2.0))).child((
                 Text(label).size(Sp(9.0)).color(th.on_surface_variant),
-                material3::LinearProgressIndicator(Some(*progress as f32 / 100.0), Default::default())
-                    .modifier(Modifier::new().height(Dp(4.0)).fill_max_width()),
+                material3::LinearProgressIndicator(
+                    Some(*progress as f32 / 100.0),
+                    material3::LinearProgressIndicatorConfig {
+                        modifier: Modifier::new().height(Dp(4.0)).fill_max_width(),
+                        ..Default::default()
+                    },
+                ),
             ))
         }
         snapshort_usecases::AssetStatus::Offline => {

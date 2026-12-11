@@ -284,7 +284,13 @@ fn playhead_overlay(store: Rc<Store>, scale: TimelineScale, scroll_dp: f32) -> V
     let playhead_x = scale.us_to_x(store.state.playhead.get().0) - scroll_dp;
 
     repose_canvas::Canvas(
-        Modifier::new().fill_max_height().width(Dp(2.0)),
+        Modifier::new()
+            .width(Dp(2.0))
+            .fill_max_height()
+            .absolute()
+            .offset(Some(Dp(playhead_x - 1.0)), Some(Dp(0.0)), None, None)
+            .z_index(90.0)
+            .hit_passthrough(),
         move |scope: &mut repose_canvas::DrawScope| {
             let height = scope.size.height;
             scope.draw_rect(
@@ -298,15 +304,6 @@ fn playhead_overlay(store: Rc<Store>, scale: TimelineScale, scroll_dp: f32) -> V
                 Px(0.0),
             );
         },
-    )
-    .modifier(
-        Modifier::new()
-            .width(Dp(2.0))
-            .fill_max_height()
-            .absolute()
-            .offset(Some(Dp(playhead_x - 1.0)), Some(Dp(0.0)), None, None)
-            .z_index(90.0)
-            .hit_passthrough(),
     )
 }
 
@@ -340,7 +337,13 @@ fn snap_guide_overlay(store: Rc<Store>, scale: TimelineScale, scroll_dp: f32) ->
     let x = scale.timestamp_to_x(guide_us) - scroll_dp;
 
     repose_canvas::Canvas(
-        Modifier::new().fill_max_height().width(Dp(1.0)),
+        Modifier::new()
+            .width(Dp(1.0))
+            .fill_max_height()
+            .absolute()
+            .offset(Some(Dp(x)), Some(Dp(0.0)), None, None)
+            .z_index(85.0)
+            .hit_passthrough(),
         move |scope: &mut repose_canvas::DrawScope| {
             let height = scope.size.height;
             // Dashed vertical line: 6px on, 4px off.
@@ -360,15 +363,6 @@ fn snap_guide_overlay(store: Rc<Store>, scale: TimelineScale, scroll_dp: f32) ->
                 y += 10.0;
             }
         },
-    )
-    .modifier(
-        Modifier::new()
-            .width(Dp(1.0))
-            .fill_max_height()
-            .absolute()
-            .offset(Some(Dp(x)), Some(Dp(0.0)), None, None)
-            .z_index(85.0)
-            .hit_passthrough(),
     )
 }
 

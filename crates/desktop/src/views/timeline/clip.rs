@@ -290,7 +290,10 @@ pub fn clip_view(
             }
             edge_drag_payload(&store_for_left_trim, clip_id, true)
         })
-        .on_drag_end(move |_| {}));
+        .on_drag_end(move |_| {})
+        .absolute()
+        .offset(Some(Dp(0.0)), Some(Dp(0.0)), None, None)
+        .z_index(10.0));
 
     let right_handle = Box(Modifier::new()
         .width(Dp(TRIM_HANDLE_WIDTH))
@@ -311,28 +314,17 @@ pub fn clip_view(
             }
             edge_drag_payload(&store_for_right_trim, clip_id, false)
         })
-        .on_drag_end(move |_| {}));
+        .on_drag_end(move |_| {})
+        .absolute()
+        .offset(
+            Some(Dp(render_w - TRIM_HANDLE_WIDTH)),
+            Some(Dp(0.0)),
+            None,
+            None,
+        )
+        .z_index(10.0));
 
-    let mut stack_children: Vec<View> = vec![
-        body,
-        left_handle.modifier(
-            Modifier::new()
-                .absolute()
-                .offset(Some(Dp(0.0)), Some(Dp(0.0)), None, None)
-                .z_index(10.0),
-        ),
-        right_handle.modifier(
-            Modifier::new()
-                .absolute()
-                .offset(
-                    Some(Dp(render_w - TRIM_HANDLE_WIDTH)),
-                    Some(Dp(0.0)),
-                    None,
-                    None,
-                )
-                .z_index(10.0),
-        ),
-    ];
+    let mut stack_children: Vec<View> = vec![body, left_handle, right_handle];
 
     if clip.transition_in.is_some() {
         stack_children.push(transition_indicator(render_w, clip_h, true));

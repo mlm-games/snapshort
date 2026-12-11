@@ -252,7 +252,13 @@ pub fn playhead_head_view(store: Rc<Store>, scale: TimelineScale) -> View {
     let x = scale.us_to_x(store.state.playhead.get().0);
 
     repose_canvas::Canvas(
-        Modifier::new().fill_max_height().width(Dp(10.0)),
+        Modifier::new()
+            .width(Dp(10.0))
+            .height(Dp(RULER_HEIGHT))
+            .absolute()
+            .offset(Some(Dp(x - 5.0)), Some(Dp(0.0)), None, None)
+            .z_index(100.0)
+            .hit_passthrough(),
         move |scope: &mut repose_canvas::DrawScope| {
             let height = scope.size.height;
             let width = scope.size.width;
@@ -283,15 +289,6 @@ pub fn playhead_head_view(store: Rc<Store>, scale: TimelineScale) -> View {
                 colors::PLAYHEAD,
             );
         },
-    )
-    .modifier(
-        Modifier::new()
-            .width(Dp(10.0))
-            .height(Dp(RULER_HEIGHT))
-            .absolute()
-            .offset(Some(Dp(x - 5.0)), Some(Dp(0.0)), None, None)
-            .z_index(100.0)
-            .hit_passthrough(),
     )
 }
 

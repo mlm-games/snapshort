@@ -110,6 +110,13 @@ impl Icons {
     pub const speed: Symbol = Symbol::new("speed", '\u{E9E4}');
     pub const arrow_upward: Symbol = Symbol::new("arrow_upward", '\u{E5D8}');
     pub const arrow_downward: Symbol = Symbol::new("arrow_downward", '\u{E5DB}');
+    pub const arrow_back: Symbol = Symbol::new("arrow_back", '\u{E5C4}');
+    pub const arrow_forward: Symbol = Symbol::new("arrow_forward", '\u{E5C8}');
+    pub const north_west: Symbol = Symbol::new("north_west", '\u{F1E2}');
+    pub const north_east: Symbol = Symbol::new("north_east", '\u{F1E1}');
+    pub const south_west: Symbol = Symbol::new("south_west", '\u{F1E5}');
+    pub const south_east: Symbol = Symbol::new("south_east", '\u{F1E4}');
+    pub const adjust: Symbol = Symbol::new("adjust", '\u{E39E}');
     pub const diamond: Symbol = Symbol::new("diamond", '\u{E19B}');
     pub const subtitle: Symbol = Symbol::new("subtitle", '\u{E061}');
     pub const text_fields: Symbol = Symbol::new("text_fields", '\u{E262}');
