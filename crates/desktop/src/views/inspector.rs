@@ -1,6 +1,7 @@
 use crate::state::Store;
 use miniter_domain::{
-    filter::AudioFilter, filter::VideoEffect, filter::VideoFilter, AudioClip, BlendMode, BlurKind,
+    filter::{AudioFilter, EqPreset, ReverbPreset}, filter::VideoEffect, filter::VideoFilter,
+    AudioClip, BlendMode, BlurKind,
     Clip, ClipId, ClipKind, Easing, Keyframe, KeyframeCurve, MaskComposition, MaskEffect, MaskMode,
     MaskOperation, MaskShape, MaskSource, MaskTransform, MediaDuration, SubtitleClip, TextAlignment,
     TextOverlay, TextStyle, Timestamp, Track, Transition, TransitionKind, VideoClip,
@@ -718,8 +719,51 @@ fn audio_filter_label(filter: &AudioFilter) -> &'static str {
         AudioFilter::Equalizer { .. } => "Equalizer",
         AudioFilter::Reverb { .. } => "Reverb",
         AudioFilter::Ducking { .. } => "Ducking",
+        AudioFilter::Denoise { .. } => "Denoise",
         _ => "Unknown",
     }
+}
+
+const EQ_PRESETS: &[(EqPreset, &str)] = &[
+    (EqPreset::Natural, "Natural"),
+    (EqPreset::Voice, "Voice"),
+    (EqPreset::BassBooster, "Bass Booster"),
+    (EqPreset::BassReducer, "Bass Reducer"),
+    (EqPreset::TrebleBooster, "Treble Booster"),
+    (EqPreset::TrebleReducer, "Treble Reducer"),
+    (EqPreset::Rock, "Rock"),
+    (EqPreset::Pop, "Pop"),
+    (EqPreset::Jazz, "Jazz"),
+    (EqPreset::HipHop, "Hip-Hop"),
+    (EqPreset::RnB, "RnB"),
+    (EqPreset::AmRadio, "Am Radio"),
+    (EqPreset::BgmMode, "BGM"),
+];
+
+const REVERB_PRESETS: &[(ReverbPreset, &str)] = &[
+    (ReverbPreset::Studio, "Studio"),
+    (ReverbPreset::Bathroom, "Bathroom"),
+    (ReverbPreset::Cathedral, "Cathedral"),
+    (ReverbPreset::Cave, "Cave"),
+    (ReverbPreset::Arena, "Arena"),
+    (ReverbPreset::Church, "Church"),
+    (ReverbPreset::ConcertHall, "Concert Hall"),
+    (ReverbPreset::EchoRoom, "Echo Room"),
+    (ReverbPreset::HallDelay, "Hall Delay"),
+    (ReverbPreset::SpringReverb, "Spring"),
+];
+
+fn preset_name<T: PartialEq>(list: &[(T, &str)], cur: T) -> &'static str {
+    list.iter()
+        .find(|(p, _)| *p == cur)
+        .map(|(_, n)| *n)
+        .unwrap_or("Natural")
+}
+
+fn preset_cycle<T: Copy + PartialEq>(list: &[(T, &str)], cur: T, dir: i32) -> T {
+    let idx = list.iter().position(|(p, _)| *p == cur).unwrap_or(0) as i32;
+    let next = (idx + dir).rem_euclid(list.len() as i32) as usize;
+    list[next].0
 }
 
 fn audio_filter_duration_us(filter: &AudioFilter) -> Option<i64> {
@@ -1585,6 +1629,7 @@ fn add_filter_dropdown(
         ("Grain", || VideoFilter::Grain { amount: 0.15, size: 2.0 }),
         ("Vignette", || VideoFilter::Vignette { amount: 0.5, radius: 0.6, softness: 0.4 }),
         ("Duotone", || VideoFilter::Duotone { dark: "FF1A1A3E".to_string(), light: "FFF2C14E".to_string() }),
+        ("Canvas Background", || VideoFilter::CanvasBackground { mode: Default::default(), color: "FF000000".to_string(), blur_radius: 24.0 }),
     ];
 
     children.push(
@@ -3014,6 +3059,8 @@ fn add_audio_filter_dropdown(
         ("Equalizer", || AudioFilter::Equalizer { preset: Default::default() }),
         ("Reverb", || AudioFilter::Reverb { preset: Default::default() }),
         ("Ducking", || AudioFilter::Ducking { amount: 0.5, release_ms: 300 }),
+        ("Denoise", || AudioFilter::Denoise { amount: 0.5 }),
+        ("Channel", || AudioFilter::Channel { index: 0 }),
     ];
     children.push(
         material3::TextButton(
@@ -3090,6 +3137,17 @@ fn audio_filter_row(
     } else {
         None
     };
+    let has_params = has_duration
+        || pan_value.is_some()
+        || matches!(
+            filter,
+            AudioFilter::Volume { .. }
+                | AudioFilter::Ducking { .. }
+                | AudioFilter::Denoise { .. }
+                | AudioFilter::Channel { .. }
+                | AudioFilter::Equalizer { .. }
+                | AudioFilter::Reverb { .. }
+        );
 
     children.push(
         Row(Modifier::new()
@@ -3097,7 +3155,7 @@ fn audio_filter_row(
             .height(Dp(26.0))
             .align_items(AlignItems::CENTER))
         .child(vec![
-            if has_duration || pan_value.is_some() {
+            if has_params {
                 let store = store.clone();
                 let ek = expand_key.clone();
                 Box(Modifier::new()
@@ -3153,6 +3211,180 @@ fn audio_filter_row(
                 });
             },
         )));
+    }
+
+    if expanded {
+        let params_box = |inner: View| {
+            Box(Modifier::new()
+                .fill_max_width()
+                .padding_values(PaddingValues { left: Dp(12.0), right: Dp(4.0), top: Dp(0.0), bottom: Dp(0.0) }))
+            .child(inner)
+        };
+        match filter {
+            AudioFilter::Volume { value } => {
+                let store_v = store.clone();
+                let value = *value;
+                children.push(params_box(slider_row(
+                    "Volume",
+                    value,
+                    0.0, 2.0, Some(0.01),
+                    |v| format!("{:.0}%", v * 100.0),
+                    move |v| {
+                        store_v.dispatch_edit_labeled("Volume", EditCommand::UpdateAudioFilter {
+                            clip_id,
+                            index: idx,
+                            filter: AudioFilter::Volume { value: v },
+                        });
+                    },
+                )));
+            }
+            AudioFilter::Ducking { amount, release_ms } => {
+                let store_d = store.clone();
+                let (amount, release_ms) = (*amount, *release_ms);
+                children.push(params_box(slider_row(
+                    "Duck amount",
+                    amount,
+                    0.0, 1.0, Some(0.05),
+                    |v| format!("{:.0}%", v * 100.0),
+                    move |v| {
+                        store_d.dispatch_edit_labeled("Ducking", EditCommand::UpdateAudioFilter {
+                            clip_id,
+                            index: idx,
+                            filter: AudioFilter::Ducking { amount: v, release_ms },
+                        });
+                    },
+                )));
+            }
+            AudioFilter::Denoise { amount } => {
+                let store_d = store.clone();
+                let amount = *amount;
+                children.push(params_box(slider_row(
+                    "Denoise",
+                    amount,
+                    0.0, 1.0, Some(0.05),
+                    |v| format!("{:.0}%", v * 100.0),
+                    move |v| {
+                        store_d.dispatch_edit_labeled("Denoise", EditCommand::UpdateAudioFilter {
+                            clip_id,
+                            index: idx,
+                            filter: AudioFilter::Denoise { amount: v },
+                        });
+                    },
+                )));
+            }
+            AudioFilter::Channel { index: channel } => {
+                let channel = *channel;
+                let store_prev = store.clone();
+                let store_next = store.clone();
+                children.push(params_box(
+                    Row(Modifier::new().fill_max_width().height(Dp(28.0)).align_items(AlignItems::CENTER))
+                    .child((
+                        Text("Channel").size(Sp(11.0)).color(th.on_surface_variant),
+                        Box(Modifier::new().flex_grow(1.0)),
+                        material3::TextButton(
+                            Modifier::new(),
+                            move || {
+                                store_prev.dispatch_edit_labeled("Channel", EditCommand::UpdateAudioFilter {
+                                    clip_id,
+                                    index: idx,
+                                    filter: AudioFilter::Channel { index: channel.saturating_sub(1) },
+                                });
+                            },
+                            Default::default(),
+                            || Text("-").size(Sp(13.0)),
+                        ),
+                        Text(format!("{channel}")).size(Sp(11.0)).color(th.on_surface),
+                        material3::TextButton(
+                            Modifier::new(),
+                            move || {
+                                store_next.dispatch_edit_labeled("Channel", EditCommand::UpdateAudioFilter {
+                                    clip_id,
+                                    index: idx,
+                                    filter: AudioFilter::Channel { index: (channel + 1).min(7) },
+                                });
+                            },
+                            Default::default(),
+                            || Text("+").size(Sp(13.0)),
+                        ),
+                    )),
+                ));
+            }
+            AudioFilter::Equalizer { preset } => {
+                let preset = *preset;
+                let store_prev = store.clone();
+                let store_next = store.clone();
+                children.push(params_box(
+                    Row(Modifier::new().fill_max_width().height(Dp(28.0)).align_items(AlignItems::CENTER))
+                    .child((
+                        Text("Preset").size(Sp(11.0)).color(th.on_surface_variant),
+                        Box(Modifier::new().flex_grow(1.0)),
+                        material3::TextButton(
+                            Modifier::new(),
+                            move || {
+                                store_prev.dispatch_edit_labeled("Equalizer preset", EditCommand::UpdateAudioFilter {
+                                    clip_id,
+                                    index: idx,
+                                    filter: AudioFilter::Equalizer { preset: preset_cycle(EQ_PRESETS, preset, -1) },
+                                });
+                            },
+                            Default::default(),
+                            || Text("<").size(Sp(13.0)),
+                        ),
+                        Text(preset_name(EQ_PRESETS, preset)).size(Sp(11.0)).color(th.on_surface),
+                        material3::TextButton(
+                            Modifier::new(),
+                            move || {
+                                store_next.dispatch_edit_labeled("Equalizer preset", EditCommand::UpdateAudioFilter {
+                                    clip_id,
+                                    index: idx,
+                                    filter: AudioFilter::Equalizer { preset: preset_cycle(EQ_PRESETS, preset, 1) },
+                                });
+                            },
+                            Default::default(),
+                            || Text(">").size(Sp(13.0)),
+                        ),
+                    )),
+                ));
+            }
+            AudioFilter::Reverb { preset } => {
+                let preset = *preset;
+                let store_prev = store.clone();
+                let store_next = store.clone();
+                children.push(params_box(
+                    Row(Modifier::new().fill_max_width().height(Dp(28.0)).align_items(AlignItems::CENTER))
+                    .child((
+                        Text("Preset").size(Sp(11.0)).color(th.on_surface_variant),
+                        Box(Modifier::new().flex_grow(1.0)),
+                        material3::TextButton(
+                            Modifier::new(),
+                            move || {
+                                store_prev.dispatch_edit_labeled("Reverb preset", EditCommand::UpdateAudioFilter {
+                                    clip_id,
+                                    index: idx,
+                                    filter: AudioFilter::Reverb { preset: preset_cycle(REVERB_PRESETS, preset, -1) },
+                                });
+                            },
+                            Default::default(),
+                            || Text("<").size(Sp(13.0)),
+                        ),
+                        Text(preset_name(REVERB_PRESETS, preset)).size(Sp(11.0)).color(th.on_surface),
+                        material3::TextButton(
+                            Modifier::new(),
+                            move || {
+                                store_next.dispatch_edit_labeled("Reverb preset", EditCommand::UpdateAudioFilter {
+                                    clip_id,
+                                    index: idx,
+                                    filter: AudioFilter::Reverb { preset: preset_cycle(REVERB_PRESETS, preset, 1) },
+                                });
+                            },
+                            Default::default(),
+                            || Text(">").size(Sp(13.0)),
+                        ),
+                    )),
+                ));
+            }
+            _ => {}
+        }
     }
 
     if expanded && has_duration {

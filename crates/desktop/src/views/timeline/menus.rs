@@ -1,7 +1,7 @@
 //! Popover context menus for tracks, clips, and the add-track row.
 
 use crate::state::{DiscardPending, Store};
-use miniter_domain::{Clip, Track, TrackId, TrackKind, ClipKind};
+use miniter_domain::{Clip, ClipId, Timeline, Track, TrackId, TrackKind, ClipKind};
 use miniter_usecases::EditCommand;
 use repose_core::{CursorIcon, Modifier, Vec2, View, prelude::theme};
 use repose_core::{Dp, Sp};
@@ -92,6 +92,91 @@ fn clip_reversed(clip: &Clip) -> bool {
             .any(|e| matches!(e.filter, VideoFilter::Reverse)),
         _ => false,
     }
+}
+
+fn joinable_right(timeline: &Timeline, clip_id: ClipId) -> Option<ClipId> {
+    let track = timeline
+        .tracks
+        .iter()
+        .find(|t| t.clips.iter().any(|c| c.id == clip_id))?;
+    let left = track.clips.iter().find(|c| c.id == clip_id)?;
+    let right = track
+        .clips
+        .iter()
+        .find(|c| c.timeline_start == left.timeline_end())?;
+    if right.speed != left.speed || !left.speed.is_finite() {
+        return None;
+    }
+    let continuous = if left.speed < 0.0 {
+        right.source_end == left.source_start
+    } else {
+        right.source_start == left.source_end
+    };
+    if !continuous {
+        return None;
+    }
+    let has_speed_keys = |c: &Clip| {
+        c.keyframes
+            .keyframes
+            .iter()
+            .any(|k| k.param == "speed")
+    };
+    if has_speed_keys(left) || has_speed_keys(right) {
+        return None;
+    }
+    Some(right.id)
+}
+
+fn join_action(store: &Store, clip_id: ClipId) {
+    let Some(timeline) = store.state.timeline.get() else {
+        return;
+    };
+    let Some(right_id) = joinable_right(&timeline, clip_id) else {
+        return;
+    };
+    let mut commands = vec![EditCommand::JoinClips {
+        left_id: clip_id,
+        right_id,
+    }];
+    if store.state.timeline_linkage.get() {
+        if let Some(twin_id) = super::geometry::linked_twin(&timeline, clip_id) {
+            if let Some(twin_right) = joinable_right(&timeline, twin_id) {
+                commands.push(EditCommand::JoinClips {
+                    left_id: twin_id,
+                    right_id: twin_right,
+                });
+            }
+        }
+    }
+    if commands.len() == 1 {
+        store.dispatch_edit(EditCommand::JoinClips {
+            left_id: clip_id,
+            right_id,
+        });
+    } else {
+        store.dispatch_edit(EditCommand::Batch {
+            label: "Join clips".into(),
+            commands,
+        });
+    }
+}
+
+fn join_menu_item(store: &Store, clip_id: ClipId) -> DropdownMenuEntry {
+    let enabled = store
+        .state
+        .timeline
+        .get()
+        .as_ref()
+        .map(|tl| joinable_right(tl, clip_id).is_some())
+        .unwrap_or(false);
+    DropdownMenuEntry::Item(
+        DropdownMenuItem::new("Join with Next Clip", {
+            let store = store.clone();
+            move || join_action(&store, clip_id)
+        })
+        .leading_icon(icon_view(Icons::layers))
+        .let_enabled(enabled),
+    )
 }
 
 fn freeze_menu_item(store: &Store) -> DropdownMenuEntry {
@@ -200,6 +285,8 @@ pub fn clip_menu_items(store: &Store, clip: &Clip, track_id: TrackId) -> Vec<Dro
         })
         .leading_icon(icon_view(Icons::layers)),
     ));
+
+    items.push(join_menu_item(store, clip_id));
 
     items.push(DropdownMenuEntry::Divider);
 
@@ -659,6 +746,7 @@ pub fn clip_top_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
             })
             .leading_icon(icon_view(Icons::layers)),
         ),
+        join_menu_item(store, clip_id),
         DropdownMenuEntry::Item(
             DropdownMenuItem::new("Freeze Frame at Playhead",
             {

@@ -13,7 +13,7 @@ use repose_ui::{
     BasicTextField, Box, Column, FlowRow, Image, ImageExt, Row, Text, TextFieldConfig,
     TextFieldState, TextStyle, ViewExt,
 };
-use miniter_domain::filter::{VideoEffect, VideoFilter};
+use miniter_domain::filter::{AudioFilter, EqPreset, ReverbPreset, VideoEffect, VideoFilter};
 use miniter_domain::{
     AudioClip, BlurKind, Clip, ClipId, ClipKind, MediaDuration, TextAlignment,
     TextStyle as DomainTextStyle, Timestamp, Transition, TransitionKind, VideoClip,
@@ -2496,6 +2496,10 @@ fn sticker_presets() -> Vec<(&'static str, &'static str, DomainTextStyle)> {
         ("Cross", "\u{2717}", styled("FFFF6B6B", 52.0, Some("99000000"))),
         ("Circle", "\u{25CF}", styled("FF4C9AFF", 48.0, None)),
         ("Diamond", "\u{25C6}", styled("FFB28DFF", 48.0, None)),
+        ("Square", "\u{25A0}", styled("FF6FE3B4", 48.0, None)),
+        ("Triangle", "\u{25B2}", styled("FFFFB020", 48.0, None)),
+        ("Plus", "\u{271A}", styled("FFFFFFFF", 52.0, Some("99000000"))),
+        ("Half Moon", "\u{25D0}", styled("FF9AD1FF", 48.0, None)),
         ("Fire", "\u{1F525}", styled("FFFFFFFF", 52.0, None)),
         ("Rocket", "\u{1F680}", styled("FFFFFFFF", 52.0, None)),
     ]
@@ -3299,6 +3303,7 @@ fn media_browser_content(store: Rc<Store>) -> View {
 struct EffectEntry {
     name: &'static str,
     icon: repose_material::Symbol,
+    make: fn() -> EffectKind,
 }
 
 struct EffectCategory {
@@ -3307,235 +3312,120 @@ struct EffectCategory {
     effects: &'static [EffectEntry],
 }
 
+enum EffectKind {
+    Video(VideoFilter),
+    Audio(AudioFilter),
+}
+
+fn e(name: &'static str, icon: repose_material::Symbol, make: fn() -> EffectKind) -> EffectEntry {
+    EffectEntry { name, icon, make }
+}
+
+fn v(f: VideoFilter) -> EffectKind {
+    EffectKind::Video(f)
+}
+
+fn a(f: AudioFilter) -> EffectKind {
+    EffectKind::Audio(f)
+}
+
 static EFFECTS: &[EffectCategory] = &[
     EffectCategory {
-        name: "Color Correction",
+        name: "Color",
         icon: Icons::tune,
         effects: &[
-            EffectEntry {
-                name: "Brightness / Contrast",
-                icon: Icons::tune,
-            },
-            EffectEntry {
-                name: "Color Balance",
-                icon: Icons::tune,
-            },
-            EffectEntry {
-                name: "Hue / Saturation",
-                icon: Icons::palette,
-            },
-            EffectEntry {
-                name: "Levels",
-                icon: Icons::tune,
-            },
-            EffectEntry {
-                name: "Curves",
-                icon: Icons::tune,
-            },
-            EffectEntry {
-                name: "LUT",
-                icon: Icons::auto_fix,
-            },
+            e("Brightness", Icons::tune, || v(VideoFilter::Brightness { value: 0.0 })),
+            e("Contrast", Icons::tune, || v(VideoFilter::Contrast { value: 1.0 })),
+            e("Saturation", Icons::tune, || v(VideoFilter::Saturation { value: 1.0 })),
+            e("Color Grade", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.0, saturation: 1.0, vibrance: 0.0, temperature: 0.0, tint: 0.0, exposure: 0.0, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
+            e("Grayscale", Icons::palette, || v(VideoFilter::Grayscale)),
+            e("Sepia", Icons::palette, || v(VideoFilter::Sepia)),
+            e("Hue", Icons::palette, || v(VideoFilter::Hue { degrees: 0.0 })),
+            e("Posterize", Icons::filter, || v(VideoFilter::Posterize { levels: 8.0 })),
+            e("Duotone", Icons::palette, || v(VideoFilter::Duotone { dark: "FF1A1A3E".to_string(), light: "FFF2C14E".to_string() })),
+            e("Film Grain", Icons::filter, || v(VideoFilter::Grain { amount: 0.15, size: 2.0 })),
+            e("Vignette", Icons::filter, || v(VideoFilter::Vignette { amount: 0.5, radius: 0.6, softness: 0.4 })),
+            e("Pixelate", Icons::filter, || v(VideoFilter::Mosaic { kind: Default::default(), size: 16.0 })),
+            e("LUT", Icons::auto_fix, || v(VideoFilter::Lut { path: String::new(), strength: 1.0 })),
+            e("Enhance", Icons::auto_fix, || v(VideoFilter::Enhance { brightness: 0.05, contrast: 1.08, saturation: 1.12, sharpness: 0.35 })),
         ],
     },
     EffectCategory {
         name: "Blur & Sharpen",
         icon: Icons::blur_on,
         effects: &[
-            EffectEntry {
-                name: "Gaussian Blur",
-                icon: Icons::blur_on,
-            },
-            EffectEntry {
-                name: "Box Blur",
-                icon: Icons::blur_on,
-            },
-            EffectEntry {
-                name: "Sharpen",
-                icon: Icons::blur_on,
-            },
-            EffectEntry {
-                name: "Unsharp Mask",
-                icon: Icons::blur_on,
-            },
+            e("Gaussian Blur", Icons::blur_on, || v(VideoFilter::Blur { radius: 6.0, kind: BlurKind::Gaussian, angle: 0.0 })),
+            e("Box Blur", Icons::blur_on, || v(VideoFilter::Blur { radius: 6.0, kind: BlurKind::Box, angle: 0.0 })),
+            e("Motion Blur", Icons::blur_on, || v(VideoFilter::Blur { radius: 6.0, kind: BlurKind::Motion, angle: 0.0 })),
+            e("Radial Blur", Icons::blur_on, || v(VideoFilter::Blur { radius: 6.0, kind: BlurKind::Radial, angle: 0.0 })),
+            e("Zoom Blur", Icons::blur_on, || v(VideoFilter::Blur { radius: 6.0, kind: BlurKind::Zoom, angle: 0.0 })),
+            e("Sharpen", Icons::blur_on, || v(VideoFilter::Sharpen { amount: 0.5 })),
+            e("Unsharp Mask", Icons::blur_on, || v(VideoFilter::Sharpen { amount: 1.0 })),
         ],
     },
     EffectCategory {
         name: "Transform",
         icon: Icons::transform,
         effects: &[
-            EffectEntry {
-                name: "Position & Scale",
-                icon: Icons::transform,
-            },
-            EffectEntry {
-                name: "Rotate",
-                icon: Icons::straighten,
-            },
-            EffectEntry {
-                name: "Crop",
-                icon: Icons::crop,
-            },
-            EffectEntry {
-                name: "Flip (Horizontal)",
-                icon: Icons::transform,
-            },
-            EffectEntry {
-                name: "Flip (Vertical)",
-                icon: Icons::transform,
-            },
+            e("Position & Scale", Icons::transform, || v(VideoFilter::Transform { scale: 1.0, scale_y: None, translate_x: 0.0, translate_y: 0.0, rotate: 0.0 })),
+            e("Rotate", Icons::straighten, || v(VideoFilter::Rotate { degrees: 0.0 })),
+            e("Crop", Icons::crop, || v(VideoFilter::Crop { left: 0.0, top: 0.0, right: 1.0, bottom: 1.0 })),
+            e("Flip (Horizontal)", Icons::transform, || v(VideoFilter::Flip { horizontal: true, vertical: false })),
+            e("Flip (Vertical)", Icons::transform, || v(VideoFilter::Flip { horizontal: false, vertical: true })),
+            e("Canvas Background", Icons::image, || v(VideoFilter::CanvasBackground { mode: Default::default(), color: "FF000000".to_string(), blur_radius: 24.0 })),
         ],
     },
     EffectCategory {
-        name: "Keying",
+        name: "Keying & Cutout",
         icon: Icons::layers,
         effects: &[
-            EffectEntry {
-                name: "Chroma Key (Green Screen)",
-                icon: Icons::layers,
-            },
-            EffectEntry {
-                name: "Luma Key",
-                icon: Icons::layers,
-            },
-            EffectEntry {
-                name: "Spill Suppression",
-                icon: Icons::layers,
-            },
+            e("Chroma Key", Icons::layers, || v(VideoFilter::ChromaKey { key_color: "FF00FF00".to_string(), tolerance: 0.25, softness: 0.1, spill: 0.0, spill_suppression: 0.0, choke: 0.0 })),
+            e("Background Blur", Icons::layers, || v(VideoFilter::BackgroundBlur { key_color: "FF00FF00".to_string(), tolerance: 0.25, softness: 0.1, radius: 12.0 })),
+            e("Subject Blur (ML)", Icons::layers, || v(VideoFilter::SubjectBlur { radius: 18.0, feather: 0.35 })),
+            e("Stabilize", Icons::layers, || v(VideoFilter::Stabilize { smoothness: 0.5, offsets: Vec::new() })),
         ],
     },
     EffectCategory {
-        name: "Stylize",
-        icon: Icons::auto_fix,
-        effects: &[
-            EffectEntry {
-                name: "Glow",
-                icon: Icons::flash_on,
-            },
-            EffectEntry {
-                name: "Sepia",
-                icon: Icons::palette,
-            },
-            EffectEntry {
-                name: "Pixelate",
-                icon: Icons::filter,
-            },
-            EffectEntry {
-                name: "Vignette",
-                icon: Icons::filter,
-            },
-        ],
-    },
-    EffectCategory {
-        name: "Audio EQ & Filters",
+        name: "Audio",
         icon: Icons::equalizer,
         effects: &[
-            EffectEntry {
-                name: "Parametric EQ",
-                icon: Icons::equalizer,
-            },
-            EffectEntry {
-                name: "High Pass Filter",
-                icon: Icons::equalizer,
-            },
-            EffectEntry {
-                name: "Low Pass Filter",
-                icon: Icons::equalizer,
-            },
-            EffectEntry {
-                name: "Band Pass Filter",
-                icon: Icons::equalizer,
-            },
-        ],
-    },
-    EffectCategory {
-        name: "Audio Dynamics",
-        icon: Icons::volume_up,
-        effects: &[
-            EffectEntry {
-                name: "Compressor",
-                icon: Icons::volume_up,
-            },
-            EffectEntry {
-                name: "Limiter",
-                icon: Icons::volume_up,
-            },
-            EffectEntry {
-                name: "Noise Gate",
-                icon: Icons::volume_up,
-            },
-            EffectEntry {
-                name: "Normalizer",
-                icon: Icons::volume_up,
-            },
-        ],
-    },
-    EffectCategory {
-        name: "Audio Time",
-        icon: Icons::music_video,
-        effects: &[
-            EffectEntry {
-                name: "Reverb",
-                icon: Icons::music_video,
-            },
-            EffectEntry {
-                name: "Delay / Echo",
-                icon: Icons::music_video,
-            },
-            EffectEntry {
-                name: "Pitch Shift",
-                icon: Icons::music_video,
-            },
-            EffectEntry {
-                name: "Speed Change",
-                icon: Icons::music_video,
-            },
+            e("Normalize", Icons::volume_up, || a(AudioFilter::Normalize)),
+            e("Denoise", Icons::volume_up, || a(AudioFilter::Denoise { amount: 0.5 })),
+            e("Ducking", Icons::volume_up, || a(AudioFilter::Ducking { amount: 0.5, release_ms: 300 })),
+            e("Fade In", Icons::volume_up, || a(AudioFilter::FadeIn { duration_us: 1_000_000 })),
+            e("Fade Out", Icons::volume_up, || a(AudioFilter::FadeOut { duration_us: 1_000_000 })),
+            e("Pan", Icons::volume_up, || a(AudioFilter::Pan { value: 0.0 })),
+            e("Reverse Audio", Icons::volume_up, || a(AudioFilter::Reverse)),
+            e("Volume", Icons::volume_up, || a(AudioFilter::Volume { value: 1.0 })),
+            e("EQ Natural", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::Natural })),
+            e("EQ Voice", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::Voice })),
+            e("EQ Bass Booster", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::BassBooster })),
+            e("EQ Treble Booster", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::TrebleBooster })),
+            e("EQ Rock", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::Rock })),
+            e("EQ Pop", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::Pop })),
+            e("EQ Jazz", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::Jazz })),
+            e("EQ Hip-Hop", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::HipHop })),
+            e("EQ RnB", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::RnB })),
+            e("EQ Am Radio", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::AmRadio })),
+            e("EQ BGM", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::BgmMode })),
+            e("Reverb Studio", Icons::music_video, || a(AudioFilter::Reverb { preset: ReverbPreset::Studio })),
+            e("Reverb Bathroom", Icons::music_video, || a(AudioFilter::Reverb { preset: ReverbPreset::Bathroom })),
+            e("Reverb Cathedral", Icons::music_video, || a(AudioFilter::Reverb { preset: ReverbPreset::Cathedral })),
+            e("Reverb Cave", Icons::music_video, || a(AudioFilter::Reverb { preset: ReverbPreset::Cave })),
+            e("Reverb Arena", Icons::music_video, || a(AudioFilter::Reverb { preset: ReverbPreset::Arena })),
+            e("Reverb Church", Icons::music_video, || a(AudioFilter::Reverb { preset: ReverbPreset::Church })),
+            e("Reverb Concert Hall", Icons::music_video, || a(AudioFilter::Reverb { preset: ReverbPreset::ConcertHall })),
+            e("Reverb Echo Room", Icons::music_video, || a(AudioFilter::Reverb { preset: ReverbPreset::EchoRoom })),
+            e("Reverb Hall Delay", Icons::music_video, || a(AudioFilter::Reverb { preset: ReverbPreset::HallDelay })),
+            e("Reverb Spring", Icons::music_video, || a(AudioFilter::Reverb { preset: ReverbPreset::SpringReverb })),
         ],
     },
 ];
 
-/// Catalog names that map to a real `VideoFilter` (the inspector's list is
-/// the ground truth); everything else stays listed but disabled.
-fn effect_filter(name: &str) -> Option<VideoFilter> {
-    Some(match name {
-        "Brightness / Contrast" => VideoFilter::Brightness { value: 0.0 },
-        "Hue / Saturation" => VideoFilter::Hue { degrees: 0.0 },
-        "Gaussian Blur" => VideoFilter::Blur {
-            radius: 0.0,
-            kind: BlurKind::Stack,
-            angle: 0.0,
-        },
-        "Sharpen" => VideoFilter::Sharpen { amount: 0.0 },
-        "Sepia" => VideoFilter::Sepia,
-        "Position & Scale" => VideoFilter::Transform {
-            scale: 1.0,
-            scale_y: None,
-            translate_x: 0.0,
-            translate_y: 0.0,
-            rotate: 0.0,
-        },
-        "Rotate" => VideoFilter::Rotate { degrees: 0.0 },
-        "Crop" => VideoFilter::Crop {
-            left: 0.0,
-            top: 0.0,
-            right: 1.0,
-            bottom: 1.0,
-        },
-        "Flip (Horizontal)" => VideoFilter::Flip {
-            horizontal: true,
-            vertical: false,
-        },
-        "Flip (Vertical)" => VideoFilter::Flip {
-            horizontal: false,
-            vertical: true,
-        },
-        _ => return None,
-    })
-}
-
 fn effect_row(store: &Rc<Store>, effect: &EffectEntry, th: &repose_core::Theme) -> View {
-    let filter = effect_filter(effect.name);
-    let mut modifier = Modifier::new()
+    let store_c = store.clone();
+    let make = effect.make;
+    let modifier = Modifier::new()
         .fill_max_width()
         .height(Dp(28.0))
         .padding_values(repose_core::PaddingValues {
@@ -3544,48 +3434,48 @@ fn effect_row(store: &Rc<Store>, effect: &EffectEntry, th: &repose_core::Theme) 
             top: Dp(2.0),
             bottom: Dp(2.0),
         })
-        .align_items(repose_core::AlignItems::CENTER);
-    let enabled = filter.is_some();
-    if enabled {
-        let store_c = store.clone();
-        let filter = filter.clone().expect("checked above");
-        modifier = modifier
-            .cursor(repose_core::CursorIcon::Pointer)
-            .clickable()
-            .on_pointer_down(move |_| {
-                match store_c.state.selected_clip_id.get() {
-                    Some(clip_id) => {
-                        store_c.dispatch_edit_labeled(
-                            "Add effect",
-                            EditCommand::AddVideoFilter {
-                                clip_id,
-                                filter: VideoEffect::new(filter.clone()),
-                                index: None,
-                            },
-                        );
-                    }
-                    None => {
-                        store_c
-                            .state
-                            .status_msg
-                            .set("Select a clip to add effects".into());
-                    }
+        .align_items(repose_core::AlignItems::CENTER)
+        .cursor(repose_core::CursorIcon::Pointer)
+        .clickable()
+        .on_pointer_down(move |_| {
+            let Some(clip_id) = store_c.state.selected_clip_id.get() else {
+                store_c
+                    .state
+                    .status_msg
+                    .set("Select a clip to add effects".into());
+                return;
+            };
+            match make() {
+                EffectKind::Video(f) => {
+                    store_c.dispatch_edit_labeled(
+                        "Add effect",
+                        EditCommand::AddVideoFilter {
+                            clip_id,
+                            filter: VideoEffect::new(f),
+                            index: None,
+                        },
+                    );
                 }
-            });
-    }
-    let row = Row(modifier);
-    row.child(vec![
+                EffectKind::Audio(f) => {
+                    store_c.dispatch_edit_labeled(
+                        "Add effect",
+                        EditCommand::AddAudioFilter {
+                            clip_id,
+                            filter: f,
+                            index: None,
+                        },
+                    );
+                }
+            }
+        });
+    Row(modifier).child(vec![
         Icon(effect.icon)
             .size(Sp(16.0))
             .color(th.on_surface_variant),
         h_spacer(8.0),
         Text(effect.name)
             .size(th.typography.body_medium)
-            .color(if filter.is_some() {
-                th.on_surface
-            } else {
-                th.on_surface_variant.with_alpha(120)
-            }),
+            .color(th.on_surface),
     ])
 }
 
@@ -3724,6 +3614,7 @@ fn audio_mixer_content(store: Rc<Store>) -> View {
                         // ends, so a reopen and an export hear the same gain.
                         let store = store.clone();
                         material3::SliderConfig {
+                            modifier: Modifier::new().flex_grow(1.0).height(Dp(18.0)),
                             on_value_change_finished: Some(Rc::new(move || {
                                 let gain = store
                                     .state
@@ -3743,8 +3634,7 @@ fn audio_mixer_content(store: Rc<Store>) -> View {
                             ..Default::default()
                         }
                     },
-                )
-                .modifier(Modifier::new().flex_grow(1.0).height(Dp(18.0))),
+                ),
                 h_spacer(4.0),
                 Box(Modifier::new().width(Dp(36.0))).child(
                     Text(&vol_pct)
@@ -3850,6 +3740,7 @@ fn audio_mixer_content(store: Rc<Store>) -> View {
                     // Persist the master gain once the drag ends.
                     let store = store.clone();
                     material3::SliderConfig {
+                        modifier: Modifier::new().flex_grow(1.0).height(Dp(18.0)),
                         on_value_change_finished: Some(Rc::new(move || {
                             let gain = store.state.master_volume.get();
                             store.run_engine_command(
@@ -3860,8 +3751,7 @@ fn audio_mixer_content(store: Rc<Store>) -> View {
                         ..Default::default()
                     }
                 },
-            )
-            .modifier(Modifier::new().flex_grow(1.0).height(Dp(18.0))),
+            ),
             h_spacer(4.0),
             Box(Modifier::new().width(Dp(36.0))).child(
                 Text(format!("{}%", (master_vol * 100.0).round() as i32))
