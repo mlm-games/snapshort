@@ -4021,6 +4021,8 @@ static EFFECTS: &[EffectCategory] = &[
             e("Muted Film", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 0.95, saturation: 0.65, vibrance: -0.1, temperature: 0.05, tint: 0.0, exposure: 0.0, gamma: 1.05, lift: 0.06, gain: 1.0, highlights: 0.0, shadows: 0.05 })),
             e("Invert Colors", Icons::palette, || v(VideoFilter::Invert)),
             e("Solarize", Icons::palette, || v(VideoFilter::Solarize)),
+            e("Mirror Horizontal", Icons::transform, || v(VideoFilter::MirrorHorizontal)),
+            e("Mirror Vertical", Icons::transform, || v(VideoFilter::MirrorVertical)),
             e("Chromatic Aberration", Icons::palette, || v(VideoFilter::ChromaticAberration { offset: 6.0 })),
             e("Swirl", Icons::filter, || v(VideoFilter::Swirl { amount: 2.0 })),
             e("Edge Detect", Icons::filter, || v(VideoFilter::EdgeDetect)),
