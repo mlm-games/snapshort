@@ -57,6 +57,7 @@ pub const PANEL_STICKERS: PanelId = 18;
 pub const PANEL_TEMPLATES: PanelId = 19;
 pub const PANEL_VOICEOVER: PanelId = 20;
 pub const PANEL_SEQUENCES: PanelId = 21;
+pub const PANEL_ANIMATIONS: PanelId = 22;
 
 /// Create all dockable panels with their content factories
 pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
@@ -248,6 +249,15 @@ pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
             content: {
                 let store = store.clone();
                 Rc::new(move || sounds_panel_content(store.clone()))
+            },
+        },
+        DockPanel {
+            id: PANEL_ANIMATIONS,
+            icon: Some('\u{E8B9}'),
+            title: "Animations".into(),
+            content: {
+                let store = store.clone();
+                Rc::new(move || animations_panel_content(store.clone()))
             },
         },
     ]
@@ -762,6 +772,239 @@ fn param_range(param: &str, value: f32) -> (f32, f32) {
     (min.min(value), max.max(value))
 }
 
+#[derive(Clone, Copy)]
+enum AnimPreset {
+    FadeIn,
+    FadeOut,
+    Crossfade,
+    LoopPulse,
+    LoopBounce,
+    LoopSpin,
+    LoopWiggle,
+    ClearAll,
+}
+
+fn apply_animation(store: &Store, clip: &Clip, preset: AnimPreset) {
+    let cid = clip.id;
+    let dur = clip.timeline_duration.as_micros().max(2);
+    let last = dur - 1;
+    let clamp_t = |t: i64| t.clamp(0, last);
+    let base_opacity = clip.opacity.clamp(0.0, 1.0);
+    let (base_scale, base_ty, base_rot) = match &clip.kind {
+        ClipKind::Video(v) => v
+            .filters
+            .iter()
+            .find_map(|e| match e.filter {
+                VideoFilter::Transform {
+                    scale,
+                    translate_y,
+                    rotate,
+                    ..
+                } => Some((scale, translate_y, rotate)),
+                _ => None,
+            })
+            .unwrap_or((1.0, 0.0, 0.0)),
+        _ => (1.0, 0.0, 0.0),
+    };
+    let params: &[&str] = match preset {
+        AnimPreset::FadeIn | AnimPreset::FadeOut | AnimPreset::Crossfade => &["opacity"],
+        AnimPreset::LoopPulse => &["transform.scale"],
+        AnimPreset::LoopBounce => &["transform.translate_y"],
+        AnimPreset::LoopSpin | AnimPreset::LoopWiggle => &["transform.rotate"],
+        AnimPreset::ClearAll => &[],
+    };
+    let mut cmds: Vec<EditCommand> = Vec::new();
+    let mut removals: Vec<usize> = clip
+        .keyframes
+        .keyframes
+        .iter()
+        .enumerate()
+        .filter(|(_, k)| params.is_empty() || params.contains(&k.param.as_str()))
+        .map(|(i, _)| i)
+        .collect();
+    removals.sort_unstable_by(|a, b| b.cmp(a));
+    for index in removals {
+        cmds.push(EditCommand::RemoveKeyframe {
+            clip_id: cid,
+            index,
+        });
+    }
+    let key = |param: &str, offset: i64, value: f32, easing: miniter_domain::Easing| {
+        EditCommand::AddKeyframe {
+            clip_id: cid,
+            keyframe: miniter_domain::Keyframe {
+                param: param.to_string(),
+                offset: MediaDuration::from_micros(clamp_t(offset)),
+                value,
+                easing,
+            },
+        }
+    };
+    let fade = 500_000i64.min(dur / 2).max(1);
+    match preset {
+        AnimPreset::FadeIn => {
+            cmds.push(key("opacity", 0, 0.0, miniter_domain::Easing::EaseOut));
+            cmds.push(key("opacity", fade, base_opacity, miniter_domain::Easing::Linear));
+        }
+        AnimPreset::FadeOut => {
+            cmds.push(key("opacity", dur - fade, base_opacity, miniter_domain::Easing::EaseIn));
+            cmds.push(key("opacity", last, 0.0, miniter_domain::Easing::Linear));
+        }
+        AnimPreset::Crossfade => {
+            cmds.push(key("opacity", 0, 0.0, miniter_domain::Easing::EaseOut));
+            cmds.push(key("opacity", fade, base_opacity, miniter_domain::Easing::Linear));
+            cmds.push(key("opacity", dur - fade, base_opacity, miniter_domain::Easing::EaseIn));
+            cmds.push(key("opacity", last, 0.0, miniter_domain::Easing::Linear));
+        }
+        AnimPreset::LoopPulse => {
+            let mut step = 500_000i64;
+            if dur / step > 120 {
+                step = dur / 120;
+            }
+            let mut i = 0i64;
+            let mut t = 0i64;
+            while t < last {
+                let v = base_scale * if i % 2 == 0 { 1.0 } else { 1.08 };
+                cmds.push(key("transform.scale", t, v, miniter_domain::Easing::EaseInOut));
+                i += 1;
+                t = i * step;
+            }
+            cmds.push(key("transform.scale", last, base_scale, miniter_domain::Easing::Linear));
+        }
+        AnimPreset::LoopBounce => {
+            let mut step = 125_000i64;
+            if dur / step > 160 {
+                step = dur / 160;
+            }
+            let mut t = 0i64;
+            while t < last {
+                let phase = 2.0 * std::f32::consts::PI * (t as f32 / 1_000_000.0);
+                let v = base_ty - 24.0 * phase.sin();
+                cmds.push(key("transform.translate_y", t, v, miniter_domain::Easing::EaseInOut));
+                t += step;
+            }
+            cmds.push(key("transform.translate_y", last, base_ty, miniter_domain::Easing::Linear));
+        }
+        AnimPreset::LoopSpin => {
+            let mut step = 250_000i64;
+            if dur / step > 160 {
+                step = dur / 160;
+            }
+            let mut t = 0i64;
+            while t < last {
+                let v = base_rot + 360.0 * (t as f32 / 1_000_000.0);
+                cmds.push(key("transform.rotate", t, v, miniter_domain::Easing::Linear));
+                t += step;
+            }
+            cmds.push(key("transform.rotate", last, base_rot + 360.0 * (dur as f32 / 1_000_000.0), miniter_domain::Easing::Linear));
+        }
+        AnimPreset::LoopWiggle => {
+            let mut step = 125_000i64;
+            if dur / step > 160 {
+                step = dur / 160;
+            }
+            let mut t = 0i64;
+            while t < last {
+                let phase = 2.0 * std::f32::consts::PI * (t as f32 / 500_000.0);
+                let v = base_rot + 6.0 * phase.sin();
+                cmds.push(key("transform.rotate", t, v, miniter_domain::Easing::EaseInOut));
+                t += step;
+            }
+            cmds.push(key("transform.rotate", last, base_rot, miniter_domain::Easing::Linear));
+        }
+        AnimPreset::ClearAll => {}
+    }
+    let label = match preset {
+        AnimPreset::FadeIn => "Fade in",
+        AnimPreset::FadeOut => "Fade out",
+        AnimPreset::Crossfade => "Crossfade",
+        AnimPreset::LoopPulse => "Loop pulse",
+        AnimPreset::LoopBounce => "Loop bounce",
+        AnimPreset::LoopSpin => "Loop spin",
+        AnimPreset::LoopWiggle => "Loop wiggle",
+        AnimPreset::ClearAll => "Clear keyframes",
+    };
+    super::timeline::geometry::dispatch_batch(store, label, cmds);
+}
+
+fn animations_panel_content(store: Rc<Store>) -> View {
+    let th = theme();
+    let clip_id = store.state.selected_clip_id.get();
+    let timeline = store.state.timeline.get();
+    let clip = clip_id
+        .zip(timeline.as_ref())
+        .and_then(|(id, tl)| tl.tracks.iter().find_map(|t| t.clip_by_id(id)).cloned());
+    let Some(clip) = clip else {
+        return placeholder_panel(
+            "No clip selected",
+            "Select a clip to apply a preset animation.",
+            Icons::transition,
+        );
+    };
+    let presets: &[(&str, &str, repose_material::Symbol, AnimPreset)] = &[
+        ("Fade In", "Opacity 0 to full over the first half second", Icons::visibility, AnimPreset::FadeIn),
+        ("Fade Out", "Opacity full to 0 over the last half second", Icons::visibility_off, AnimPreset::FadeOut),
+        ("Crossfade", "Fade in and out at both ends", Icons::transition, AnimPreset::Crossfade),
+        ("Loop Pulse", "Scale pulses 1.00x to 1.08x every half second", Icons::burst_mode, AnimPreset::LoopPulse),
+        ("Loop Bounce", "Position bounces up and down every second", Icons::arrow_upward, AnimPreset::LoopBounce),
+        ("Loop Spin", "Rotation spins a full turn every second", Icons::sync, AnimPreset::LoopSpin),
+        ("Loop Wiggle", "Rotation wiggles ±6 degrees twice a second", Icons::transition, AnimPreset::LoopWiggle),
+        ("Clear Keyframes", "Remove all keyframes from this clip", Icons::close, AnimPreset::ClearAll),
+    ];
+    let mut rows: Vec<View> = Vec::new();
+    rows.push(
+        Text(super::timeline::geometry::clip_label(&clip))
+            .size(th.typography.title_small)
+            .color(th.on_surface),
+    );
+    rows.push(v_spacer(4.0));
+    rows.push(
+        Text("Presets write keyframes you can then fine-tune in the Keyframes panel.")
+            .size(th.typography.body_small)
+            .color(th.on_surface_variant),
+    );
+    rows.push(v_spacer(10.0));
+    for (name, desc, icon, preset) in presets {
+        let preset = *preset;
+        let store_btn = store.clone();
+        let clip_btn = clip.clone();
+        rows.push(
+            Row(Modifier::new()
+                .fill_max_width()
+                .height(Dp(44.0))
+                .padding_values(repose_core::PaddingValues {
+                    left: Dp(10.0),
+                    right: Dp(10.0),
+                    top: Dp(4.0),
+                    bottom: Dp(4.0),
+                })
+                .align_items(repose_core::AlignItems::CENTER)
+                .background(th.surface_container_highest.with_alpha(120))
+                .border(Dp(1.0), th.outline_variant, Dp(6.0))
+                .clip_rounded(Dp(6.0))
+                .cursor(repose_core::CursorIcon::Pointer)
+                .clickable()
+                .on_pointer_down(move |_| apply_animation(&store_btn, &clip_btn, preset)))
+            .child(vec![
+                Icon(*icon).size(Sp(18.0)).color(th.primary),
+                h_spacer(8.0),
+                Column(Modifier::new().flex_grow(1.0)).child((
+                    Text(*name).size(th.typography.body_medium).color(th.on_surface),
+                    Text(*desc).size(Sp(10.0)).color(th.on_surface_variant).single_line().overflow_ellipsize(),
+                )),
+            ]),
+        );
+        rows.push(v_spacer(6.0));
+    }
+    PanelSurface(
+        ScrollArea(
+            Modifier::new().fill_max_size(),
+            remember_scroll_state("animations_scroll"),
+            Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
+        ),
+    )
+}
+
 fn keyframes_panel_content(store: Rc<Store>) -> View {
     let th = theme();
     let clip_id = store.state.selected_clip_id.get();
@@ -810,6 +1053,170 @@ fn keyframes_panel_content(store: Rc<Store>) -> View {
                 .color(th.on_surface),
         );
         rows.push(v_spacer(2.0));
+        {
+            let duration_us = clip.timeline_duration.as_micros().max(1);
+            let mut lo = f32::INFINITY;
+            let mut hi = f32::NEG_INFINITY;
+            for (_, k) in keys.iter() {
+                let (a, b) = param_range(param, k.value);
+                lo = lo.min(a);
+                hi = hi.max(b);
+            }
+            if !lo.is_finite() {
+                lo = 0.0;
+                hi = 1.0;
+            }
+            if hi <= lo {
+                hi = lo + 1.0;
+            }
+            let range_pad = (hi - lo) * 0.08;
+            let (lo_p, hi_p) = (lo - range_pad, hi + range_pad);
+            let playhead_local = (store.state.playhead.get().0 - clip_start).clamp(0, duration_us);
+            let draw_clip_g = clip.clone();
+            let param_g = param.clone();
+            let param_down = param.clone();
+            let param_move = param.clone();
+            let down_store = store.clone();
+            let move_store = store.clone();
+            let up_store = store.clone();
+            let draw_store = store.clone();
+            let cid_g = clip.id;
+            rows.push(
+                Box(Modifier::new()
+                    .fill_max_width()
+                    .height(Dp(110.0))
+                    .background(th.surface_container_highest.with_alpha(120))
+                    .border(Dp(1.0), th.outline_variant, Dp(6.0))
+                    .clip_rounded(Dp(6.0))
+                    .on_pointer_down(move |event| {
+                        let pos = event.position;
+                        let (w, h) = *down_store.state.curve_graph_px.borrow();
+                        if w <= 0.0 || h <= 0.0 {
+                            return;
+                        }
+                        let (x0, y0, x1, y1) = speed_plot_rect(w, h);
+                        let frac_x = ((pos.x - x0) / (x1 - x0)).clamp(0.0, 1.0);
+                        let frac_y = ((y1 - pos.y) / (y1 - y0)).clamp(0.0, 1.0);
+                        let offset_us = (frac_x * duration_us as f32).round() as i64;
+                        let value = lo_p + frac_y * (hi_p - lo_p);
+                        let to_px = |off: i64, val: f32| -> (f32, f32) {
+                            (
+                                x0 + (off as f32 / duration_us.max(1) as f32) * (x1 - x0),
+                                y1 - ((val - lo_p) / (hi_p - lo_p)) * (y1 - y0),
+                            )
+                        };
+                        let nearest = down_store
+                            .state
+                            .timeline
+                            .get()
+                            .and_then(|tl| tl.tracks.iter().find_map(|t| t.clip_by_id(cid_g)))
+                            .and_then(|now| {
+                                now.keyframes
+                                    .keyframes
+                                    .iter()
+                                    .filter(|k| k.param == param_down)
+                                    .map(|k| (k.offset.as_micros(), k.value))
+                                    .min_by(|a, b| {
+                                        let da = {
+                                            let (px, py) = to_px(a.0, a.1);
+                                            (px - pos.x).powi(2) + (py - pos.y).powi(2)
+                                        };
+                                        let db = {
+                                            let (px, py) = to_px(b.0, b.1);
+                                            (px - pos.x).powi(2) + (py - pos.y).powi(2)
+                                        };
+                                        da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
+                                    })
+                                    .and_then(|(off, val)| {
+                                        let (px, py) = to_px(off, val);
+                                        let d = ((px - pos.x).powi(2) + (py - pos.y).powi(2)).sqrt();
+                                        if d <= 20.0 { Some(off) } else { None }
+                                    })
+                            });
+                        match nearest {
+                            Some(off) => {
+                                *down_store.state.curve_drag.borrow_mut() =
+                                    Some((cid_g, param_down.clone(), off));
+                            }
+                            None => {
+                                down_store.dispatch_edit(EditCommand::AddKeyframe {
+                                    clip_id: cid_g,
+                                    keyframe: miniter_domain::Keyframe {
+                                        param: param_down.clone(),
+                                        offset: MediaDuration::from_micros(offset_us),
+                                        value,
+                                        easing: Default::default(),
+                                    },
+                                });
+                                *down_store.state.curve_drag.borrow_mut() =
+                                    Some((cid_g, param_down.clone(), offset_us));
+                            }
+                        }
+                    })
+                    .on_pointer_move(move |event| {
+                        let drag = move_store.state.curve_drag.borrow().clone();
+                        let Some((drag_clip, drag_param, drag_offset)) = drag else {
+                            return;
+                        };
+                        if drag_clip != cid_g || drag_param != param_move {
+                            return;
+                        }
+                        let (w, h) = *move_store.state.curve_graph_px.borrow();
+                        if w <= 0.0 || h <= 0.0 {
+                            return;
+                        }
+                        let (x0, y0, x1, y1) = speed_plot_rect(w, h);
+                        let pos = event.position;
+                        let frac_x = ((pos.x - x0) / (x1 - x0)).clamp(0.0, 1.0);
+                        let frac_y = ((y1 - pos.y) / (y1 - y0)).clamp(0.0, 1.0);
+                        let new_offset = (frac_x * duration_us as f32).round() as i64;
+                        let new_value = lo_p + frac_y * (hi_p - lo_p);
+                        let Some(timeline_now) = move_store.state.timeline.get() else {
+                            return;
+                        };
+                        let Some(clip_now) = timeline_now
+                            .tracks
+                            .iter()
+                            .find_map(|t| t.clip_by_id(cid_g))
+                        else {
+                            return;
+                        };
+                        let Some(index) = clip_now.keyframes.keyframes.iter().position(|k| {
+                            k.param == param_move && k.offset.as_micros() == drag_offset
+                        }) else {
+                            return;
+                        };
+                        let old_easing = clip_now.keyframes.keyframes[index].easing;
+                        move_store.dispatch_edit_labeled(
+                            "Keyframe",
+                            EditCommand::UpdateKeyframe {
+                                clip_id: cid_g,
+                                index,
+                                keyframe: miniter_domain::Keyframe {
+                                    param: param_move.clone(),
+                                    offset: MediaDuration::from_micros(new_offset),
+                                    value: new_value,
+                                    easing: old_easing,
+                                },
+                            },
+                        );
+                        *move_store.state.curve_drag.borrow_mut() =
+                            Some((cid_g, param_move.clone(), new_offset));
+                    })
+                    .on_pointer_up(move |_| {
+                        *up_store.state.curve_drag.borrow_mut() = None;
+                    }))
+                .child(repose_canvas::Canvas(
+                    Modifier::new().fill_max_size(),
+                    move |scope: &mut repose_canvas::DrawScope| {
+                        *draw_store.state.curve_graph_px.borrow_mut() =
+                            (scope.size.width, scope.size.height);
+                        draw_curve_graph(scope, &draw_clip_g, &param_g, duration_us, lo_p, hi_p, playhead_local);
+                    },
+                )),
+            );
+            rows.push(v_spacer(4.0));
+        }
         for (index, key) in keys {
             let index = *index;
             let key = key.clone();
@@ -2180,6 +2587,81 @@ fn speed_keys_nearest(
         }
     }
     best.map(|(_, i, o)| (i, o))
+}
+
+fn draw_curve_graph(
+    scope: &mut repose_canvas::DrawScope,
+    clip: &Clip,
+    param: &str,
+    duration_us: i64,
+    lo: f32,
+    hi: f32,
+    playhead_local: i64,
+) {
+    let w = scope.size.width;
+    let h = scope.size.height;
+    let (x0, y0, x1, y1) = speed_plot_rect(w, h);
+    let th = theme();
+    for f in [0.0f32, 0.5, 1.0] {
+        let y = y1 - f * (y1 - y0);
+        scope.draw_line(
+            repose_core::Vec2 { x: x0, y },
+            repose_core::Vec2 { x: x1, y },
+            th.outline_variant,
+            repose_core::Px(1.0),
+            repose_core::StrokeCap::Round,
+        );
+        let v = lo + f * (hi - lo);
+        let label = if v.abs() >= 100.0 {
+            format!("{v:.0}")
+        } else if v.abs() >= 10.0 {
+            format!("{v:.1}")
+        } else {
+            format!("{v:.2}")
+        };
+        scope.draw_text(
+            label,
+            repose_core::Vec2 { x: 2.0, y: y - 8.0 },
+            th.on_surface_variant,
+            repose_core::Px(20.0),
+        );
+    }
+    let to_px = |offset_us: i64, value: f32| -> repose_core::Vec2 {
+        let frac_v = if hi > lo { ((value - lo) / (hi - lo)).clamp(0.0, 1.0) } else { 0.5 };
+        repose_core::Vec2 {
+            x: x0 + (offset_us as f32 / duration_us.max(1) as f32) * (x1 - x0),
+            y: y1 - frac_v * (y1 - y0),
+        }
+    };
+    let value_at = |t_us: i64| -> f32 {
+        clip.keyframes
+            .evaluate(param, MediaDuration::from_micros(t_us))
+            .unwrap_or(lo)
+            .clamp(lo, hi)
+    };
+    let steps = 48;
+    let mut prev = to_px(0, value_at(0));
+    for i in 1..=steps {
+        let t = (duration_us as f32 * i as f32 / steps as f32).round() as i64;
+        let p = to_px(t, value_at(t));
+        scope.draw_line(prev, p, th.primary, repose_core::Px(3.0), repose_core::StrokeCap::Round);
+        prev = p;
+    }
+    for key in clip.keyframes.keyframes.iter().filter(|k| k.param == param) {
+        let center = to_px(key.offset.as_micros(), key.value);
+        scope.draw_circle(center, 7.0, th.primary);
+        scope.draw_circle_stroke(center, 7.0, th.on_primary, repose_core::Px(2.5));
+    }
+    if playhead_local >= 0 && playhead_local <= duration_us {
+        let x = x0 + (playhead_local as f32 / duration_us.max(1) as f32) * (x1 - x0);
+        scope.draw_line(
+            repose_core::Vec2 { x, y: y0 },
+            repose_core::Vec2 { x, y: y1 },
+            colors::PLAYHEAD,
+            repose_core::Px(2.0),
+            repose_core::StrokeCap::Round,
+        );
+    }
 }
 
 fn draw_speed_graph(
