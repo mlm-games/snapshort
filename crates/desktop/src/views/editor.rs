@@ -525,25 +525,34 @@ fn tools_row(store: Rc<Store>) -> View {
             },
         ),
         HSpace(4.0),
-        Text("Zoom")
-            .size(theme().typography.label_large)
-            .color(th.on_surface_variant),
-        material3::Slider(
-            zoom,
-            (0.5, 12.0),
-            None,
-            {
-                let store = store.clone();
-                move |value| store.state.timeline_zoom.set(value)
-            },
-            material3::SliderConfig {
-                modifier: Modifier::new().width(Dp(96.0)).height(Dp(28.0)),
-                active_track_color: th.primary,
-                inactive_track_color: th.surface_container_highest,
-                thumb_color: th.primary,
-                ..Default::default()
-            },
-        ),
+        Row(Modifier::new()
+            .width(Dp(168.0))
+            .align_items(AlignItems::CENTER)
+            .gap(Dp(6.0)))
+        .child((
+            Text("Zoom")
+                .size(theme().typography.label_large)
+                .color(th.on_surface_variant),
+            material3::Slider(
+                zoom,
+                (0.5, 12.0),
+                None,
+                {
+                    let store = store.clone();
+                    move |value| store.state.timeline_zoom.set(value)
+                },
+                material3::SliderConfig {
+                    modifier: Modifier::new()
+                        .flex_grow(1.0)
+                        .min_width(Dp(48.0))
+                        .height(Dp(28.0)),
+                    active_track_color: th.primary,
+                    inactive_track_color: th.surface_container_highest,
+                    thumb_color: th.primary,
+                    ..Default::default()
+                },
+            ),
+        )),
     ])
 }
 
