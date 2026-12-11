@@ -753,7 +753,7 @@ const REVERB_PRESETS: &[(ReverbPreset, &str)] = &[
     (ReverbPreset::SpringReverb, "Spring"),
 ];
 
-fn preset_name<T: PartialEq>(list: &[(T, &str)], cur: T) -> &'static str {
+fn preset_name<T: PartialEq>(list: &[(T, &'static str)], cur: T) -> &'static str {
     list.iter()
         .find(|(p, _)| *p == cur)
         .map(|(_, n)| *n)
