@@ -437,8 +437,7 @@ fn program_monitor_content(store: Rc<Store>) -> View {
                 Image(
                     Modifier::new()
                         .fill_max_width()
-                        .flex_grow(1.0)
-                        .aspect_ratio(16.0 / 9.0),
+                        .flex_grow(1.0),
                     preview_handle,
                 )
                 .image_fit(repose_core::ImageFit::Contain)
@@ -697,8 +696,7 @@ fn source_monitor_content(store: Rc<Store>) -> View {
                     Image(
                         Modifier::new()
                             .fill_max_width()
-                            .flex_grow(1.0)
-                            .aspect_ratio(16.0 / 9.0),
+                            .flex_grow(1.0),
                         handle,
                     )
                     .image_fit(repose_core::ImageFit::Contain),
