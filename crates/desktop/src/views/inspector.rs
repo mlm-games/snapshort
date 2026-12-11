@@ -760,6 +760,9 @@ fn audio_filter_label(filter: &AudioFilter) -> &'static str {
         AudioFilter::Flanger { .. } => "Flanger",
         AudioFilter::Chorus { .. } => "Chorus",
         AudioFilter::Distortion { .. } => "Distortion",
+        AudioFilter::Gate { .. } => "Noise Gate",
+        AudioFilter::Compressor { .. } => "Compressor",
+        AudioFilter::Limiter { .. } => "Limiter",
         _ => "Unknown",
     }
 }
@@ -3115,6 +3118,9 @@ fn add_audio_filter_dropdown(
         ("Flanger", || AudioFilter::Flanger { rate_hz: 0.25, depth_ms: 3.0 }),
         ("Chorus", || AudioFilter::Chorus { rate_hz: 0.3, depth_ms: 8.0, mix: 0.5 }),
         ("Distortion", || AudioFilter::Distortion { drive: 4.0 }),
+        ("Noise Gate", || AudioFilter::Gate { threshold: 0.05, release_ms: 100 }),
+        ("Compressor", || AudioFilter::Compressor { threshold: 0.5, ratio: 4.0 }),
+        ("Limiter", || AudioFilter::Limiter { ceiling: 0.95 }),
     ];
     children.push(
         material3::TextButton(
@@ -3209,6 +3215,9 @@ fn audio_filter_row(
                 | AudioFilter::Flanger { .. }
                 | AudioFilter::Chorus { .. }
                 | AudioFilter::Distortion { .. }
+                | AudioFilter::Gate { .. }
+                | AudioFilter::Compressor { .. }
+                | AudioFilter::Limiter { .. }
         );
 
     children.push(
@@ -3572,6 +3581,95 @@ fn audio_filter_row(
                             clip_id,
                             index: idx,
                             filter: AudioFilter::Distortion { drive: v },
+                        });
+                    },
+                )));
+            }
+            AudioFilter::Gate {
+                threshold,
+                release_ms,
+            } => {
+                let (threshold, release_ms) = (*threshold, *release_ms);
+                let st = store.clone();
+                let st2 = store.clone();
+                children.push(params_box(
+                    Column(Modifier::new().fill_max_width()).child((
+                        slider_row(
+                            "Threshold",
+                            threshold,
+                            0.0, 1.0, Some(0.01),
+                            |v| format!("{:.0}%", v * 100.0),
+                            move |v| {
+                                st.dispatch_edit_labeled("Noise gate", EditCommand::UpdateAudioFilter {
+                                    clip_id,
+                                    index: idx,
+                                    filter: AudioFilter::Gate { threshold: v, release_ms },
+                                });
+                            },
+                        ),
+                        slider_row(
+                            "Release",
+                            release_ms as f32 / 1000.0,
+                            0.01, 1.0, Some(0.01),
+                            |v| format!("{:.0} ms", v * 1000.0),
+                            move |v| {
+                                st2.dispatch_edit_labeled("Noise gate", EditCommand::UpdateAudioFilter {
+                                    clip_id,
+                                    index: idx,
+                                    filter: AudioFilter::Gate { threshold, release_ms: (v * 1000.0) as i64 },
+                                });
+                            },
+                        ),
+                    )),
+                ));
+            }
+            AudioFilter::Compressor { threshold, ratio } => {
+                let (threshold, ratio) = (*threshold, *ratio);
+                let st = store.clone();
+                let st2 = store.clone();
+                children.push(params_box(
+                    Column(Modifier::new().fill_max_width()).child((
+                        slider_row(
+                            "Threshold",
+                            threshold,
+                            0.05, 1.0, Some(0.01),
+                            |v| format!("{:.0}%", v * 100.0),
+                            move |v| {
+                                st.dispatch_edit_labeled("Compressor", EditCommand::UpdateAudioFilter {
+                                    clip_id,
+                                    index: idx,
+                                    filter: AudioFilter::Compressor { threshold: v, ratio },
+                                });
+                            },
+                        ),
+                        slider_row(
+                            "Ratio",
+                            ratio,
+                            1.0, 20.0, Some(0.5),
+                            |v| format!("{v:.1}:1"),
+                            move |v| {
+                                st2.dispatch_edit_labeled("Compressor", EditCommand::UpdateAudioFilter {
+                                    clip_id,
+                                    index: idx,
+                                    filter: AudioFilter::Compressor { threshold, ratio: v },
+                                });
+                            },
+                        ),
+                    )),
+                ));
+            }
+            AudioFilter::Limiter { ceiling } => {
+                let store_l = store.clone();
+                children.push(params_box(slider_row(
+                    "Ceiling",
+                    *ceiling,
+                    0.05, 1.0, Some(0.01),
+                    |v| format!("{:.0}%", v * 100.0),
+                    move |v| {
+                        store_l.dispatch_edit_labeled("Limiter", EditCommand::UpdateAudioFilter {
+                            clip_id,
+                            index: idx,
+                            filter: AudioFilter::Limiter { ceiling: v },
                         });
                     },
                 )));
