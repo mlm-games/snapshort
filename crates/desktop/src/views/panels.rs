@@ -3423,6 +3423,73 @@ fn voiceover_panel_content(store: Rc<Store>) -> View {
     rows.push(v_spacer(10.0));
 
     rows.push(
+        Text("Voice Cleanup")
+            .size(th.typography.label_large)
+            .color(th.on_surface),
+    );
+    rows.push(v_spacer(4.0));
+    {
+        let store_clean = store.clone();
+        rows.push(
+            Row(Modifier::new()
+                .fill_max_width()
+                .height(Dp(44.0))
+                .padding_values(repose_core::PaddingValues {
+                    left: Dp(10.0),
+                    right: Dp(10.0),
+                    top: Dp(4.0),
+                    bottom: Dp(4.0),
+                })
+                .align_items(repose_core::AlignItems::CENTER)
+                .background(th.surface_container_highest.with_alpha(120))
+                .border(Dp(1.0), th.outline_variant, Dp(6.0))
+                .clip_rounded(Dp(6.0))
+                .cursor(repose_core::CursorIcon::Pointer)
+                .clickable()
+                .on_pointer_down(move |_| {
+                    let Some(clip_id) = store_clean.state.selected_clip_id.get() else {
+                        store_clean
+                            .state
+                            .status_msg
+                            .set("Select a clip to clean up its voice".into());
+                        return;
+                    };
+                    let mk = |filter: AudioFilter| EditCommand::AddAudioFilter {
+                        clip_id,
+                        filter,
+                        index: None,
+                    };
+                    super::timeline::geometry::dispatch_batch(
+                        &store_clean,
+                        "Voice cleanup",
+                        vec![
+                            mk(AudioFilter::Denoise { amount: 0.5 }),
+                            mk(AudioFilter::Equalizer { preset: EqPreset::Voice }),
+                            mk(AudioFilter::Normalize),
+                            mk(AudioFilter::Compressor { threshold: 0.5, ratio: 4.0 }),
+                            mk(AudioFilter::Limiter { ceiling: 0.95 }),
+                        ],
+                    );
+                }))
+            .child(vec![
+                Icon(Icons::auto_fix).size(Sp(18.0)).color(th.primary),
+                h_spacer(8.0),
+                Column(Modifier::new().flex_grow(1.0)).child((
+                    Text("Clean Voice")
+                        .size(th.typography.body_medium)
+                        .color(th.on_surface),
+                    Text("Denoise + voice EQ + loudness + punch + ceiling on the selected clip")
+                        .size(Sp(10.0))
+                        .color(th.on_surface_variant)
+                        .single_line()
+                        .overflow_ellipsize(),
+                )),
+            ]),
+        );
+    }
+    rows.push(v_spacer(10.0));
+
+    rows.push(
         Text("Voice")
             .size(th.typography.label_large)
             .color(th.on_surface),
