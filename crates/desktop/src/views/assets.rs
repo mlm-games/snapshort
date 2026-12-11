@@ -212,7 +212,7 @@ pub fn assets_panel(store: Rc<Store>) -> View {
         header,
         offline_banner(&assets, store.clone()),
         Box(Modifier::new().height(Dp(1.0)).background(th.outline.with_alpha(128))),
-        Row(Modifier::new().flex_grow(1.0)).child(list),
+        Row(Modifier::new().flex_grow(1.0).flex_shrink(1.0)).child(list),
         Box(Modifier::new().height(Dp(1.0)).background(th.outline.with_alpha(128))),
         footer,
     ))
