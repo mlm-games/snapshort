@@ -285,6 +285,7 @@ fn filter_label(filter: &VideoFilter) -> &'static str {
         VideoFilter::Grain { .. } => "Grain",
         VideoFilter::Vignette { .. } => "Vignette",
         VideoFilter::Invert => "Invert",
+        VideoFilter::Solarize => "Solarize",
         VideoFilter::ChromaticAberration { .. } => "Chromatic Aberration",
         VideoFilter::Swirl { .. } => "Swirl",
         VideoFilter::EdgeDetect => "Edge Detect",
@@ -561,6 +562,7 @@ fn filter_param_sliders(filter: &VideoFilter) -> Vec<ParamSliderDef> {
         }],
         VideoFilter::Duotone { .. } => vec![],
         VideoFilter::Invert => vec![],
+        VideoFilter::Solarize => vec![],
         VideoFilter::EdgeDetect => vec![],
         VideoFilter::ChromaticAberration { offset } => vec![ParamSliderDef {
             label: "Offset",
@@ -729,6 +731,7 @@ fn filter_apply_value(filter: &VideoFilter, idx: usize, new_val: f32) -> VideoFi
             light: light.clone(),
         },
         VideoFilter::Invert => VideoFilter::Invert,
+        VideoFilter::Solarize => VideoFilter::Solarize,
         VideoFilter::EdgeDetect => VideoFilter::EdgeDetect,
         VideoFilter::ChromaticAberration { .. } => VideoFilter::ChromaticAberration { offset: new_val },
         VideoFilter::Swirl { .. } => VideoFilter::Swirl { amount: new_val },
@@ -755,6 +758,8 @@ fn audio_filter_label(filter: &AudioFilter) -> &'static str {
         AudioFilter::Tremolo { .. } => "Tremolo",
         AudioFilter::BitCrush { .. } => "Bit Crush",
         AudioFilter::Flanger { .. } => "Flanger",
+        AudioFilter::Chorus { .. } => "Chorus",
+        AudioFilter::Distortion { .. } => "Distortion",
         _ => "Unknown",
     }
 }
@@ -1667,6 +1672,7 @@ fn add_filter_dropdown(
         ("Duotone", || VideoFilter::Duotone { dark: "FF1A1A3E".to_string(), light: "FFF2C14E".to_string() }),
         ("Canvas Background", || VideoFilter::CanvasBackground { mode: Default::default(), color: "FF000000".to_string(), blur_radius: 24.0 }),
         ("Invert", || VideoFilter::Invert),
+        ("Solarize", || VideoFilter::Solarize),
         ("Chromatic Aberration", || VideoFilter::ChromaticAberration { offset: 6.0 }),
         ("Swirl", || VideoFilter::Swirl { amount: 2.0 }),
         ("Edge Detect", || VideoFilter::EdgeDetect),
@@ -3107,6 +3113,8 @@ fn add_audio_filter_dropdown(
         ("Tremolo", || AudioFilter::Tremolo { rate_hz: 5.0, depth: 0.5 }),
         ("Bit Crush", || AudioFilter::BitCrush { bits: 8.0 }),
         ("Flanger", || AudioFilter::Flanger { rate_hz: 0.25, depth_ms: 3.0 }),
+        ("Chorus", || AudioFilter::Chorus { rate_hz: 0.3, depth_ms: 8.0, mix: 0.5 }),
+        ("Distortion", || AudioFilter::Distortion { drive: 4.0 }),
     ];
     children.push(
         material3::TextButton(
@@ -3199,6 +3207,8 @@ fn audio_filter_row(
                 | AudioFilter::Tremolo { .. }
                 | AudioFilter::BitCrush { .. }
                 | AudioFilter::Flanger { .. }
+                | AudioFilter::Chorus { .. }
+                | AudioFilter::Distortion { .. }
         );
 
     children.push(
@@ -3496,6 +3506,75 @@ fn audio_filter_row(
                         ),
                     )),
                 ));
+            }
+            AudioFilter::Chorus {
+                rate_hz,
+                depth_ms,
+                mix,
+            } => {
+                let (rate_hz, depth_ms, mix) = (*rate_hz, *depth_ms, *mix);
+                let st = store.clone();
+                let st2 = store.clone();
+                let st3 = store.clone();
+                children.push(params_box(
+                    Column(Modifier::new().fill_max_width()).child((
+                        slider_row(
+                            "Rate",
+                            rate_hz,
+                            0.05, 5.0, Some(0.05),
+                            |v| format!("{v:.2} Hz"),
+                            move |v| {
+                                st.dispatch_edit_labeled("Chorus", EditCommand::UpdateAudioFilter {
+                                    clip_id,
+                                    index: idx,
+                                    filter: AudioFilter::Chorus { rate_hz: v, depth_ms, mix },
+                                });
+                            },
+                        ),
+                        slider_row(
+                            "Depth",
+                            depth_ms,
+                            0.0, 25.0, Some(0.5),
+                            |v| format!("{v:.1} ms"),
+                            move |v| {
+                                st2.dispatch_edit_labeled("Chorus", EditCommand::UpdateAudioFilter {
+                                    clip_id,
+                                    index: idx,
+                                    filter: AudioFilter::Chorus { rate_hz, depth_ms: v, mix },
+                                });
+                            },
+                        ),
+                        slider_row(
+                            "Mix",
+                            mix,
+                            0.0, 1.0, Some(0.05),
+                            |v| format!("{:.0}%", v * 100.0),
+                            move |v| {
+                                st3.dispatch_edit_labeled("Chorus", EditCommand::UpdateAudioFilter {
+                                    clip_id,
+                                    index: idx,
+                                    filter: AudioFilter::Chorus { rate_hz, depth_ms, mix: v },
+                                });
+                            },
+                        ),
+                    )),
+                ));
+            }
+            AudioFilter::Distortion { drive } => {
+                let store_d = store.clone();
+                children.push(params_box(slider_row(
+                    "Drive",
+                    *drive,
+                    1.0, 20.0, Some(0.5),
+                    |v| format!("{v:.1}x"),
+                    move |v| {
+                        store_d.dispatch_edit_labeled("Distortion", EditCommand::UpdateAudioFilter {
+                            clip_id,
+                            index: idx,
+                            filter: AudioFilter::Distortion { drive: v },
+                        });
+                    },
+                )));
             }
             AudioFilter::Channel { index: channel } => {
                 let channel = *channel;
