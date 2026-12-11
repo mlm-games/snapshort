@@ -2866,6 +2866,7 @@ fn draw_speed_graph(
     let grid = th.outline_variant;
     let label_color = th.on_surface_variant;
 
+    let mut last_label_y = f32::NEG_INFINITY;
     for speed in [0.25f32, 0.5, 1.0, 2.0, 4.0, 8.0] {
         let y = y1 - frac_y_for_speed(speed) * (y1 - y0);
         scope.draw_line(
@@ -2875,12 +2876,15 @@ fn draw_speed_graph(
             repose_core::Px(1.0),
             repose_core::StrokeCap::Round,
         );
-        scope.draw_text(
-            format!("{speed}"),
-            repose_core::Vec2 { x: 2.0, y: y - 8.0 },
-            label_color,
-            repose_core::Px(20.0),
-        );
+        if (y - last_label_y).abs() >= 24.0 {
+            scope.draw_text(
+                format!("{speed}"),
+                repose_core::Vec2 { x: 2.0, y: y - 8.0 },
+                label_color,
+                repose_core::Px(20.0),
+            );
+            last_label_y = y;
+        }
     }
 
     let to_px = |offset_us: i64, value: f32| -> repose_core::Vec2 {

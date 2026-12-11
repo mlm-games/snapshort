@@ -1526,7 +1526,7 @@ fn filter_row(
                     }
                 })),
             h_spacer(6.0),
-            Text(name).size(Sp(10.0)).color(fg).modifier(Modifier::new().flex_grow(1.0)),
+            Text(name).size(Sp(10.0)).color(fg).single_line().overflow_ellipsize().modifier(Modifier::new().flex_grow(1.0)),
             material3::IconButton(
                 Icon(Icons::arrow_upward).size(Sp(12.0)),
                 {
@@ -3185,6 +3185,7 @@ fn audio_filter_row(
             },
             h_spacer(4.0),
             Text(name).size(Sp(10.0)).color(th.on_surface)
+                .single_line().overflow_ellipsize()
                 .modifier(Modifier::new().flex_grow(1.0)),
             if let Some(dur_us) = audio_filter_duration_us(filter) {
                 Text(fmt_us(dur_us)).size(Sp(9.0)).color(th.on_surface_variant)
