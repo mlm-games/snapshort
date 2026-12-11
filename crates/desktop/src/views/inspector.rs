@@ -125,7 +125,6 @@ fn slider_row(
             step,
             on_change,
             material3::SliderConfig {
-                track_height: Dp(6.0),
                 active_track_color: th.primary,
                 inactive_track_color: th.surface_container_highest,
                 thumb_color: th.primary,
@@ -182,7 +181,6 @@ fn slider_row_with_kf(
             step,
             on_change,
             material3::SliderConfig {
-                track_height: Dp(6.0),
                 active_track_color: th.primary,
                 inactive_track_color: th.surface_container_highest,
                 thumb_color: th.primary,

@@ -537,7 +537,6 @@ fn tools_row(store: Rc<Store>) -> View {
                 move |value| store.state.timeline_zoom.set(value)
             },
             material3::SliderConfig {
-                track_height: Dp(5.0),
                 active_track_color: th.primary,
                 inactive_track_color: th.surface_container_highest,
                 thumb_color: th.primary,
