@@ -3559,9 +3559,9 @@ checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
 
 [[package]]
 name = "miniter-audio"
-version = "0.1.29"
+version = "0.1.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "697fc2cc3934f8c480a7f4e7bd7e25b6a9ab532e907a791265ab5a21b9168800"
+checksum = "5563985e48a791fa8012d15b969005474e84949c9cd557289fb983dce025e934"
 dependencies = [
  "log",
  "miniter-domain",
@@ -3573,9 +3573,9 @@ dependencies = [
 
 [[package]]
 name = "miniter-domain"
-version = "0.1.29"
+version = "0.1.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2abdbcdde9891e670941aafd8706eb8709e1b924bcaa08614e4bd95d2fc27462"
+checksum = "a1f85351a28f7a9057f18113def2c784d0ea2e49934a2fbf2b688883c7b7a3ec"
 dependencies = [
  "serde",
  "serde_json",
@@ -3586,9 +3586,9 @@ dependencies = [
 
 [[package]]
 name = "miniter-media-native"
-version = "0.1.29"
+version = "0.1.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4a7819124a7c16b7be56c87c951207aaf1d662c545701a53067a491e612315a1"
+checksum = "4364a95e9270d15bee772c32c3f6f80f2281e2417e4733f5eb960d829964f2bb"
 dependencies = [
  "av-ivf",
  "bytemuck",
@@ -3629,9 +3629,9 @@ dependencies = [
 
 [[package]]
 name = "miniter-render-plan"
-version = "0.1.29"
+version = "0.1.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "010aa372ae0a953276f67ccaf2be63cce928edf1df1dfec810211f057db8cf08"
+checksum = "7e8ced4710ad6c2cb49a533973ddc9c322b9837578cc084570041cbe493fb770"
 dependencies = [
  "log",
  "miniter-domain",
@@ -3641,9 +3641,9 @@ dependencies = [
 
 [[package]]
 name = "miniter-usecases"
-version = "0.1.29"
+version = "0.1.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2881958f26f3ed8fed49b6648eb7ee165e3722982f2eda10a2df1ef615e6f094"
+checksum = "71b1c53ec7013424607c702fff01f58f9ba27b58c6625e8683af86abce0bb4f7"
 dependencies = [
  "log",
  "miniter-domain",
@@ -6601,6 +6601,7 @@ dependencies = [
  "rlobkit-app-events",
  "rlobkit-dialogs",
  "ropfs",
+ "rustls-rustcrypto",
  "serde_json",
  "sha2",
  "snapshort-automation",
@@ -6615,6 +6616,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "ureq",
  "uuid",
  "wasm-bindgen",
  "wasm-bindgen-futures",
