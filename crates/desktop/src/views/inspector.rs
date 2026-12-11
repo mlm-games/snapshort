@@ -264,6 +264,7 @@ fn filter_label(filter: &VideoFilter) -> &'static str {
         VideoFilter::Stabilize { .. } => "Stabilize",
         VideoFilter::BackgroundBlur { .. } => "Background Blur",
         VideoFilter::SubjectBlur { .. } => "Subject Blur",
+        VideoFilter::SubjectCutout { .. } => "Subject Cutout",
         VideoFilter::Sepia => "Sepia",
         VideoFilter::Hue { .. } => "Hue",
         VideoFilter::Crop { .. } => "Crop",
@@ -375,6 +376,9 @@ fn filter_param_sliders(filter: &VideoFilter) -> Vec<ParamSliderDef> {
         ],
         VideoFilter::SubjectBlur { radius, feather } => vec![
             ParamSliderDef { label: "Radius", value: *radius, min: 0.0, max: 50.0, step: Some(0.5) },
+            ParamSliderDef { label: "Feather", value: *feather, min: 0.0, max: 1.0, step: Some(0.01) },
+        ],
+        VideoFilter::SubjectCutout { feather } => vec![
             ParamSliderDef { label: "Feather", value: *feather, min: 0.0, max: 1.0, step: Some(0.01) },
         ],
         VideoFilter::Sepia => vec![],
@@ -586,6 +590,7 @@ fn filter_apply_value(filter: &VideoFilter, idx: usize, new_val: f32) -> VideoFi
             v[idx] = new_val;
             VideoFilter::SubjectBlur { radius: v[0], feather: v[1] }
         }
+        VideoFilter::SubjectCutout { .. } => VideoFilter::SubjectCutout { feather: new_val },
         VideoFilter::Stabilize { offsets, .. } => VideoFilter::Stabilize {
             smoothness: new_val,
             offsets: offsets.clone(),
@@ -720,6 +725,8 @@ fn audio_filter_label(filter: &AudioFilter) -> &'static str {
         AudioFilter::Reverb { .. } => "Reverb",
         AudioFilter::Ducking { .. } => "Ducking",
         AudioFilter::Denoise { .. } => "Denoise",
+        AudioFilter::PitchShift { .. } => "Pitch Shift",
+        AudioFilter::RingMod { .. } => "Ring Mod",
         _ => "Unknown",
     }
 }
@@ -1605,6 +1612,7 @@ fn add_filter_dropdown(
         ("Stabilize", || VideoFilter::Stabilize { smoothness: 0.5, offsets: Vec::new() }),
         ("Background Blur", || VideoFilter::BackgroundBlur { key_color: "FF00FF00".to_string(), tolerance: 0.25, softness: 0.1, radius: 12.0 }),
         ("Subject Blur (ML)", || VideoFilter::SubjectBlur { radius: 18.0, feather: 0.35 }),
+        ("Subject Cutout (ML)", || VideoFilter::SubjectCutout { feather: 0.35 }),
         ("Brightness", || VideoFilter::Brightness { value: 0.0 }),
         ("Contrast", || VideoFilter::Contrast { value: 1.0 }),
         ("Saturation", || VideoFilter::Saturation { value: 1.0 }),
@@ -3061,6 +3069,8 @@ fn add_audio_filter_dropdown(
         ("Ducking", || AudioFilter::Ducking { amount: 0.5, release_ms: 300 }),
         ("Denoise", || AudioFilter::Denoise { amount: 0.5 }),
         ("Channel", || AudioFilter::Channel { index: 0 }),
+        ("Pitch Shift", || AudioFilter::PitchShift { semitones: 0.0 }),
+        ("Ring Mod", || AudioFilter::RingMod { frequency_hz: 30.0 }),
     ];
     children.push(
         material3::TextButton(
@@ -3147,6 +3157,8 @@ fn audio_filter_row(
                 | AudioFilter::Channel { .. }
                 | AudioFilter::Equalizer { .. }
                 | AudioFilter::Reverb { .. }
+                | AudioFilter::PitchShift { .. }
+                | AudioFilter::RingMod { .. }
         );
 
     children.push(
@@ -3268,6 +3280,40 @@ fn audio_filter_row(
                             clip_id,
                             index: idx,
                             filter: AudioFilter::Denoise { amount: v },
+                        });
+                    },
+                )));
+            }
+            AudioFilter::PitchShift { semitones } => {
+                let store_p = store.clone();
+                let semitones = *semitones;
+                children.push(params_box(slider_row(
+                    "Pitch",
+                    semitones,
+                    -24.0, 24.0, Some(1.0),
+                    |v| format!("{v:+.0} st"),
+                    move |v| {
+                        store_p.dispatch_edit_labeled("Pitch shift", EditCommand::UpdateAudioFilter {
+                            clip_id,
+                            index: idx,
+                            filter: AudioFilter::PitchShift { semitones: v },
+                        });
+                    },
+                )));
+            }
+            AudioFilter::RingMod { frequency_hz } => {
+                let store_r = store.clone();
+                let frequency_hz = *frequency_hz;
+                children.push(params_box(slider_row(
+                    "Carrier",
+                    frequency_hz,
+                    1.0, 200.0, Some(1.0),
+                    |v| format!("{v:.0} Hz"),
+                    move |v| {
+                        store_r.dispatch_edit_labeled("Ring mod", EditCommand::UpdateAudioFilter {
+                            clip_id,
+                            index: idx,
+                            filter: AudioFilter::RingMod { frequency_hz: v },
                         });
                     },
                 )));
