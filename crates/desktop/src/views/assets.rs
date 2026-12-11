@@ -35,8 +35,8 @@ pub fn assets_panel(store: Rc<Store>) -> View {
             .padding_values(repose_core::PaddingValues {
                 left: Dp(12.0),
                 right: Dp(12.0),
-                top: Dp(8.0),
-                bottom: Dp(6.0),
+                top: Dp(6.0),
+                bottom: Dp(4.0),
             })
             .align_items(repose_core::AlignItems::CENTER),
     )
@@ -178,10 +178,10 @@ pub fn assets_panel(store: Rc<Store>) -> View {
             .padding_values(repose_core::PaddingValues {
                 left: Dp(12.0),
                 right: Dp(12.0),
-                top: Dp(10.0),
-                bottom: Dp(10.0),
+                top: Dp(8.0),
+                bottom: Dp(6.0),
             })
-            .gap(Dp(6.0)),
+            .gap(Dp(4.0)),
     )
     .child((
         material3::Button(
@@ -326,7 +326,7 @@ fn asset_item(asset: &Asset, idx: usize, store: Rc<Store>) -> View {
         Modifier::new()
             .key(idx as u64)
             .fill_max_width()
-            .height(Dp(68.0))
+            .height(Dp(64.0))
             .padding_values(repose_core::PaddingValues {
                 left: Dp(8.0),
                 right: Dp(8.0),
