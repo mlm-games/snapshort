@@ -3317,7 +3317,7 @@ enum EffectKind {
     Audio(AudioFilter),
 }
 
-fn e(name: &'static str, icon: repose_material::Symbol, make: fn() -> EffectKind) -> EffectEntry {
+const fn e(name: &'static str, icon: repose_material::Symbol, make: fn() -> EffectKind) -> EffectEntry {
     EffectEntry { name, icon, make }
 }
 
