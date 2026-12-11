@@ -2735,7 +2735,10 @@ fn speed_keys_nearest(
 fn easing_bezier(e: miniter_domain::Easing) -> (f32, f32, f32, f32) {
     match e {
         miniter_domain::Easing::Bezier { x1, y1, x2, y2 } => (x1, y1, x2, y2),
-        _ => (0.42, 0.0, 0.58, 1.0),
+        miniter_domain::Easing::Linear => (0.0, 0.0, 1.0, 1.0),
+        miniter_domain::Easing::EaseIn => (0.42, 0.0, 1.0, 1.0),
+        miniter_domain::Easing::EaseOut => (0.0, 0.0, 0.58, 1.0),
+        miniter_domain::Easing::EaseInOut => (0.42, 0.0, 0.58, 1.0),
     }
 }
 
