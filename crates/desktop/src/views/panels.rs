@@ -446,14 +446,14 @@ fn program_monitor_content(store: Rc<Store>) -> View {
                 Column(
                     Modifier::new()
                         .fill_max_size()
-                        .padding(Dp(16.0))
+                        .padding(Dp(10.0))
                         .align_items(repose_core::AlignItems::CENTER)
                         .justify_content(repose_core::AlignContent::CENTER)
-                        .gap(Dp(6.0)),
+                        .gap(Dp(4.0)),
                 )
                 .child((
                     Icon(Icons::visibility_off)
-                        .size(Sp(28.0))
+                        .size(Sp(22.0))
                         .color(th.on_surface_variant.with_alpha(140)),
                     Text("No preview yet")
                         .size(th.typography.title_small)
@@ -465,7 +465,8 @@ fn program_monitor_content(store: Rc<Store>) -> View {
                     })
                     .size(th.typography.body_small)
                     .color(th.on_surface_variant.with_alpha(160))
-                    .max_lines(2)
+                    .single_line()
+                    .overflow_ellipsize()
                     .text_align(repose_core::text::TextAlign::Center),
                 ))
             }),
