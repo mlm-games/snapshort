@@ -113,6 +113,16 @@ pub fn run_backend(
         };
         std::fs::create_dir_all(&data_dir).ok();
 
+        #[cfg(not(target_os = "android"))]
+        {
+            let data_dir = data_dir.clone();
+            std::thread::spawn(move || {
+                if let Err(e) = crate::voice_model::ensure_registered(&data_dir) {
+                    tracing::warn!("voice separation model unavailable: {e}");
+                }
+            });
+        }
+
         let session = Arc::new(Session::new(data_dir));
         if let Err(e) = session.start().await {
             let _ = evt_tx.send(AppEvent::Error {

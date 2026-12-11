@@ -91,6 +91,7 @@ impl Icons {
     pub const equalizer: Symbol = Symbol::new("equalizer", '\u{E01D}');
     pub const volume_up: Symbol = Symbol::new("volume_up", '\u{E050}');
     pub const mic: Symbol = Symbol::new("mic", '\u{E31C}');
+    pub const record_voice_over: Symbol = Symbol::new("record_voice_over", '\u{E91F}');
     pub const filter: Symbol = Symbol::new("filter", '\u{E3D3}');
     pub const palette: Symbol = Symbol::new("palette", '\u{E40A}');
     pub const flash_on: Symbol = Symbol::new("flash_on", '\u{E3E7}');

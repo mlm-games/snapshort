@@ -4165,6 +4165,7 @@ static EFFECTS: &[EffectCategory] = &[
             e("Noise Gate", Icons::volume_up, || a(AudioFilter::Gate { threshold: 0.05, release_ms: 100 })),
             e("Compressor", Icons::volume_up, || a(AudioFilter::Compressor { threshold: 0.5, ratio: 4.0 })),
             e("Limiter", Icons::volume_up, || a(AudioFilter::Limiter { ceiling: 0.95 })),
+            e("Voice Isolation (ML)", Icons::record_voice_over, || a(AudioFilter::VoiceIsolate)),
             e("EQ Natural", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::Natural })),
             e("EQ Voice", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::Voice })),
             e("EQ Bass Booster", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::BassBooster })),

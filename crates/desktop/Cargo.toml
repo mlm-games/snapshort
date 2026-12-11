@@ -61,6 +61,11 @@ snapshort-infra-store.workspace = true
 # net stack, which has no wasm backend.
 snapshort-automation.workspace = true
 base64 = "0.22"
+# Voice-separation model download (see voice_model.rs).
+sha2 = "0.10"
+snapshort-speech = { workspace = true, features = ["download"] }
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+rustls-rustcrypto = "0.0.2-alpha"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen.workspace = true

@@ -769,6 +769,7 @@ fn audio_filter_label(filter: &AudioFilter) -> &'static str {
         AudioFilter::Gate { .. } => "Noise Gate",
         AudioFilter::Compressor { .. } => "Compressor",
         AudioFilter::Limiter { .. } => "Limiter",
+        AudioFilter::VoiceIsolate => "Voice Isolation",
         _ => "Unknown",
     }
 }
@@ -3129,6 +3130,7 @@ fn add_audio_filter_dropdown(
         ("Noise Gate", || AudioFilter::Gate { threshold: 0.05, release_ms: 100 }),
         ("Compressor", || AudioFilter::Compressor { threshold: 0.5, ratio: 4.0 }),
         ("Limiter", || AudioFilter::Limiter { ceiling: 0.95 }),
+        ("Voice Isolation", || AudioFilter::VoiceIsolate),
     ];
     children.push(
         material3::TextButton(
