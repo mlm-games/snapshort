@@ -4047,6 +4047,7 @@ struct EffectCategory {
 enum EffectKind {
     Video(VideoFilter),
     Audio(AudioFilter),
+    AudioChain(Vec<AudioFilter>),
 }
 
 const fn e(name: &'static str, icon: repose_material::Symbol, make: fn() -> EffectKind) -> EffectEntry {
@@ -4135,6 +4136,15 @@ static EFFECTS: &[EffectCategory] = &[
         name: "Audio",
         icon: Icons::equalizer,
         effects: &[
+            e("Voice Cleanup", Icons::auto_fix, || {
+                EffectKind::AudioChain(vec![
+                    AudioFilter::Denoise { amount: 0.5 },
+                    AudioFilter::Equalizer { preset: EqPreset::Voice },
+                    AudioFilter::Normalize,
+                    AudioFilter::Compressor { threshold: 0.5, ratio: 4.0 },
+                    AudioFilter::Limiter { ceiling: 0.95 },
+                ])
+            }),
             e("Normalize", Icons::volume_up, || a(AudioFilter::Normalize)),
             e("Denoise", Icons::volume_up, || a(AudioFilter::Denoise { amount: 0.5 })),
             e("Ducking", Icons::volume_up, || a(AudioFilter::Ducking { amount: 0.5, release_ms: 300 })),
@@ -4222,6 +4232,20 @@ fn effect_row(store: &Rc<Store>, effect: &EffectEntry, th: &repose_core::Theme) 
                             filter: f,
                             index: None,
                         },
+                    );
+                }
+                EffectKind::AudioChain(filters) => {
+                    super::timeline::geometry::dispatch_batch(
+                        &store_c,
+                        "Voice cleanup",
+                        filters
+                            .into_iter()
+                            .map(|filter| EditCommand::AddAudioFilter {
+                                clip_id,
+                                filter,
+                                index: None,
+                            })
+                            .collect(),
                     );
                 }
             }
