@@ -435,9 +435,7 @@ fn program_monitor_content(store: Rc<Store>) -> View {
                 .justify_content(repose_core::AlignContent::CENTER))
             .child(if preview_has_frame {
                 Image(
-                    Modifier::new()
-                        .fill_max_width()
-                        .flex_grow(1.0),
+                    Modifier::new().fill_max_size(),
                     preview_handle,
                 )
                 .image_fit(repose_core::ImageFit::Contain)
@@ -694,9 +692,7 @@ fn source_monitor_content(store: Rc<Store>) -> View {
                     .justify_content(repose_core::AlignContent::CENTER))
                 .child(
                     Image(
-                        Modifier::new()
-                            .fill_max_width()
-                            .flex_grow(1.0),
+                        Modifier::new().fill_max_size(),
                         handle,
                     )
                     .image_fit(repose_core::ImageFit::Contain),
