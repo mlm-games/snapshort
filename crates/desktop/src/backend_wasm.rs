@@ -15,8 +15,8 @@
 
 use crate::state::{BackendCommand, Store};
 use miniter_domain::{
-    AudioClip, BlendMode, Clip, ClipKind, MediaDuration, Project, TextOverlay, TextStyle,
-    Timestamp, TrackId, TrackKind, VideoFilter,
+    AudioClip, AudioFilter, BlendMode, Clip, ClipKind, MediaDuration, Project, TextOverlay,
+    TextStyle, Timestamp, TrackId, TrackKind, VideoFilter,
 };
 use miniter_usecases::reducer::{EditorState, dispatch_labeled, redo, undo};
 use snapshort_usecases::{
@@ -35,6 +35,13 @@ const SUBJECT_MODEL_URL: &str =
 const SUBJECT_MODEL_SHA256: &str =
     "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8";
 const SUBJECT_MODEL_SIZE: u64 = 4_574_861;
+const VOICE_MODEL_ID: &str = "htdemucs";
+const VOICE_MODEL_FILE: &str = "htdemucs.onnx";
+const VOICE_MODEL_URL: &str =
+    "https://huggingface.co/StemSplitio/htdemucs-onnx/resolve/main/htdemucs.onnx";
+const VOICE_MODEL_SHA256: &str =
+    "68d0bf16428ef66e692cdff8a9ccf28f1ef3f69440d57e58605a4cc55fcc5e74";
+const VOICE_MODEL_SIZE: u64 = 316_446_953;
 
 fn video_ext(name: &str) -> bool {
     ["mp4", "mkv", "webm", "mov", "avi"]
@@ -85,6 +92,11 @@ enum SubjectMsg {
     Failed(String),
 }
 
+enum VoiceMsg {
+    Ready,
+    Failed(String),
+}
+
 enum TemplateMsg {
     Listed(Vec<String>),
     Saved(String),
@@ -114,6 +126,9 @@ pub struct WasmBackend {
     subject_model: u8,
     subject_tx: flume::Sender<SubjectMsg>,
     subject_rx: flume::Receiver<SubjectMsg>,
+    voice_model: u8,
+    voice_tx: flume::Sender<VoiceMsg>,
+    voice_rx: flume::Receiver<VoiceMsg>,
     sounds_tx: flume::Sender<SoundsMsg>,
     sounds_rx: flume::Receiver<SoundsMsg>,
     tts_tx: flume::Sender<TtsMsg>,
@@ -132,6 +147,7 @@ impl WasmBackend {
         let (sounds_tx, sounds_rx) = flume::unbounded();
         let (tts_tx, tts_rx) = flume::unbounded();
         let (subject_tx, subject_rx) = flume::unbounded();
+        let (voice_tx, voice_rx) = flume::unbounded();
         Self {
             editor: None,
             assets: HashMap::new(),
@@ -151,6 +167,9 @@ impl WasmBackend {
             subject_model: 0,
             subject_tx,
             subject_rx,
+            voice_model: 0,
+            voice_tx,
+            voice_rx,
             sounds_tx,
             sounds_rx,
             tts_tx,
@@ -190,6 +209,22 @@ impl WasmBackend {
             }
         }
         self.ensure_subject_model();
+        while let Ok(msg) = self.voice_rx.try_recv() {
+            match msg {
+                VoiceMsg::Ready => {
+                    self.voice_model = 2;
+                    store
+                        .state
+                        .status_msg
+                        .set("Voice isolation ready".to_string());
+                }
+                VoiceMsg::Failed(message) => {
+                    self.voice_model = 3;
+                    store.state.status_msg.set(message);
+                }
+            }
+        }
+        self.ensure_voice_model();
         if let Ok(data) = self.restore_rx.try_recv() {
             self.open_json(store, "autosave".to_string(), &data);
         }
@@ -1390,6 +1425,99 @@ impl WasmBackend {
                             })
                 )
             })
+    }
+
+    fn has_voice_isolate(&self) -> bool {
+        let Some(editor) = self.editor.as_ref() else {
+            return false;
+        };
+        editor
+            .project
+            .timeline
+            .tracks
+            .iter()
+            .flat_map(|track| track.clips.iter())
+            .any(|clip| {
+                let audio_filters: &[AudioFilter] = match &clip.kind {
+                    ClipKind::Video(video) => &video.audio_filters,
+                    ClipKind::Audio(audio) => &audio.filters,
+                    _ => &[],
+                };
+                audio_filters
+                    .iter()
+                    .any(|filter| matches!(filter, AudioFilter::VoiceIsolate))
+            })
+    }
+
+    fn ensure_voice_model(&mut self) {
+        if self.voice_model != 0 || !self.has_voice_isolate() {
+            return;
+        }
+        if miniter_media_native::voice_model_ready() {
+            self.install_voice_separator();
+            self.voice_model = 2;
+            return;
+        }
+        self.voice_model = 1;
+        let status_tx = self.status_tx.clone();
+        let voice_tx = self.voice_tx.clone();
+        let _ = status_tx.send("Downloading voice isolation model...".to_string());
+        web_workers::spawn_async_unified(move || async move {
+            use sha2::Digest as _;
+            let fetched = async {
+                match crate::wasm_persist::read_model_file(VOICE_MODEL_ID, VOICE_MODEL_FILE).await {
+                    Some(bytes) if bytes.len() as u64 == VOICE_MODEL_SIZE => Ok(bytes),
+                    _ => {
+                        let bytes = fetch_bytes(VOICE_MODEL_URL).await?;
+                        if bytes.len() as u64 != VOICE_MODEL_SIZE {
+                            return Err(format!(
+                                "voice model size mismatch: got {} want {}",
+                                bytes.len(),
+                                VOICE_MODEL_SIZE
+                            ));
+                        }
+                        let digest = sha2::Sha256::digest(&bytes);
+                        let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+                        if hex != VOICE_MODEL_SHA256 {
+                            return Err("voice model failed SHA-256 check".to_string());
+                        }
+                        crate::wasm_persist::write_model_file(
+                            VOICE_MODEL_ID,
+                            VOICE_MODEL_FILE,
+                            &bytes,
+                        )
+                        .await?;
+                        Ok(bytes)
+                    }
+                }
+            }
+            .await;
+            let _ = match fetched {
+                Ok(bytes) => {
+                    if miniter_media_native::register_voice_model(bytes) {
+                        let separator: miniter_audio::dsp::VoiceSeparator =
+                            std::sync::Arc::new(miniter_media_native::separate_vocals);
+                        miniter_audio::dsp::set_voice_separator(separator);
+                        voice_tx.send(VoiceMsg::Ready)
+                    } else {
+                        voice_tx.send(VoiceMsg::Failed(
+                            "Voice isolation model failed to load".to_string(),
+                        ))
+                    }
+                }
+                Err(e) => {
+                    voice_tx.send(VoiceMsg::Failed(format!(
+                        "Voice model download failed: {e}"
+                    )))
+                }
+            };
+        });
+    }
+
+    fn install_voice_separator(&self) {
+        let separator: miniter_audio::dsp::VoiceSeparator =
+            std::sync::Arc::new(miniter_media_native::separate_vocals);
+        miniter_audio::dsp::set_voice_separator(separator);
     }
 
     fn ensure_subject_model(&mut self) {
