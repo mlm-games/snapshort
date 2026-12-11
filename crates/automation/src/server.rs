@@ -1899,4 +1899,19 @@ impl SnapshortMcp {
 }
 
 #[tool_handler]
-impl ServerHandler for SnapshortMcp {}
+impl ServerHandler for SnapshortMcp {
+    fn get_info(&self) -> rmcp::model::ServerConfig {
+        rmcp::model::ServerConfig::new(
+            rmcp::model::ServerCapabilities::builder().enable_tools().build(),
+        )
+        .with_server_info(rmcp::model::Implementation::new(
+            "snapshort",
+            env!("CARGO_PKG_VERSION"),
+        ))
+        .with_instructions(
+            "Snapshort video editor. Edits stay in memory until you save \
+             (command_run project.saveAs or project_save). Times are \
+             microseconds unless a tool says seconds.",
+        )
+    }
+}

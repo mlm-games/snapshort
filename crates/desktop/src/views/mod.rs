@@ -167,7 +167,7 @@ fn zoom_by(store: &Store, factor: f32) {
         .set((zoom * factor).clamp(0.5, 12.0));
 }
 
-fn zoom_fit(store: &Store) {
+pub(crate) fn zoom_fit(store: &Store) {
     let viewport = *store.state.timeline_viewport_dp.borrow();
     let Some(timeline) = store.state.timeline.get() else {
         return;

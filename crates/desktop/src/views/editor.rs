@@ -526,7 +526,7 @@ fn tools_row(store: Rc<Store>) -> View {
         ),
         HSpace(4.0),
         Row(Modifier::new()
-            .width(Dp(168.0))
+            .width(Dp(210.0))
             .align_items(AlignItems::CENTER)
             .gap(Dp(6.0)))
         .child((
@@ -551,6 +551,15 @@ fn tools_row(store: Rc<Store>) -> View {
                     thumb_color: th.primary,
                     ..Default::default()
                 },
+            ),
+            material3::TextButton(
+                Modifier::new(),
+                {
+                    let store = store.clone();
+                    move || super::zoom_fit(&store)
+                },
+                Default::default(),
+                || Text("Fit").size(theme().typography.label_large),
             ),
         )),
     ])
