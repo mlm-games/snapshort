@@ -2739,6 +2739,7 @@ fn easing_bezier(e: miniter_domain::Easing) -> (f32, f32, f32, f32) {
         miniter_domain::Easing::EaseIn => (0.42, 0.0, 1.0, 1.0),
         miniter_domain::Easing::EaseOut => (0.0, 0.0, 0.58, 1.0),
         miniter_domain::Easing::EaseInOut => (0.42, 0.0, 0.58, 1.0),
+        _ => (0.42, 0.0, 0.58, 1.0),
     }
 }
 
