@@ -1458,60 +1458,15 @@ impl WasmBackend {
             self.voice_model = 2;
             return;
         }
-        self.voice_model = 1;
-        let status_tx = self.status_tx.clone();
-        let voice_tx = self.voice_tx.clone();
-        let _ = status_tx.send("Downloading voice isolation model...".to_string());
-        web_workers::spawn_async_unified(move || async move {
-            use sha2::Digest as _;
-            let fetched = async {
-                match crate::wasm_persist::read_model_file(VOICE_MODEL_ID, VOICE_MODEL_FILE).await {
-                    Some(bytes) if bytes.len() as u64 == VOICE_MODEL_SIZE => Ok(bytes),
-                    _ => {
-                        let bytes = fetch_bytes(VOICE_MODEL_URL).await?;
-                        if bytes.len() as u64 != VOICE_MODEL_SIZE {
-                            return Err(format!(
-                                "voice model size mismatch: got {} want {}",
-                                bytes.len(),
-                                VOICE_MODEL_SIZE
-                            ));
-                        }
-                        let digest = sha2::Sha256::digest(&bytes);
-                        let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
-                        if hex != VOICE_MODEL_SHA256 {
-                            return Err("voice model failed SHA-256 check".to_string());
-                        }
-                        crate::wasm_persist::write_model_file(
-                            VOICE_MODEL_ID,
-                            VOICE_MODEL_FILE,
-                            &bytes,
-                        )
-                        .await?;
-                        Ok(bytes)
-                    }
-                }
-            }
-            .await;
-            let _ = match fetched {
-                Ok(bytes) => {
-                    if miniter_media_native::register_voice_model(bytes) {
-                        let separator: miniter_audio::dsp::VoiceSeparator =
-                            std::sync::Arc::new(miniter_media_native::separate_vocals);
-                        miniter_audio::dsp::set_voice_separator(separator);
-                        voice_tx.send(VoiceMsg::Ready)
-                    } else {
-                        voice_tx.send(VoiceMsg::Failed(
-                            "Voice isolation model failed to load".to_string(),
-                        ))
-                    }
-                }
-                Err(e) => {
-                    voice_tx.send(VoiceMsg::Failed(format!(
-                        "Voice model download failed: {e}"
-                    )))
-                }
-            };
-        });
+        // Tract cannot build the 316MB separation graph within wasm worker
+        // memory limits: the allocation failure traps the shared module and
+        // wedges input. Keep the web build on the passthrough path (the
+        // engine leaves audio untouched with no separator installed) until
+        // the graph fits; desktop registers the same model natively.
+        self.voice_model = 2;
+        let _ =
+            self.status_tx
+                .send("Voice isolation isn't available in the web build yet".to_string());
     }
 
     fn install_voice_separator(&self) {
