@@ -52,6 +52,7 @@ pub fn track_kind_for_clip(clip: &Clip) -> TrackKind {
         ClipKind::Video(_) => TrackKind::Video,
         ClipKind::Audio(_) => TrackKind::Audio,
         ClipKind::Text(_) => TrackKind::Text,
+        ClipKind::Shape(_) => TrackKind::Text,
         ClipKind::Subtitle(_) => TrackKind::Subtitle,
         _ => TrackKind::Video,
     }

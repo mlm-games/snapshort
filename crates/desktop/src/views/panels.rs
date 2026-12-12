@@ -16,7 +16,8 @@ use repose_ui::{
 use miniter_domain::filter::{AudioFilter, EqPreset, ReverbPreset, VideoEffect, VideoFilter};
 use miniter_domain::{
     AudioClip, BlurKind, Clip, ClipId, ClipKind, MediaDuration, TextAlignment,
-    TextStyle as DomainTextStyle, Timestamp, Transition, TransitionKind, VideoClip,
+    ShapeKind, ShapeStyle, TextStyle as DomainTextStyle, Timestamp, Transition, TransitionKind,
+    VideoClip,
 };
 use miniter_usecases::EditCommand;
 use snapshort_usecases::{OutputFormat, QualityPreset};
@@ -3304,6 +3305,161 @@ fn sounds_panel_content(store: Rc<Store>) -> View {
     )
 }
 
+fn shape_presets() -> Vec<(&'static str, ShapeStyle)> {
+    let styled = |kind: ShapeKind, fill: &str| ShapeStyle {
+        kind,
+        fill_color: fill.to_string(),
+        width: 0.35,
+        ..ShapeStyle::default()
+    };
+    vec![
+        ("Square", styled(ShapeKind::Square, "FF3B82F6")),
+        ("Circle", styled(ShapeKind::Circle, "FFFF5A76")),
+        ("Triangle", styled(ShapeKind::Triangle, "FF00C853")),
+        (
+            "Parallelogram",
+            styled(ShapeKind::Parallelogram, "FFFF8800"),
+        ),
+        ("Trapezoid", styled(ShapeKind::Trapezoid, "FF8B5CF6")),
+        (
+            "Line",
+            ShapeStyle {
+                kind: ShapeKind::Line,
+                fill_color: "FFFFFFFF".to_string(),
+                stroke_color: Some("FFFFFFFF".to_string()),
+                stroke_width: 0.02,
+                width: 0.5,
+                ..ShapeStyle::default()
+            },
+        ),
+        ("Arrow", styled(ShapeKind::Arrow, "FF00E5FF")),
+        (
+            "Polygon",
+            ShapeStyle {
+                kind: ShapeKind::Polygon,
+                sides: 6,
+                ..styled(ShapeKind::Polygon, "FFFFD75E")
+            },
+        ),
+        ("Star", styled(ShapeKind::Star, "FFFFD75E")),
+        ("Heart", styled(ShapeKind::Heart, "FFFF5A76")),
+    ]
+}
+
+fn draw_shape_mini(scope: &mut repose_canvas::DrawScope, kind: ShapeKind, fill_hex: &str) {
+    let s = fill_hex.trim().trim_start_matches('#');
+    let color = if s.len() == 8 {
+        u32::from_str_radix(s, 16)
+            .ok()
+            .map(|v| {
+                repose_core::Color(
+                    ((v >> 16) & 0xFF) as u8,
+                    ((v >> 8) & 0xFF) as u8,
+                    (v & 0xFF) as u8,
+                    ((v >> 24) & 0xFF) as u8,
+                )
+            })
+            .unwrap_or(repose_core::Color(255, 255, 255, 255))
+    } else {
+        repose_core::Color(255, 255, 255, 255)
+    };
+    let w = scope.size.width;
+    let h = scope.size.height;
+    let cx = w / 2.0;
+    let cy = h / 2.0;
+    let r = (w.min(h) / 2.0 - 3.0).max(4.0);
+    let v = |x: f32, y: f32| repose_core::Vec2 { x: cx + x, y: cy + y };
+    match kind {
+        ShapeKind::Square => scope.draw_rect(
+            repose_core::Rect { x: cx - r, y: cy - r, w: r * 2.0, h: r * 2.0 },
+            color,
+            repose_core::Px(2.0),
+        ),
+        ShapeKind::Circle => scope.draw_circle(repose_core::Vec2 { x: cx, y: cy }, r, color),
+        ShapeKind::Line => scope.draw_line(
+            v(-r, 0.0),
+            v(r, 0.0),
+            color,
+            repose_core::Px(4.0),
+            repose_core::StrokeCap::Round,
+        ),
+        ShapeKind::Triangle => {
+            let pts = vec![v(0.0, -r), v(-r, r), v(r, r), v(0.0, -r)];
+            scope.draw_line_path(pts, repose_core::Brush::Solid(color), repose_core::Px(3.0), repose_core::StrokeCap::Round, repose_core::StrokeJoin::Round);
+        }
+        ShapeKind::Parallelogram => {
+            let lean = r * 0.5;
+            let pts = vec![
+                v(-r + lean, -r),
+                v(r, -r),
+                v(r - lean, r),
+                v(-r, r),
+                v(-r + lean, -r),
+            ];
+            scope.draw_line_path(pts, repose_core::Brush::Solid(color), repose_core::Px(3.0), repose_core::StrokeCap::Round, repose_core::StrokeJoin::Round);
+        }
+        ShapeKind::Trapezoid => {
+            let tw = r * 0.55;
+            let pts = vec![
+                v(-tw, -r),
+                v(tw, -r),
+                v(r, r),
+                v(-r, r),
+                v(-tw, -r),
+            ];
+            scope.draw_line_path(pts, repose_core::Brush::Solid(color), repose_core::Px(3.0), repose_core::StrokeCap::Round, repose_core::StrokeJoin::Round);
+        }
+        ShapeKind::Arrow => {
+            let pts = vec![
+                v(-r, -r * 0.25),
+                v(r * 0.3, -r * 0.25),
+                v(r * 0.3, -r * 0.7),
+                v(r, 0.0),
+                v(r * 0.3, r * 0.7),
+                v(r * 0.3, r * 0.25),
+                v(-r, r * 0.25),
+                v(-r, -r * 0.25),
+            ];
+            scope.draw_line_path(pts, repose_core::Brush::Solid(color), repose_core::Px(3.0), repose_core::StrokeCap::Round, repose_core::StrokeJoin::Round);
+        }
+        ShapeKind::Polygon => {
+            let mut pts: Vec<repose_core::Vec2> = (0..=6)
+                .map(|i| {
+                    let a = -std::f32::consts::FRAC_PI_2
+                        + std::f32::consts::TAU * (i % 6) as f32 / 6.0;
+                    v(a.cos() * r, a.sin() * r)
+                })
+                .collect();
+            pts.push(pts[0]);
+            scope.draw_line_path(pts, repose_core::Brush::Solid(color), repose_core::Px(3.0), repose_core::StrokeCap::Round, repose_core::StrokeJoin::Round);
+        }
+        ShapeKind::Star => {
+            let mut pts: Vec<repose_core::Vec2> = Vec::new();
+            for i in 0..10 {
+                let rad = if i % 2 == 0 { r } else { r * 0.5 };
+                let a = -std::f32::consts::FRAC_PI_2
+                    + std::f32::consts::TAU * (i / 2) as f32 / 5.0
+                    + if i % 2 == 0 { 0.0 } else { std::f32::consts::PI / 5.0 };
+                pts.push(v(a.cos() * rad, a.sin() * rad));
+            }
+            pts.push(pts[0]);
+            scope.draw_line_path(pts, repose_core::Brush::Solid(color), repose_core::Px(3.0), repose_core::StrokeCap::Round, repose_core::StrokeJoin::Round);
+        }
+        ShapeKind::Heart => {
+            let mut pts: Vec<repose_core::Vec2> = Vec::new();
+            for i in 0..=32 {
+                let t = std::f32::consts::TAU * i as f32 / 32.0;
+                let x = 16.0 * t.sin().powi(3);
+                let y = 13.0 * t.cos() - 5.0 * (2.0 * t).cos() - 2.0 * (3.0 * t).cos()
+                    - (4.0 * t).cos();
+                pts.push(v(x / 32.0 * r * 2.0, -y / 29.0 * r * 2.0));
+            }
+            scope.draw_line_path(pts, repose_core::Brush::Solid(color), repose_core::Px(3.0), repose_core::StrokeCap::Round, repose_core::StrokeJoin::Round);
+        }
+        _ => {}
+    }
+}
+
 fn sticker_presets() -> Vec<(&'static str, &'static str, DomainTextStyle)> {
     let base = DomainTextStyle::default();
     let styled = |color: &str, size: f32, bg: Option<&str>| DomainTextStyle {
@@ -3382,6 +3538,57 @@ fn stickers_panel_content(store: Rc<Store>) -> View {
             repose_ui::FlowRowConfig::default(),
         )
         .child(cards),
+    );
+
+    rows.push(v_spacer(16.0));
+    rows.push(
+        Text("Shapes")
+            .size(th.typography.title_small)
+            .color(th.primary),
+    );
+    rows.push(v_spacer(6.0));
+    let mut shape_cards: Vec<View> = Vec::new();
+    for (name, style) in shape_presets() {
+        let store_card = store.clone();
+        let kind = style.kind;
+        let fill_hex = style.fill_color.clone();
+        shape_cards.push(
+            Box(Modifier::new()
+                .width(Dp(104.0))
+                .height(Dp(84.0))
+                .background(th.surface_container_highest.with_alpha(160))
+                .border(Dp(1.0), th.outline_variant, Dp(6.0))
+                .clip_rounded(Dp(6.0))
+                .clickable()
+                .on_pointer_down(move |_| {
+                    store_card.add_shape_clip_with_style(style.clone());
+                }))
+            .child(
+                Column(Modifier::new()
+                    .fill_max_size()
+                    .align_items(repose_core::AlignItems::CENTER)
+                    .justify_content(repose_core::AlignContent::CENTER)
+                    .gap(Dp(4.0)))
+                .child((
+                    repose_canvas::Canvas(
+                        Modifier::new().width(Dp(56.0)).height(Dp(40.0)),
+                        move |scope: &mut repose_canvas::DrawScope| {
+                            draw_shape_mini(scope, kind, &fill_hex);
+                        },
+                    ),
+                    Text(name)
+                        .size(th.typography.label_small)
+                        .color(th.on_surface_variant),
+                )),
+            ),
+        );
+    }
+    rows.push(
+        FlowRow(
+            Modifier::new().fill_max_width(),
+            repose_ui::FlowRowConfig::default(),
+        )
+        .child(shape_cards),
     );
 
     PanelSurface(

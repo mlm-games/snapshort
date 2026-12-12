@@ -527,6 +527,21 @@ fn readiness_badge(clip_id: ClipId, status: &AssetStatus) -> View {
     )
 }
 
+fn argb_hex_color(hex: &str, fallback: repose_core::Color) -> repose_core::Color {
+    let s = hex.trim().trim_start_matches('#');
+    if s.len() == 8
+        && let Ok(v) = u32::from_str_radix(s, 16)
+    {
+        return repose_core::Color(
+            ((v >> 16) & 0xFF) as u8,
+            ((v >> 8) & 0xFF) as u8,
+            (v & 0xFF) as u8,
+            ((v >> 24) & 0xFF) as u8,
+        );
+    }
+    fallback
+}
+
 fn preview_content(
     store: Rc<Store>,
     clip: &Clip,
@@ -534,6 +549,21 @@ fn preview_content(
     render_w: f32,
     clip_h: f32,
 ) -> View {
+    if let ClipKind::Shape(s) = &clip.kind {
+        let fill = if matches!(s.style.kind, miniter_domain::ShapeKind::Line) {
+            argb_hex_color(
+                s.style.stroke_color.as_deref().unwrap_or(&s.style.fill_color),
+                colors::ACCENT_CYAN,
+            )
+        } else {
+            argb_hex_color(&s.style.fill_color, colors::ACCENT_CYAN)
+        };
+        return Box(Modifier::new()
+            .fill_max_width()
+            .height(Dp((clip_h - 22.0).max(8.0)))
+            .background(fill)
+            .clip_rounded(Dp(3.0)));
+    }
     if kind == TrackKind::Audio {
         let waveform_width = (render_w - 24.0).max(10.0);
         let waveform_height = (clip_h - 22.0).clamp(8.0, 18.0);

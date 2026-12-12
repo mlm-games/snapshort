@@ -56,6 +56,10 @@ fn clip_kind(kind: &ClipKind) -> Value {
             "sourcePath": s.source_path,
             "fontPath": s.font_path,
         }),
+        ClipKind::Shape(s) => json!({
+            "type": "shape",
+            "style": s.style,
+        }),
         _ => json!({ "type": "unknown" }),
     }
 }

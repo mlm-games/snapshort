@@ -955,6 +955,33 @@ impl Store {
             .set("Text clip added — edit it in the Inspector".into());
     }
 
+    pub fn add_shape_clip_with_style(&self, style: miniter_domain::ShapeStyle) {
+        let duration = MediaDuration::from_secs(5.0);
+        let clip = Clip {
+            id: ClipId::new(),
+            timeline_start: self.state.playhead.get(),
+            timeline_duration: duration,
+            source_start: MediaDuration::ZERO,
+            source_end: duration,
+            source_total_duration: duration,
+            speed: 1.0,
+            volume: 1.0,
+            opacity: 1.0,
+            muted: false,
+            transition_in: None,
+            transition_out: None,
+            kind: ClipKind::Shape(miniter_domain::ShapeClip { style }),
+            keyframes: Default::default(),
+            blend_mode: BlendMode::Normal,
+        };
+        let clip_id = clip.id;
+        self.add_clip_to_preferred_track(clip);
+        self.state.selected_clip_id.set(Some(clip_id));
+        self.state
+            .status_msg
+            .set("Shape clip added — edit it in the Inspector".into());
+    }
+
     fn audio_twin_for(
         &self,
         timeline: &miniter_domain::Timeline,

@@ -82,7 +82,7 @@ pub fn validate_timeline(timeline: &Timeline) -> Vec<TimelineViolation> {
 
             let text_like = matches!(
                 clip.kind,
-                ClipKind::Text(_) | ClipKind::Subtitle(_)
+                ClipKind::Text(_) | ClipKind::Subtitle(_) | ClipKind::Shape(_)
             );
             if clip.source_start.is_negative() {
                 out.push(TimelineViolation::NegativeSourceStart { clip_id: id });

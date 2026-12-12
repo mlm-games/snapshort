@@ -971,6 +971,7 @@ fn clip_kind_matches(clip: &Clip, target_kind: TrackKind) -> bool {
         ClipKind::Video(_) => TrackKind::Video,
         ClipKind::Audio(_) => TrackKind::Audio,
         ClipKind::Text(_) => TrackKind::Text,
+        ClipKind::Shape(_) => TrackKind::Text,
         ClipKind::Subtitle(_) => TrackKind::Subtitle,
         _ => return false,
     };

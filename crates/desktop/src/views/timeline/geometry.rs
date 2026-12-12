@@ -142,6 +142,7 @@ pub fn clip_label(clip: &Clip) -> String {
         ClipKind::Audio(a) => filename(&a.source_path),
         ClipKind::Text(t) => format!("T: {}", t.text),
         ClipKind::Subtitle(s) => filename(&s.source_path),
+        ClipKind::Shape(s) => format!("Shape: {:?}", s.style.kind),
         _ => "Clip".into(),
     }
 }

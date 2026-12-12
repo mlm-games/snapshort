@@ -3,7 +3,8 @@ use miniter_domain::{
     filter::{AudioFilter, EqPreset, ReverbPreset}, filter::VideoEffect, filter::VideoFilter,
     AudioClip, BlendMode, BlurKind,
     Clip, ClipId, ClipKind, Easing, Keyframe, KeyframeCurve, MaskComposition, MaskEffect, MaskMode,
-    MaskOperation, MaskShape, MaskSource, MaskTransform, MediaDuration, SubtitleClip, TextAlignment,
+    MaskOperation, MaskShape, MaskSource, MaskTransform, MediaDuration, ShapeClip, ShapeKind,
+    ShapeStyle, SubtitleClip, TextAlignment,
     TextOverlay, TextStyle, Timestamp, Track, Transition, TransitionKind, VideoClip,
 };
 use miniter_usecases::EditCommand;
@@ -981,6 +982,7 @@ fn clip_inspector(store: Rc<Store>, clip: &Clip, track: &Track) -> View {
         ClipKind::Video(v) => video_clip_properties(store, clip, v, &mut children),
         ClipKind::Audio(a) => audio_clip_properties(store, clip, a, &mut children),
         ClipKind::Text(t) => text_clip_properties(store, clip, t, &mut children),
+        ClipKind::Shape(s) => shape_clip_properties(store, clip, s, &mut children),
         ClipKind::Subtitle(s) => subtitle_clip_properties(store, clip, s, &mut children),
         _ => {}
     }
@@ -1162,6 +1164,305 @@ fn audio_clip_properties(store: Rc<Store>, clip: &Clip, a: &AudioClip, children:
     add_audio_filter_dropdown(store.clone(), clip_id, false, children);
 
     keyframe_section(store.clone(), clip, children);
+}
+
+const SHAPE_KINDS: &[(ShapeKind, &str)] = &[
+    (ShapeKind::Square, "Square"),
+    (ShapeKind::Circle, "Circle"),
+    (ShapeKind::Triangle, "Triangle"),
+    (ShapeKind::Parallelogram, "Parallelogram"),
+    (ShapeKind::Trapezoid, "Trapezoid"),
+    (ShapeKind::Line, "Line"),
+    (ShapeKind::Arrow, "Arrow"),
+    (ShapeKind::Polygon, "Polygon"),
+    (ShapeKind::Star, "Star"),
+    (ShapeKind::Heart, "Heart"),
+];
+
+fn shape_kind_label(kind: ShapeKind) -> &'static str {
+    SHAPE_KINDS
+        .iter()
+        .find(|(k, _)| *k == kind)
+        .map(|(_, label)| *label)
+        .unwrap_or("Custom")
+}
+
+fn shape_kind_selector(store: Rc<Store>, clip_id: ClipId, current: ShapeKind, base: &ShapeStyle) -> View {
+    let th = theme();
+    let drop_key = format!("shapekind:{}", clip_id.0);
+    let dropdown_open = flag_get(&store, &drop_key);
+    let status = shape_kind_label(current).to_string();
+
+    let mut options: Vec<View> = Vec::new();
+    if dropdown_open {
+        for &(kind, label) in SHAPE_KINDS {
+            let selected = current == kind;
+            let store_c = store.clone();
+            let dk_c = drop_key.clone();
+            let base_c = base.clone();
+            options.push(
+                Row(Modifier::new()
+                    .fill_max_width()
+                    .height(Dp(24.0))
+                    .padding_values(PaddingValues { left: Dp(8.0), right: Dp(8.0), top: Dp(0.0), bottom: Dp(0.0) })
+                    .background(if selected { th.primary.with_alpha(30) } else { Color(0, 0, 0, 0) })
+                    .clickable()
+                    .on_pointer_down(move |_| {
+                        flag_set(&store_c, &dk_c, false);
+                        let mut ns = base_c.clone();
+                        ns.kind = kind;
+                        store_c.dispatch_edit(EditCommand::UpdateShapeStyle {
+                            clip_id,
+                            style: ns,
+                        });
+                    }))
+                .child(Text(label).size(Sp(10.0)).color(th.on_surface)),
+            );
+        }
+    }
+
+    Column(Modifier::new().fill_max_width()).child((
+        Row(Modifier::new()
+            .fill_max_width()
+            .height(Dp(28.0))
+            .align_items(AlignItems::CENTER))
+        .child(vec![
+            Text("Kind").size(Sp(10.0)).color(th.on_surface_variant),
+            Box(Modifier::new().flex_grow(1.0)),
+            material3::TextButton(
+                Modifier::new().height(Dp(22.0)),
+                {
+                    let store = store.clone();
+                    let dk = drop_key.clone();
+                    move || flag_toggle(&store, &dk)
+                },
+                Default::default(),
+                move || {
+                    Row(Modifier::new().align_items(AlignItems::CENTER)).child((
+                        Text(&status).size(Sp(10.0)).color(th.on_surface),
+                        h_spacer(2.0),
+                        Icon(if dropdown_open { Icons::arrow_upward } else { Icons::arrow_downward })
+                            .size(Sp(10.0)),
+                    ))
+                },
+            ),
+        ]),
+        Column(Modifier::new().fill_max_width()).child(options),
+    ))
+}
+
+fn shape_slider_row(
+    store: &Rc<Store>,
+    clip_id: ClipId,
+    base: &ShapeStyle,
+    label: &str,
+    get: fn(&ShapeStyle) -> f32,
+    set: fn(&mut ShapeStyle, f32),
+    min: f32,
+    max: f32,
+    step: Option<f32>,
+    display: impl Fn(f32) -> String + 'static,
+) -> View {
+    let store_c = store.clone();
+    let base_c = base.clone();
+    slider_row(
+        label,
+        get(base),
+        min,
+        max,
+        step,
+        display,
+        move |v| {
+            let mut ns = base_c.clone();
+            set(&mut ns, v);
+            store_c.dispatch_edit(EditCommand::UpdateShapeStyle {
+                clip_id,
+                style: ns,
+            });
+        },
+    )
+}
+
+const SHAPE_COLORS: &[(&str, Color)] = &[
+    ("FFFFFFFF", Color(255, 255, 255, 255)),
+    ("FF000000", Color(0, 0, 0, 255)),
+    ("FFFF0000", Color(255, 0, 0, 255)),
+    ("FFFF8800", Color(255, 136, 0, 255)),
+    ("FFFFFF00", Color(255, 255, 0, 255)),
+    ("FF00FF00", Color(0, 255, 0, 255)),
+    ("FF00E5FF", Color(0, 229, 255, 255)),
+    ("FF3B82F6", Color(59, 130, 246, 255)),
+    ("FF8B5CF6", Color(139, 92, 246, 255)),
+    ("FFFF00FF", Color(255, 0, 255, 255)),
+    ("FFFF5A76", Color(255, 90, 118, 255)),
+    ("FFFFD75E", Color(255, 215, 94, 255)),
+];
+
+fn shape_color_swatches(
+    store: &Rc<Store>,
+    clip_id: ClipId,
+    base: &ShapeStyle,
+    label: &str,
+    current: Option<&str>,
+    set: fn(&mut ShapeStyle, Option<String>),
+    children: &mut Vec<View>,
+) {
+    let th = theme();
+    children.push(v_spacer(4.0));
+    children.push(Text(label).size(Sp(11.0)).color(th.on_surface_variant));
+    let mut swatches: Vec<View> = Vec::new();
+    for (hex, c) in SHAPE_COLORS {
+        let selected = current.is_some_and(|cur| cur.eq_ignore_ascii_case(hex));
+        let store_c = store.clone();
+        let base_c = base.clone();
+        let hex_str = hex.to_string();
+        swatches.push(
+            Box(Modifier::new()
+                .size(Dp(20.0), Dp(20.0))
+                .background(*c)
+                .border(Dp(if selected { 2.0 } else { 1.0 }), if selected { th.primary } else { th.outline }, Dp(10.0))
+                .clickable()
+                .on_pointer_down({
+                    let store_c = store_c.clone();
+                    move |_| {
+                        let mut ns = base_c.clone();
+                        set(&mut ns, Some(hex_str.clone()));
+                        store_c.dispatch_edit(EditCommand::UpdateShapeStyle {
+                            clip_id,
+                            style: ns,
+                        });
+                    }
+                })),
+        );
+        swatches.push(h_spacer(6.0));
+    }
+    children.push(Row(Modifier::new().fill_max_width()).child(swatches));
+}
+
+fn shape_clip_properties(store: Rc<Store>, clip: &Clip, s: &ShapeClip, children: &mut Vec<View>) {
+    let clip_id = clip.id;
+    let style = s.style.clone();
+    children.push(section_header("Shape"));
+    children.push(shape_kind_selector(store.clone(), clip_id, style.kind, &style));
+    children.push(shape_slider_row(
+        &store, clip_id, &style, "Width", |s| s.width, |s, v| s.width = v,
+        0.02, 1.5, Some(0.01), |v| format!("{:.0}%", v * 100.0),
+    ));
+    children.push(shape_slider_row(
+        &store, clip_id, &style, "Height (0 = auto)", |s| s.height, |s, v| s.height = v,
+        0.0, 1.5, Some(0.01), |v| format!("{:.0}%", v * 100.0),
+    ));
+    children.push(shape_slider_row(
+        &store, clip_id, &style, "Stroke Width", |s| s.stroke_width, |s, v| s.stroke_width = v,
+        0.0, 0.1, Some(0.002), |v| format!("{:.1}%", v * 100.0),
+    ));
+    children.push(shape_slider_row(
+        &store, clip_id, &style, "Corner Radius", |s| s.corner_radius, |s, v| s.corner_radius = v,
+        0.0, 1.0, Some(0.01), |v| format!("{:.0}%", v * 100.0),
+    ));
+    children.push(shape_slider_row(
+        &store, clip_id, &style, "Rotation", |s| s.rotation, |s, v| s.rotation = v,
+        -180.0, 180.0, Some(1.0), |v| format!("{v:.0}°"),
+    ));
+    children.push(shape_slider_row(
+        &store, clip_id, &style, "Star Points", |s| s.points as f32, |s, v| s.points = v.round().clamp(3.0, 24.0) as u32,
+        3.0, 24.0, Some(1.0), |v| format!("{v:.0}"),
+    ));
+    children.push(shape_slider_row(
+        &store, clip_id, &style, "Polygon Sides", |s| s.sides as f32, |s, v| s.sides = v.round().clamp(3.0, 12.0) as u32,
+        3.0, 12.0, Some(1.0), |v| format!("{v:.0}"),
+    ));
+    children.push(shape_slider_row(
+        &store, clip_id, &style, "Star Inner", |s| s.inner_radius, |s, v| s.inner_radius = v,
+        0.05, 1.0, Some(0.01), |v| format!("{:.0}%", v * 100.0),
+    ));
+    let has_kf_x = clip_has_keyframes_for(clip, "text.position_x");
+    let has_kf_y = clip_has_keyframes_for(clip, "text.position_y");
+    {
+        let store_c = store.clone();
+        let style_c = style.clone();
+        children.push(slider_row_with_kf(
+            "Position X",
+            style.position_x,
+            0.0, 1.0, None,
+            fmt_pct,
+            move |v| {
+                let mut ns = style_c.clone();
+                ns.position_x = v;
+                store_c.dispatch_edit(EditCommand::UpdateShapeStyle {
+                    clip_id,
+                    style: ns,
+                });
+            },
+            has_kf_x,
+            {
+                let store_t = store.clone();
+                move || toggle_param_keyframe(&store_t, clip_id, "text.position_x")
+            },
+        ));
+    }
+    {
+        let store_c = store.clone();
+        let style_c = style.clone();
+        children.push(slider_row_with_kf(
+            "Position Y",
+            style.position_y,
+            0.0, 1.0, None,
+            fmt_pct,
+            move |v| {
+                let mut ns = style_c.clone();
+                ns.position_y = v;
+                store_c.dispatch_edit(EditCommand::UpdateShapeStyle {
+                    clip_id,
+                    style: ns,
+                });
+            },
+            has_kf_y,
+            {
+                let store_t = store.clone();
+                move || toggle_param_keyframe(&store_t, clip_id, "text.position_y")
+            },
+        ));
+    }
+    shape_color_swatches(
+        &store, clip_id, &style, "Fill Color", Some(&style.fill_color),
+        |s, v| {
+            if let Some(hex) = v {
+                s.fill_color = hex;
+            }
+        },
+        children,
+    );
+    shape_color_swatches(
+        &store, clip_id, &style, "Stroke Color", style.stroke_color.as_deref(),
+        |s, v| s.stroke_color = v,
+        children,
+    );
+    {
+        let store_c = store.clone();
+        let style_c = style.clone();
+        children.push(
+            Row(Modifier::new().fill_max_width().height(Dp(28.0)).align_items(AlignItems::CENTER))
+            .child(vec![
+                Text("No Stroke").size(Sp(10.0)).color(theme().on_surface_variant),
+                Box(Modifier::new().flex_grow(1.0)),
+                material3::TextButton(
+                    Modifier::new().height(Dp(22.0)),
+                    move || {
+                        let mut ns = style_c.clone();
+                        ns.stroke_color = None;
+                        ns.stroke_width = 0.0;
+                        store_c.dispatch_edit(EditCommand::UpdateShapeStyle {
+                            clip_id,
+                            style: ns,
+                        });
+                    },
+                    Default::default(),
+                    move || Text("Clear").size(Sp(10.0)),
+                ),
+            ]),
+        );
+    }
 }
 
 fn text_clip_properties(store: Rc<Store>, clip: &Clip, t: &TextOverlay, children: &mut Vec<View>) {
