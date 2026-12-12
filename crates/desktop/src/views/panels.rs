@@ -653,16 +653,40 @@ fn trim_monitor_content(store: Rc<Store>) -> View {
         let Some((_, _, left, right)) = store.trim_context() else {
             return;
         };
-        if let (Some(left), Some(right)) = (left, right)
-            && let Some(cmds) = super::timeline::geometry::roll_commands(
+        let mut cmds = Vec::new();
+        if let (Some(left), Some(right)) = (left, right) {
+            if let Some(mut pair) = super::timeline::geometry::roll_commands(
                 &timeline,
                 left.id,
                 right.id,
                 delta_frames * frame_us,
-            )
-        {
-            super::timeline::geometry::dispatch_batch(store, "Roll edit", cmds);
+            ) {
+                cmds.append(&mut pair);
+            }
+            if store.state.timeline_linkage.get() {
+                let twin_of = |clip_id: ClipId| {
+                    super::timeline::geometry::linked_twin(&timeline, clip_id)
+                        .and_then(|id| {
+                            timeline
+                                .tracks
+                                .iter()
+                                .find_map(|t| t.clip_by_id(id).map(|c| c.id))
+                        })
+                };
+                if let (Some(twin_left), Some(twin_right)) =
+                    (twin_of(left.id), twin_of(right.id))
+                    && let Some(mut pair) = super::timeline::geometry::roll_commands(
+                        &timeline,
+                        twin_left,
+                        twin_right,
+                        delta_frames * frame_us,
+                    )
+                {
+                    cmds.append(&mut pair);
+                }
+            }
         }
+        super::timeline::geometry::dispatch_batch(store, "Roll edit", cmds);
     };
     PanelSurface(
         Column(Modifier::new().fill_max_size().padding(Dp(10.0))).child((
