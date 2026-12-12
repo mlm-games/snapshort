@@ -308,7 +308,7 @@ pub fn create_default_layout_for_width(w: f32) -> DockState {
             id: 3,
             kind: DockKind::Split {
                 dir: SplitDir::Vertical,
-                ratio: 0.62,
+                ratio: 0.60,
                 a: std::boxed::Box::new(timeline_node),
                 b: std::boxed::Box::new(bottom_tabs),
             },
@@ -317,7 +317,7 @@ pub fn create_default_layout_for_width(w: f32) -> DockState {
             id: 1,
             kind: DockKind::Split {
                 dir: SplitDir::Vertical,
-                ratio: 0.36,
+                ratio: 0.44,
                 a: std::boxed::Box::new(program_tabs),
                 b: std::boxed::Box::new(bottom_split),
             },

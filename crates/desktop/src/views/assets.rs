@@ -278,6 +278,7 @@ fn offline_banner(_assets: &[Asset], _store: Rc<Store>) -> View {
 
 fn asset_item(asset: &Asset, idx: usize, store: Rc<Store>) -> View {
     let th = theme();
+    let narrow = repose_core::get_window_container_width() < 900.0;
 
     let (type_icon, type_label, type_tint) = match asset.asset_type {
         AssetType::Video => (Icons::movie, "Video", th.primary),
@@ -370,11 +371,19 @@ fn asset_item(asset: &Asset, idx: usize, store: Rc<Store>) -> View {
                     .single_line()
                     .overflow_ellipsize()
                     .modifier(Modifier::new().flex_grow(1.0)),
-                Text(duration.clone())
-                    .size(Sp(10.0))
-                    .color(th.on_surface_variant)
-                    .single_line(),
-                status_widget(&asset.status, &status_label, status_progress, th),
+                if narrow {
+                    Box(Modifier::new().width(Dp(0.0)).height(Dp(0.0)).hit_passthrough())
+                } else {
+                    Text(duration.clone())
+                        .size(Sp(10.0))
+                        .color(th.on_surface_variant)
+                        .single_line()
+                },
+                if narrow {
+                    Box(Modifier::new().width(Dp(0.0)).height(Dp(0.0)).hit_passthrough())
+                } else {
+                    status_widget(&asset.status, &status_label, status_progress, th)
+                },
             )),
             Box(Modifier::new().height(Dp(3.0))),
             Row(Modifier::new().fill_max_width().align_items(repose_core::AlignItems::CENTER).gap(Dp(6.0))).child(vec![

@@ -541,7 +541,7 @@ fn tools_row(store: Rc<Store>) -> View {
             },
         ),
         HSpace(4.0),
-        Row(Modifier::new()
+        unless(repose_core::get_window_container_width() < 560.0, Row(Modifier::new()
             .width(Dp(210.0))
             .align_items(AlignItems::CENTER)
             .gap(Dp(6.0)))
@@ -577,7 +577,7 @@ fn tools_row(store: Rc<Store>) -> View {
                 Default::default(),
                 || Text("Fit").size(theme().typography.label_large),
             ),
-        )),
+        ))),
     ])
 }
 
