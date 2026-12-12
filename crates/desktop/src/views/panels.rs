@@ -2219,6 +2219,159 @@ fn text_style_presets() -> Vec<(&'static str, &'static str, DomainTextStyle)> {
                 ..base.clone()
             },
         ),
+        (
+            "Neon Glow",
+            "Neon",
+            DomainTextStyle {
+                font_size: 44.0,
+                bold: true,
+                color: "FF00E5FF".to_string(),
+                outline_color: Some("FF000000".to_string()),
+                outline_width: 3.0,
+                position_y: 0.5,
+                shadow: true,
+                ..base.clone()
+            },
+        ),
+        (
+            "Sunset Plate",
+            "Sunset",
+            DomainTextStyle {
+                font_size: 38.0,
+                bold: true,
+                color: "FFFFFFFF".to_string(),
+                background_color: Some("CCFF7A3C".to_string()),
+                position_y: 0.85,
+                ..base.clone()
+            },
+        ),
+        (
+            "Minimal",
+            "Minimal",
+            DomainTextStyle {
+                font_size: 18.0,
+                alignment: TextAlignment::Left,
+                position_x: 0.08,
+                position_y: 0.88,
+                ..base.clone()
+            },
+        ),
+        (
+            "Karaoke Pop",
+            "Sing it!",
+            DomainTextStyle {
+                font_size: 40.0,
+                bold: true,
+                color: "FFFFFF00".to_string(),
+                outline_color: Some("FF000000".to_string()),
+                outline_width: 4.0,
+                position_y: 0.5,
+                ..base.clone()
+            },
+        ),
+        (
+            "Retro Arcade",
+            "INSERT COIN",
+            DomainTextStyle {
+                font_family: "monospace".to_string(),
+                font_size: 26.0,
+                bold: true,
+                color: "FF7CFC00".to_string(),
+                outline_color: Some("FF000000".to_string()),
+                outline_width: 2.0,
+                position_y: 0.5,
+                ..base.clone()
+            },
+        ),
+        (
+            "Elegant",
+            "Elegant",
+            DomainTextStyle {
+                font_size: 30.0,
+                italic: true,
+                color: "FFFFF8E7".to_string(),
+                position_y: 0.2,
+                shadow: true,
+                ..base.clone()
+            },
+        ),
+        (
+            "Breaking News",
+            "BREAKING",
+            DomainTextStyle {
+                font_size: 26.0,
+                bold: true,
+                color: "FFFFFFFF".to_string(),
+                alignment: TextAlignment::Left,
+                position_x: 0.05,
+                position_y: 0.08,
+                background_color: Some("D9CC0000".to_string()),
+                ..base.clone()
+            },
+        ),
+        (
+            "Typewriter",
+            "Dear diary,",
+            DomainTextStyle {
+                font_family: "monospace".to_string(),
+                font_size: 22.0,
+                color: "FF26221B".to_string(),
+                alignment: TextAlignment::Left,
+                position_x: 0.08,
+                position_y: 0.85,
+                background_color: Some("E6F5EFE0".to_string()),
+                ..base.clone()
+            },
+        ),
+        (
+            "Outline Title",
+            "OUTLINE",
+            DomainTextStyle {
+                font_size: 44.0,
+                bold: true,
+                color: "FF000000".to_string(),
+                outline_color: Some("FFFFFFFF".to_string()),
+                outline_width: 3.0,
+                position_y: 0.5,
+                ..base.clone()
+            },
+        ),
+        (
+            "Centered Quote",
+            "“Quoted”",
+            DomainTextStyle {
+                font_size: 26.0,
+                italic: true,
+                position_y: 0.5,
+                shadow: true,
+                ..base.clone()
+            },
+        ),
+        (
+            "Sports Ticker",
+            "LIVE 2 - 1",
+            DomainTextStyle {
+                font_size: 20.0,
+                bold: true,
+                color: "FFFFFFFF".to_string(),
+                alignment: TextAlignment::Left,
+                position_x: 0.05,
+                position_y: 0.9,
+                background_color: Some("CC111111".to_string()),
+                ..base.clone()
+            },
+        ),
+        (
+            "Curved Banner",
+            "Banner",
+            DomainTextStyle {
+                font_size: 36.0,
+                bold: true,
+                position_y: 0.3,
+                curve_radius: 0.4,
+                ..base.clone()
+            },
+        ),
     ]
 }
 
