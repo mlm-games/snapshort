@@ -53,6 +53,9 @@ pub fn track_header(store: Rc<Store>, track: &Track) -> View {
     let store_for_solo = store.clone();
     let store_for_lock = store.clone();
     let soloed = track.solo;
+    let targeted = store.state.target_track_id.get() == Some(track_id);
+    let store_for_target = store.clone();
+    let track_name_for_target = track.name.clone();
 
     let icon = kind_icon(track.kind);
     let icon_color = if muted {
@@ -151,6 +154,27 @@ pub fn track_header(store: Rc<Store>, track: &Track) -> View {
         }),
     );
 
+    let target_chip = Box(Modifier::new()
+        .size(Dp(22.0), Dp(18.0))
+        .clip_rounded(Dp(4.0))
+        .background(if targeted {
+            colors::ACCENT.with_alpha(200)
+        } else {
+            colors::BG_LIGHT
+        })
+        .align_items(repose_core::AlignItems::CENTER)
+        .justify_content(repose_core::AlignContent::CENTER)
+        .cursor(CursorIcon::Pointer)
+        .clickable()
+        .on_pointer_down(move |_| {
+            store_for_target.toggle_target_id(track_id, &track_name_for_target);
+        }))
+    .child(Text("T").size(Sp(9.0)).color(if targeted {
+        colors::TEXT_PRIMARY
+    } else {
+        colors::TEXT_MUTED
+    }));
+
     Row(Modifier::new()
         .width(Dp(TRACK_HEADER_WIDTH))
         .height(Dp(TRACK_HEIGHT))
@@ -186,7 +210,7 @@ pub fn track_header(store: Rc<Store>, track: &Track) -> View {
                     .single_line()
                     .overflow_ellipsize(),
             )),
-            Row(Modifier::new().gap(Dp(4.0))).child((mute_chip, solo_chip, lock_chip)),
+            Row(Modifier::new().gap(Dp(4.0))).child((mute_chip, solo_chip, lock_chip, target_chip)),
         )),
         Box(Modifier::new().width(Dp(4.0))),
     ))

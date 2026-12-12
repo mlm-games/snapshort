@@ -663,6 +663,14 @@ pub fn edit_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
             .leading_icon(icon_view(Icons::content_paste))
             .let_enabled(has_clipboard),
         ),
+        DropdownMenuEntry::Item(
+            DropdownMenuItem::new("Paste Insert", {
+                let store = store.clone();
+                move || store.paste_insert()
+            })
+            .leading_icon(icon_view(Icons::content_paste))
+            .let_enabled(has_clipboard),
+        ),
         DropdownMenuEntry::Divider,
         DropdownMenuEntry::Item(
             DropdownMenuItem::new("Snap to Edges", {
@@ -810,7 +818,37 @@ pub fn clip_top_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
 }
 
 pub fn sequence_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
-    add_track_menu_items(store)
+    let mut items = add_track_menu_items(store);
+    items.push(DropdownMenuEntry::Divider);
+    items.push(DropdownMenuEntry::Item(
+        DropdownMenuItem::new("Lift Range", {
+            let store = store.clone();
+            move || store.lift_extract_range(false)
+        })
+        .leading_icon(icon_view(Icons::arrow_upward)),
+    ));
+    items.push(DropdownMenuEntry::Item(
+        DropdownMenuItem::new("Extract Range", {
+            let store = store.clone();
+            move || store.lift_extract_range(true)
+        })
+        .leading_icon(icon_view(Icons::bolt)),
+    ));
+    items.push(DropdownMenuEntry::Item(
+        DropdownMenuItem::new("Close Gap at Playhead", {
+            let store = store.clone();
+            move || store.close_gap_at_playhead()
+        })
+        .leading_icon(icon_view(Icons::sync)),
+    ));
+    items.push(DropdownMenuEntry::Item(
+        DropdownMenuItem::new("Add Edit at Playhead", {
+            let store = store.clone();
+            move || store.split_all_at_playhead()
+        })
+        .leading_icon(icon_view(Icons::content_cut)),
+    ));
+    items
 }
 
 pub fn marker_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {

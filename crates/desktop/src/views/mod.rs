@@ -86,7 +86,7 @@ fn frame_us(store: &Store) -> i64 {
     }
 }
 
-fn nudge_selected(store: &Store, frames: i64) {
+pub(crate) fn nudge_selected(store: &Store, frames: i64) {
     let Some(clip_id) = store.state.selected_clip_id.get() else {
         return;
     };
@@ -366,51 +366,25 @@ pub fn root_view(store: Rc<Store>) -> View {
                     nudge_selected(&store_for_shortcuts, 5);
                     true
                 }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:target-clear" => {
+                    store_for_shortcuts.clear_target();
+                    true
+                }
+                shortcuts::Action::Custom(name)
+                    if name.as_ref().starts_with("timeline:target-") =>
+                {
+                    if let Ok(n) = name["timeline:target-".len()..].parse::<usize>() {
+                        store_for_shortcuts.toggle_target_track(n);
+                    }
+                    true
+                }
                 shortcuts::Action::Custom(name) if name.as_ref() == "timeline:clip-start" => {
-                    let us = store_for_shortcuts
-                        .state
-                        .selected_clip_id
-                        .get()
-                        .and_then(|id| {
-                            store_for_shortcuts
-                                .state
-                                .timeline
-                                .get()
-                                .and_then(|tl| {
-                                    tl.tracks
-                                        .iter()
-                                        .find_map(|t| t.clip_by_id(id))
-                                        .map(|c| c.timeline_start.0)
-                                })
-                        })
-                        .unwrap_or(0);
+                    let us = store_for_shortcuts.clip_edge_us(false);
                     seek_to(&store_for_shortcuts, us);
                     true
                 }
                 shortcuts::Action::Custom(name) if name.as_ref() == "timeline:clip-end" => {
-                    let fallback = store_for_shortcuts
-                        .state
-                        .timeline
-                        .get()
-                        .map(|tl| tl.duration_end().0)
-                        .unwrap_or(0);
-                    let us = store_for_shortcuts
-                        .state
-                        .selected_clip_id
-                        .get()
-                        .and_then(|id| {
-                            store_for_shortcuts
-                                .state
-                                .timeline
-                                .get()
-                                .and_then(|tl| {
-                                    tl.tracks
-                                        .iter()
-                                        .find_map(|t| t.clip_by_id(id))
-                                        .map(|c| c.timeline_end().0)
-                                })
-                        })
-                        .unwrap_or(fallback);
+                    let us = store_for_shortcuts.clip_edge_us(true);
                     seek_to(&store_for_shortcuts, us);
                     true
                 }
@@ -598,6 +572,12 @@ pub fn root_view(store: Rc<Store>) -> View {
             shift: true,
             ..Default::default()
         };
+        let cmd_alt = repose_core::input::Modifiers {
+            meta: true,
+            command: true,
+            alt: true,
+            ..Default::default()
+        };
         let none = repose_core::input::Modifiers::default();
         let custom = |name: &str| shortcuts::Action::Custom(name.into());
         let delete_map = shortcuts::ShortcutMap::new()
@@ -679,7 +659,14 @@ pub fn root_view(store: Rc<Store>) -> View {
             .bind(Key::Character('.'), alt_shift, custom("timeline:nudge-right5"))
             .bind(Key::Character('>'), alt_shift, custom("timeline:nudge-right5"))
             .bind(Key::Home, shift, custom("timeline:clip-start"))
-            .bind(Key::End, shift, custom("timeline:clip-end"));
+            .bind(Key::End, shift, custom("timeline:clip-end"))
+            .bind(Key::Character('0'), alt, custom("timeline:target-clear"));
+        let delete_map = (1..=9).fold(delete_map, |map, d| {
+            let ch = char::from_digit(d, 10).unwrap();
+            let name = format!("timeline:target-{d}");
+            map.bind(Key::Character(ch), alt, custom(&name))
+                .bind(Key::Character(ch), cmd_alt, custom(&name))
+        });
         let map_scope = shortcuts::InstallShortcutMap(delete_map);
 
         Dispose::new(move || {

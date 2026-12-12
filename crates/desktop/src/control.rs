@@ -598,6 +598,17 @@ fn key(store: &Store, key: &str) -> Result<Value, String> {
         return Err("give a `key`".into());
     }
     let key = normalize_key(key);
+    if let Some(d) = key.strip_prefix("alt+")
+        && d.len() == 1
+        && d.chars().next().is_some_and(|c| c.is_ascii_digit())
+    {
+        if d == "0" {
+            store.clear_target();
+        } else {
+            store.toggle_target_track(d.chars().next().unwrap().to_digit(10).unwrap() as usize);
+        }
+        return Ok(json!({"ok": true, "key": key}));
+    }
     match key.as_str() {
         "space" => playback_action(store, "play"),
         "left" => step(store, -1).map(|_| json!({"ok": true})),
@@ -610,6 +621,86 @@ fn key(store: &Store, key: &str) -> Result<Value, String> {
         "cmd+shift+z" | "ctrl+y" => redo(store).map(|_| json!({"ok": true})),
         "cmd+s" => save(store).map(|_| json!({"ok": true})),
         "cmd+d" => duplicate_selected(store).map(|_| json!({"ok": true})),
+        "cmd+k" => {
+            store.split_all_at_playhead();
+            Ok(json!({"ok": true}))
+        }
+        "cmd+shift+v" => {
+            store.paste_insert();
+            Ok(json!({"ok": true}))
+        }
+        "cmd+c" => {
+            store.copy_selected_clip();
+            Ok(json!({"ok": true}))
+        }
+        "cmd+x" => {
+            store.cut_selected_clip();
+            Ok(json!({"ok": true}))
+        }
+        ";" => {
+            store.lift_extract_range(false);
+            Ok(json!({"ok": true}))
+        }
+        "'" => {
+            store.lift_extract_range(true);
+            Ok(json!({"ok": true}))
+        }
+        "j" => {
+            store.shuttle_step(-1);
+            Ok(json!({"ok": true}))
+        }
+        "k" => {
+            store.shuttle_stop();
+            Ok(json!({"ok": true}))
+        }
+        "l" => {
+            store.shuttle_step(1);
+            Ok(json!({"ok": true}))
+        }
+        "[" => {
+            store.adjust_clip_volume_db(-1.0);
+            Ok(json!({"ok": true}))
+        }
+        "]" => {
+            store.adjust_clip_volume_db(1.0);
+            Ok(json!({"ok": true}))
+        }
+        "shift+[" => {
+            store.adjust_clip_volume_db(-6.0);
+            Ok(json!({"ok": true}))
+        }
+        "shift+]" => {
+            store.adjust_clip_volume_db(6.0);
+            Ok(json!({"ok": true}))
+        }
+        "shift+home" => {
+            store.seek_playhead_us(store.clip_edge_us(false));
+            Ok(json!({"ok": true}))
+        }
+        "shift+end" => {
+            store.seek_playhead_us(store.clip_edge_us(true));
+            Ok(json!({"ok": true}))
+        }
+        "alt+g" => {
+            store.close_gap_at_playhead();
+            Ok(json!({"ok": true}))
+        }
+        "alt+," => {
+            crate::views::nudge_selected(store, -1);
+            Ok(json!({"ok": true}))
+        }
+        "alt+." => {
+            crate::views::nudge_selected(store, 1);
+            Ok(json!({"ok": true}))
+        }
+        "alt+shift+," => {
+            crate::views::nudge_selected(store, -5);
+            Ok(json!({"ok": true}))
+        }
+        "alt+shift+." => {
+            crate::views::nudge_selected(store, 5);
+            Ok(json!({"ok": true}))
+        }
         "cmd+e" => menu(store, "file.export"),
         "cmd+i" => menu(store, "file.import"),
         "+" | "=" => zoom(store, 1.25).map(|_| json!({"ok": true})),
@@ -638,6 +729,9 @@ fn normalize_key(key: &str) -> String {
         other => other.to_string(),
     };
     let mut out = String::new();
+    if parts.iter().any(|p| p == "alt") {
+        out.push_str("alt+");
+    }
     if parts
         .iter()
         .any(|p| p == "cmd" || p == "ctrl" || p == "meta")

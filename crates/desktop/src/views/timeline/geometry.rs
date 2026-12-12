@@ -856,6 +856,65 @@ pub fn range_remove_commands(
     Some(cmds)
 }
 
+pub fn close_gap_commands(
+    timeline: &Timeline,
+    track_id: miniter_domain::TrackId,
+    at_us: i64,
+) -> Option<Vec<EditCommand>> {
+    let track_idx = timeline.tracks.iter().position(|t| t.id == track_id)?;
+    if timeline.tracks[track_idx].locked {
+        return None;
+    }
+    let mut clips: Vec<&Clip> = timeline.tracks[track_idx].clips.iter().collect();
+    clips.sort_by_key(|c| c.timeline_start.0);
+    let mut prev_end_us = 0i64;
+    let mut next_start_us: Option<i64> = None;
+    for clip in clips {
+        let start_us = clip.timeline_start.0;
+        let end_us = clip.timeline_end().0;
+        if end_us <= at_us {
+            prev_end_us = prev_end_us.max(end_us);
+        } else if start_us > at_us {
+            next_start_us = Some(start_us);
+            break;
+        } else {
+            return None;
+        }
+    }
+    let next_start_us = next_start_us?;
+    let gap_len_us = next_start_us - prev_end_us;
+    if gap_len_us <= 0 {
+        return None;
+    }
+    Some(shift_commands(
+        timeline,
+        track_idx,
+        next_start_us,
+        -gap_len_us,
+    ))
+}
+
+pub fn dispatch_batch_labeled(
+    store: &crate::state::Store,
+    label: &str,
+    mut cmds: Vec<EditCommand>,
+) {
+    if cmds.is_empty() {
+        return;
+    }
+    if cmds.len() == 1 {
+        store.dispatch_edit_labeled(label, cmds.remove(0));
+    } else {
+        store.dispatch_edit_labeled(
+            label,
+            EditCommand::Batch {
+                label: label.to_string(),
+                commands: cmds,
+            },
+        );
+    }
+}
+
 pub fn dispatch_batch(store: &crate::state::Store, label: &str, mut cmds: Vec<EditCommand>) {
     if cmds.is_empty() {
         return;
@@ -1121,6 +1180,34 @@ mod tests {
                 .iter()
                 .any(|cmd| matches!(cmd, EditCommand::MoveClip { .. }))
         );
+    }
+
+    #[test]
+    fn close_gap_shifts_followers_to_gap_start() {
+        let tl_id = TrackId::new();
+        let mut tl = Timeline::new();
+        let mut track = sample_track(tl_id);
+        let a = ClipId::new();
+        let b = ClipId::new();
+        track.clips.push(sample_clip(a, 0, 10_000_000));
+        track.clips.push(sample_clip(b, 20_000_000, 10_000_000));
+        tl.add_track(track);
+
+        let cmds = close_gap_commands(&tl, tl_id, 15_000_000).unwrap();
+        assert_eq!(cmds.len(), 1);
+        match &cmds[0] {
+            EditCommand::MoveClip {
+                clip_id,
+                new_start,
+                ..
+            } => {
+                assert_eq!(*clip_id, b);
+                assert_eq!(new_start.0, 10_000_000);
+            }
+            other => panic!("expected follower move, got {other:?}"),
+        }
+        assert!(close_gap_commands(&tl, tl_id, 5_000_000).is_none());
+        assert!(close_gap_commands(&tl, tl_id, 35_000_000).is_none());
     }
 
     #[test]

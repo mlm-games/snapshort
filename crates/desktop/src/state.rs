@@ -66,6 +66,7 @@ pub struct AppState {
     pub source_out_us: repose_core::signal::Signal<Option<i64>>,
     pub source_range_asset: repose_core::signal::Signal<Option<AssetId>>,
     pub selected_clip_id: repose_core::signal::Signal<Option<ClipId>>,
+    pub target_track_id: repose_core::signal::Signal<Option<TrackId>>,
     /// Active timeline tool (Concat tray: select / razor; slip/roll are
     /// the same drags with the content/edit-point handles).
     pub timeline_tool: repose_core::signal::Signal<TimelineTool>,
@@ -305,6 +306,7 @@ impl Store {
                 source_out_us: signal(None),
                 source_range_asset: signal(None),
                 selected_clip_id: signal(None),
+                target_track_id: signal(None),
                 timeline_tool: signal(TimelineTool::Select),
                 timeline_magnetic: signal(false),
                 timeline_linkage: signal(true),
@@ -747,6 +749,11 @@ impl Store {
     }
 
     fn playhead_track(&self, timeline: &miniter_domain::Timeline) -> Option<usize> {
+        if let Some(target_id) = self.state.target_track_id.get()
+            && let Some(idx) = timeline.tracks.iter().position(|t| t.id == target_id)
+        {
+            return Some(idx);
+        }
         let playhead = self.state.playhead.get().0;
         if let Some(sel) = self.state.selected_clip_id.get()
             && let Some(idx) = timeline
@@ -944,11 +951,21 @@ impl Store {
             }
         }
         if !cmds.is_empty() {
-            crate::views::timeline::geometry::dispatch_batch(
-                self,
-                "Extend edit to playhead",
-                cmds,
-            );
+            let dynamic = self.state.shuttle_rate.get() != 0
+                || self.state.playback_state.get() == "Playing";
+            if dynamic {
+                crate::views::timeline::geometry::dispatch_batch_labeled(
+                    self,
+                    "Dynamic trim",
+                    cmds,
+                );
+            } else {
+                crate::views::timeline::geometry::dispatch_batch(
+                    self,
+                    "Extend edit to playhead",
+                    cmds,
+                );
+            }
         }
     }
 
@@ -1038,7 +1055,18 @@ impl Store {
             return;
         };
         let kind = crate::views::timeline::track_kind_for_clip(&clip);
-        let Some(track_id) = crate::views::timeline::preferred_track_for_kind(&timeline, kind)
+        let targeted = self
+            .state
+            .target_track_id
+            .get()
+            .filter(|id| {
+                timeline
+                    .tracks
+                    .iter()
+                    .any(|t| t.id == *id && t.kind == kind && !t.locked)
+            });
+        let Some(track_id) = targeted
+            .or_else(|| crate::views::timeline::preferred_track_for_kind(&timeline, kind))
         else {
             let clip_id = clip.id;
             self.add_clip_to_preferred_track(clip);
@@ -1121,6 +1149,104 @@ impl Store {
                 )
             },
         );
+    }
+
+    pub fn toggle_target_track(&self, index1: usize) {
+        let Some(timeline) = self.state.timeline.get() else {
+            return;
+        };
+        let Some(track) = timeline.tracks.get(index1.saturating_sub(1)) else {
+            self.state
+                .status_msg
+                .set(format!("No track {index1}"));
+            return;
+        };
+        self.toggle_target_id(track.id, &track.name);
+    }
+
+    pub fn toggle_target_id(&self, track_id: TrackId, name: &str) {
+        if self.state.target_track_id.get() == Some(track_id) {
+            self.state.target_track_id.set(None);
+            self.state.status_msg.set("Track targeting cleared".into());
+        } else {
+            self.state.target_track_id.set(Some(track_id));
+            self.state.status_msg.set(format!("Target: {name}"));
+        }
+    }
+
+    pub fn clear_target(&self) {
+        self.state.target_track_id.set(None);
+        self.state.status_msg.set("Track targeting cleared".into());
+    }
+
+    pub fn clip_edge_us(&self, end: bool) -> i64 {
+        let Some(timeline) = self.state.timeline.get() else {
+            return 0;
+        };
+        let fallback = if end { timeline.duration_end().0 } else { 0 };
+        let Some(clip_id) = self.state.selected_clip_id.get() else {
+            return fallback;
+        };
+        timeline
+            .tracks
+            .iter()
+            .find_map(|t| t.clip_by_id(clip_id))
+            .map(|c| if end { c.timeline_end().0 } else { c.timeline_start.0 })
+            .unwrap_or(fallback)
+    }
+
+    pub fn seek_playhead_us(&self, us: i64) {
+        let target = Timestamp(us.max(0));
+        self.state.playhead.set(target);
+        self.dispatch_playback(PlaybackCommand::Seek { timestamp: target });
+        self.state
+            .status_msg
+            .set(format!("Playhead: {}", target.0));
+    }
+
+    pub fn close_gap_at_playhead(&self) {
+        let Some(timeline) = self.state.timeline.get() else {
+            return;
+        };
+        let at_us = self.state.playhead.get().0;
+        let Some(track_idx) = self.playhead_track(&timeline) else {
+            self.state.status_msg.set("No track at the playhead".into());
+            return;
+        };
+        let track_id = timeline.tracks[track_idx].id;
+        let Some(mut cmds) = crate::views::timeline::geometry::close_gap_commands(
+            &timeline,
+            track_id,
+            at_us,
+        ) else {
+            self.state.status_msg.set("No gap at the playhead".into());
+            return;
+        };
+        if self.state.timeline_linkage.get() {
+            let follower = timeline.tracks[track_idx]
+                .clips
+                .iter()
+                .filter(|c| c.timeline_start.0 > at_us)
+                .min_by_key(|c| c.timeline_start.0);
+            if let Some(clip) = follower
+                && let Some(twin_id) =
+                    crate::views::timeline::geometry::linked_twin(&timeline, clip.id)
+                && let Some(twin_track) = timeline
+                    .tracks
+                    .iter()
+                    .find(|t| t.clip_by_id(twin_id).is_some())
+                && let Some(mut twin_cmds) =
+                    crate::views::timeline::geometry::close_gap_commands(
+                        &timeline,
+                        twin_track.id,
+                        at_us,
+                    )
+            {
+                cmds.append(&mut twin_cmds);
+            }
+        }
+        crate::views::timeline::geometry::dispatch_batch(self, "Close gap", cmds);
+        self.state.status_msg.set("Gap closed".into());
     }
 
     pub fn lift_extract_range(&self, ripple: bool) {
@@ -1230,9 +1356,10 @@ impl Store {
             return;
         };
         let at = self.state.playhead.get();
+        let target_id = self.state.target_track_id.get();
         let mut cmds: Vec<EditCommand> = Vec::new();
         for track in &timeline.tracks {
-            if track.locked {
+            if track.locked || target_id.is_some_and(|t| t != track.id) {
                 continue;
             }
             for clip in &track.clips {
