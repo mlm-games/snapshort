@@ -560,6 +560,7 @@ fn transport_and_status(store: Rc<Store>) -> View {
         .get()
         .map(|l| format!("Redo {l}"))
         .unwrap_or_else(|| "Redo".to_string());
+    let narrow = repose_core::get_window_container_width() < 560.0;
     let playhead_tc = timecode_from_us(store.state.playhead.get().0);
     let total_tc = store
         .state
@@ -633,11 +634,12 @@ fn transport_and_status(store: Rc<Store>) -> View {
             ))
             .size(theme().typography.label_small)
             .color(th.on_surface_variant)
-            .single_line(),
-            Text(timeline_info)
+            .single_line()
+                .overflow_ellipsize(),
+            unless(narrow, Text(timeline_info)
                 .size(theme().typography.label_small)
                 .color(th.on_surface_variant)
-                .single_line(),
+                .single_line()),
             Box(Modifier::new().flex_grow(1.0)),
             Text(msg)
                 .size(theme().typography.label_small)
