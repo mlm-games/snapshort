@@ -457,7 +457,7 @@ fn asset_item(asset: &Asset, idx: usize, store: Rc<Store>) -> View {
                             }
                         },
                         material3::IconButtonConfig {
-                            container_size: Some(Dp(30.0)),
+                            container_size: Some(Dp(if narrow { 24.0 } else { 30.0 })),
                             shape_radius: Some(Dp(9.0)),
                             ..Default::default()
                         },
@@ -472,7 +472,7 @@ fn asset_item(asset: &Asset, idx: usize, store: Rc<Store>) -> View {
                             }
                         },
                         material3::IconButtonConfig {
-                            container_size: Some(Dp(30.0)),
+                            container_size: Some(Dp(if narrow { 24.0 } else { 30.0 })),
                             shape_radius: Some(Dp(9.0)),
                             ..Default::default()
                         },
@@ -490,7 +490,7 @@ fn asset_item(asset: &Asset, idx: usize, store: Rc<Store>) -> View {
                     }
                 },
                 material3::IconButtonConfig {
-                    container_size: Some(Dp(30.0)),
+                    container_size: Some(Dp(if narrow { 24.0 } else { 30.0 })),
                     shape_radius: Some(Dp(9.0)),
                     ..Default::default()
                 },
@@ -505,7 +505,7 @@ fn asset_item(asset: &Asset, idx: usize, store: Rc<Store>) -> View {
                     }
                 },
                 material3::IconButtonConfig {
-                    container_size: Some(Dp(30.0)),
+                    container_size: Some(Dp(if narrow { 24.0 } else { 30.0 })),
                     shape_radius: Some(Dp(9.0)),
                     ..Default::default()
                 },
@@ -564,6 +564,7 @@ fn status_widget(
 /// becomes the new source; siblings auto-relink from its folder.
 #[cfg(not(target_arch = "wasm32"))]
 fn relink_button(asset: &Asset, store: Rc<Store>) -> View {
+    let narrow = repose_core::get_window_container_width() < 1100.0;
     if !matches!(asset.status, AssetStatus::Offline) {
         return Box(Modifier::new().width(Dp(0.0)));
     }
@@ -583,7 +584,7 @@ fn relink_button(asset: &Asset, store: Rc<Store>) -> View {
             }
         },
         material3::IconButtonConfig {
-            container_size: Some(Dp(30.0)),
+            container_size: Some(Dp(if narrow { 24.0 } else { 30.0 })),
             shape_radius: Some(Dp(9.0)),
             ..Default::default()
         },
