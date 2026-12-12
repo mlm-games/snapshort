@@ -224,7 +224,7 @@ pub fn timeline_panel(store: Rc<Store>) -> View {
     ));
 
     let mut content_children: Vec<View> = vec![header_pane, body_stack];
-    if store.state.timeline_meters.get() {
+    if store.state.timeline_meters.get() && repose_core::get_window_container_width() >= 700.0 {
         content_children.push(meter_pane(store.clone()));
     }
     let content = Row(Modifier::new().fill_max_size().flex_grow(1.0)).child(content_children);

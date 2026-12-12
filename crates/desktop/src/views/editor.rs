@@ -1,5 +1,7 @@
 use super::chrome::{HRule, HSpace, StatusChip, ToolIcon, VSpace};
-use super::panels::{create_default_layout, create_panels};
+use super::panels::{
+    create_default_layout, create_default_layout_for_width, create_panels,
+};
 use crate::state::{DiscardPending, Store, TimelineTool};
 use miniter_domain::{ClipId, Timestamp};
 use miniter_usecases::EditCommand;
@@ -105,6 +107,18 @@ pub fn editor_screen(store: Rc<Store>) -> View {
 
     let panels = create_panels(store.clone());
     let dock_state = store.dock_state.clone();
+    let width = repose_core::get_window_container_width();
+    let bucket: u8 = if width < 700.0 {
+        0
+    } else if width < 1100.0 {
+        1
+    } else {
+        2
+    };
+    if store.dock_bucket.get() != bucket {
+        store.dock_bucket.set(bucket);
+        *store.dock_state.borrow_mut() = create_default_layout_for_width(width);
+    }
 
     let s_body = store.clone();
     let s_top = store.clone();
@@ -154,6 +168,7 @@ fn app_top_bar(store: Rc<Store>) -> View {
         .get()
         .map(|p| p.meta.name.clone())
         .unwrap_or_else(|| "Untitled".to_string());
+    let narrow = repose_core::get_window_container_width() < 560.0;
 
     Row(Modifier::new()
         .fill_max_width()
@@ -211,7 +226,7 @@ fn app_top_bar(store: Rc<Store>) -> View {
             super::timeline::menus::help_menu_items(&store),
         ),
         Box(Modifier::new().flex_grow(1.0)),
-        StatusChip(if dirty { format!("{name} •") } else { name }, dirty),
+        unless(narrow, StatusChip(if dirty { format!("{name} •") } else { name }, dirty)),
         HSpace(8.0),
         FilledTonalButton(
             Modifier::new().height(Dp(36.0)),
@@ -236,7 +251,7 @@ fn app_top_bar(store: Rc<Store>) -> View {
                 ))
             },
         ),
-        TextButton(
+        unless(narrow, TextButton(
             Modifier::new().height(Dp(36.0)),
             move || {
                 start_save_as_picker(&store_for_save_as);
@@ -246,7 +261,7 @@ fn app_top_bar(store: Rc<Store>) -> View {
                 ..Default::default()
             },
             || Text("Save as").size(theme().typography.label_large),
-        ),
+        )),
         ToolIcon(
             "reset_layout",
             Icons::view_quilt,
@@ -268,6 +283,7 @@ fn tools_row(store: Rc<Store>) -> View {
     let zoom = store.state.timeline_zoom.get();
     let tool = store.state.timeline_tool.get();
     let magnetic = store.state.timeline_magnetic.get();
+    let narrow = repose_core::get_window_container_width() < 760.0;
     let freeze_enabled = store
         .state
         .selected_clip_id
@@ -463,7 +479,7 @@ fn tools_row(store: Rc<Store>) -> View {
             None,
             Default::default(),
         ),
-        material3::FilterChip(
+        unless(narrow, material3::FilterChip(
             store.state.preview_axis.get(),
             {
                 let store = store.clone();
@@ -487,8 +503,8 @@ fn tools_row(store: Rc<Store>) -> View {
             Some(Icon(Icons::visibility).size(Sp(16.0))),
             None,
             Default::default(),
-        ),
-        material3::FilterChip(
+        )),
+        unless(narrow, material3::FilterChip(
             store.state.timeline_meters.get(),
             {
                 let store = store.clone();
@@ -501,7 +517,7 @@ fn tools_row(store: Rc<Store>) -> View {
             Some(Icon(Icons::equalizer).size(Sp(16.0))),
             None,
             Default::default(),
-        ),
+        )),
         ToolIcon(
             "add-text",
             Icons::text_fields,
@@ -584,6 +600,7 @@ fn transport_and_status(store: Rc<Store>) -> View {
         .map(|l| format!("Redo {l}"))
         .unwrap_or_else(|| "Redo".to_string());
     let is_playing = store.state.playback_state.get() == "Playing";
+    let narrow = repose_core::get_window_container_width() < 560.0;
     let playhead_tc = timecode_from_us(store.state.playhead.get().0);
     let total_tc = store
         .state
@@ -647,15 +664,15 @@ fn transport_and_status(store: Rc<Store>) -> View {
                 s_redo.dispatch_redo()
             }),
             Box(Modifier::new().flex_grow(1.0)),
-            transport_button(
+            unless(narrow, transport_button(
                 store.clone(),
                 Icons::skip_previous,
                 "Go to start",
                 snapshort_usecases::PlaybackCommand::Seek {
                     timestamp: Timestamp(0),
                 },
-            ),
-            transport_button_rel(store.clone(), Icons::fast_rewind, "Back 1s", -1_000_000),
+            )),
+            unless(narrow, transport_button_rel(store.clone(), Icons::fast_rewind, "Back 1s", -1_000_000)),
             play_button(store.clone(), is_playing),
             transport_button(
                 store.clone(),
@@ -663,7 +680,7 @@ fn transport_and_status(store: Rc<Store>) -> View {
                 "Stop",
                 snapshort_usecases::PlaybackCommand::Stop,
             ),
-            transport_button_rel(store.clone(), Icons::fast_forward, "Forward 1s", 1_000_000),
+            unless(narrow, transport_button_rel(store.clone(), Icons::fast_forward, "Forward 1s", 1_000_000)),
             Box(Modifier::new().flex_grow(1.0)),
             Box(Modifier::new()
                 .height(Dp(36.0))
@@ -1035,6 +1052,14 @@ fn timecode_from_us(us: i64) -> String {
         format!("{hours:02}:{mins:02}:{secs:02}")
     } else {
         format!("{mins:02}:{secs:02}")
+    }
+}
+
+fn unless(cond: bool, view: View) -> View {
+    if cond {
+        empty_overlay()
+    } else {
+        view
     }
 }
 

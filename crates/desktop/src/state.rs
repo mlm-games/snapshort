@@ -248,6 +248,7 @@ pub struct Store {
     cmd_tx: Sender<BackendCommand>,
     clipboard: Rc<RefCell<Option<ClipboardContent>>>,
     pub dock_state: Rc<RefCell<DockState>>,
+    pub dock_bucket: Rc<std::cell::Cell<u8>>,
     /// The control channel's UI half: drained by the view pump.
     pub ui: UiChannel,
     pub render_ctx: RefCell<Option<RenderContext>>,
@@ -269,6 +270,7 @@ impl Clone for Store {
             cmd_tx: self.cmd_tx.clone(),
             clipboard: self.clipboard.clone(),
             dock_state: self.dock_state.clone(),
+            dock_bucket: self.dock_bucket.clone(),
             ui: self.ui.clone(),
             render_ctx: RefCell::new(self.render_ctx.borrow().clone()),
             overlay: self.overlay.clone(),
@@ -389,6 +391,7 @@ impl Store {
             cmd_tx,
             clipboard: Rc::new(RefCell::new(None)),
             dock_state: Rc::new(RefCell::new(dock_state)),
+            dock_bucket: Rc::new(std::cell::Cell::new(255)),
             ui: UiChannel::new(),
             render_ctx: RefCell::new(None),
             overlay: OverlayHandle::new(),

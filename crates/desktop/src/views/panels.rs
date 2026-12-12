@@ -278,6 +278,62 @@ pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
 /// lesson, fewer tabs looks finished). Unfinished panels stay registered and
 /// openable from the Window menu, but out of the default workspace.
 pub fn create_default_layout() -> DockState {
+    create_default_layout_for_width(1600.0)
+}
+
+pub fn create_default_layout_for_width(w: f32) -> DockState {
+    if w < 700.0 {
+        let program_tabs = DockNode {
+            id: 2,
+            kind: DockKind::Tabs {
+                tabs: vec![PANEL_PROGRAM_MONITOR, PANEL_TRIM_MONITOR],
+                active: Some(PANEL_PROGRAM_MONITOR),
+            },
+        };
+        let timeline_node = DockNode {
+            id: 4,
+            kind: DockKind::Tabs {
+                tabs: vec![PANEL_TIMELINE],
+                active: Some(PANEL_TIMELINE),
+            },
+        };
+        let bottom_tabs = DockNode {
+            id: 5,
+            kind: DockKind::Tabs {
+                tabs: vec![PANEL_PROJECT, PANEL_INSPECTOR],
+                active: Some(PANEL_PROJECT),
+            },
+        };
+        let bottom_split = DockNode {
+            id: 3,
+            kind: DockKind::Split {
+                dir: SplitDir::Vertical,
+                ratio: 0.62,
+                a: std::boxed::Box::new(timeline_node),
+                b: std::boxed::Box::new(bottom_tabs),
+            },
+        };
+        let root = DockNode {
+            id: 1,
+            kind: DockKind::Split {
+                dir: SplitDir::Vertical,
+                ratio: 0.36,
+                a: std::boxed::Box::new(program_tabs),
+                b: std::boxed::Box::new(bottom_split),
+            },
+        };
+        return DockState::from_root(root, 6);
+    }
+    let left_ratio = if w < 1100.0 {
+        (190.0 / w).clamp(0.18, 0.3)
+    } else {
+        0.2
+    };
+    let center_ratio = if w < 1100.0 {
+        (1.0 - 230.0 / ((1.0 - left_ratio) * w)).clamp(0.55, 0.85)
+    } else {
+        0.78
+    };
     let left_tabs = DockNode {
         id: 10,
         kind: DockKind::Tabs {
@@ -324,7 +380,7 @@ pub fn create_default_layout() -> DockState {
         id: 17,
         kind: DockKind::Split {
             dir: SplitDir::Horizontal,
-            ratio: 0.78,
+            ratio: center_ratio,
             a: std::boxed::Box::new(center_split),
             b: std::boxed::Box::new(right_tabs),
         },
@@ -334,7 +390,7 @@ pub fn create_default_layout() -> DockState {
         id: 1,
         kind: DockKind::Split {
             dir: SplitDir::Horizontal,
-            ratio: 0.2,
+            ratio: left_ratio,
             a: std::boxed::Box::new(left_tabs),
             b: std::boxed::Box::new(center_right_split),
         },
@@ -347,6 +403,17 @@ fn program_monitor_content(store: Rc<Store>) -> View {
     use miniter_domain::Timestamp;
 
     let th = theme();
+    let narrow = repose_core::get_window_container_width() < 700.0;
+    let hide_if_narrow = |view: View| {
+        if narrow {
+            Box(Modifier::new()
+                .width(Dp(0.0))
+                .height(Dp(0.0))
+                .hit_passthrough())
+        } else {
+            view
+        }
+    };
 
     let playhead_us = store.state.playhead.get().0;
     let axis_us = if store.state.preview_axis.get() {
@@ -501,11 +568,15 @@ fn program_monitor_content(store: Rc<Store>) -> View {
                     if axis_us.is_some() { " · AXIS" } else { "" }
                 ))
                 .size(th.typography.label_small)
-                .color(th.on_surface_variant),
+                .color(th.on_surface_variant)
+                .single_line()
+                .overflow_ellipsize(),
                 Box(Modifier::new().flex_grow(1.0)),
                 Text(last_render_plan.unwrap_or_else(|| "Render plan not generated".into()))
                     .size(th.typography.label_small)
-                    .color(th.on_surface_variant.with_alpha(160)),
+                    .color(th.on_surface_variant.with_alpha(160))
+                    .single_line()
+                    .overflow_ellipsize(),
             )),
         )),
     );
@@ -524,14 +595,14 @@ fn program_monitor_content(store: Rc<Store>) -> View {
         .align_items(repose_core::AlignItems::CENTER)
         .gap(Dp(8.0)))
     .child(vec![
-        playback_button(
+        hide_if_narrow(playback_button(
             store.clone(),
             Icons::skip_previous,
             PlaybackCommand::Seek {
                 timestamp: Timestamp(0),
             },
-        ),
-        playback_seek_rel(store.clone(), Icons::fast_rewind, -1_000_000),
+        )),
+        hide_if_narrow(playback_seek_rel(store.clone(), Icons::fast_rewind, -1_000_000)),
         // Primary transport: Play when stopped/paused, Pause when playing
         if is_playing {
             material3::FilledIconButton(
@@ -571,7 +642,7 @@ fn program_monitor_content(store: Rc<Store>) -> View {
             )
         },
         playback_button(store.clone(), Icons::stop, PlaybackCommand::Stop),
-        playback_seek_rel(store.clone(), Icons::fast_forward, 1_000_000),
+        hide_if_narrow(playback_seek_rel(store.clone(), Icons::fast_forward, 1_000_000)),
     ]);
 
     PanelSurface(Column(Modifier::new().fill_max_size()).child((toolbar, preview, controls)))
