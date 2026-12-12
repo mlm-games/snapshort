@@ -833,101 +833,103 @@ impl Store {
             return;
         };
         let track = &timeline.tracks[track_idx];
-        let mut cmds: Vec<EditCommand> = Vec::new();
-        if forward {
-            let Some(right) = track
-                .clips
+        let mut boundaries: Vec<(i64, ClipId, bool)> = Vec::new();
+        for c in &track.clips {
+            boundaries.push((c.timeline_start.0, c.id, true));
+            boundaries.push((c.timeline_end().0, c.id, false));
+        }
+        let target = if forward {
+            boundaries
                 .iter()
-                .filter(|c| c.timeline_start.0 > playhead)
-                .min_by_key(|c| c.timeline_start.0)
-            else {
-                self.state
-                    .status_msg
-                    .set("No next edit point".into());
-                return;
-            };
-            if right.timeline_start.0 <= playhead {
-                return;
-            }
-            let speed = right.speed.max(0.01);
+                .filter(|(t, _, _)| *t > playhead)
+                .min_by_key(|b| b.0)
+        } else {
+            boundaries
+                .iter()
+                .filter(|(t, _, _)| *t < playhead)
+                .max_by_key(|b| b.0)
+        };
+        let Some(&(boundary_us, clip_id, is_start)) = target else {
+            self.state.status_msg.set(
+                if forward {
+                    "No next edit point".into()
+                } else {
+                    "No previous edit point".into()
+                },
+            );
+            return;
+        };
+        let Some(clip) = track.clips.iter().find(|c| c.id == clip_id).cloned() else {
+            return;
+        };
+        let delta_us = playhead - boundary_us;
+        if delta_us == 0 {
+            return;
+        }
+        let twin = if self.state.timeline_linkage.get() {
+            crate::views::timeline::geometry::linked_twin(&timeline, clip_id)
+                .and_then(|tid| timeline.tracks.iter().find_map(|t| t.clip_by_id(tid)).cloned())
+        } else {
+            None
+        };
+        let mut cmds: Vec<EditCommand> = Vec::new();
+        if is_start {
+            let speed = clip.speed.max(0.01);
             let max_extend_left_us =
-                miniter_domain::time::unscale_us_round(right.source_start.as_micros(), speed);
-            let min_start_us = (right.timeline_start.0 - max_extend_left_us).max(0);
-            let new_start_us = playhead.clamp(min_start_us, right.timeline_end().0.saturating_sub(1));
-            if new_start_us == right.timeline_start.0 {
+                miniter_domain::time::unscale_us_round(clip.source_start.as_micros(), speed);
+            let min_start_us = (clip.timeline_start.0 - max_extend_left_us).max(0);
+            let new_start_us = playhead.clamp(min_start_us, clip.timeline_end().0.saturating_sub(1));
+            let applied_delta = new_start_us - clip.timeline_start.0;
+            if applied_delta == 0 {
                 return;
             }
-            let delta_timeline_us = new_start_us - right.timeline_start.0;
             let new_source_start = miniter_domain::MediaDuration::from_micros(
-                (right.source_start.as_micros()
-                    + miniter_domain::time::scale_us_round(delta_timeline_us, speed))
+                (clip.source_start.as_micros()
+                    + miniter_domain::time::scale_us_round(applied_delta, speed))
                 .max(0),
             );
             let Some(mut built) = crate::views::timeline::geometry::ripple_trim_start_commands(
                 &timeline,
-                right.id,
+                clip_id,
                 new_start_us,
                 new_source_start.as_micros(),
             ) else {
                 return;
             };
             cmds.append(&mut built);
-            if self.state.timeline_linkage.get()
-                && let Some(twin_id) =
-                    crate::views::timeline::geometry::linked_twin(&timeline, right.id)
-                && let Some(twin) = timeline
-                    .tracks
-                    .iter()
-                    .find_map(|t| t.clip_by_id(twin_id))
-            {
+            if let Some(twin) = twin {
                 let twin_speed = twin.speed.max(0.01);
                 cmds.push(EditCommand::TrimClipStart {
-                    clip_id: twin_id,
-                    new_start: miniter_domain::Timestamp((twin.timeline_start.0 + delta_timeline_us).max(0)),
+                    clip_id: twin.id,
+                    new_start: miniter_domain::Timestamp(
+                        (twin.timeline_start.0 + applied_delta).max(0),
+                    ),
                     new_source_start: miniter_domain::MediaDuration::from_micros(
                         (twin.source_start.as_micros()
-                            + miniter_domain::time::scale_us_round(delta_timeline_us, twin_speed))
+                            + miniter_domain::time::scale_us_round(applied_delta, twin_speed))
                         .max(0),
                     ),
                 });
             }
         } else {
-            let Some(left) = track
-                .clips
-                .iter()
-                .filter(|c| c.timeline_end().0 < playhead)
-                .max_by_key(|c| c.timeline_end().0)
-            else {
-                self.state
-                    .status_msg
-                    .set("No previous edit point".into());
-                return;
-            };
-            let new_duration_us = playhead - left.timeline_start.0;
-            if new_duration_us <= left.timeline_duration.as_micros() {
+            let new_duration_us = (playhead - clip.timeline_start.0).max(1);
+            if new_duration_us == clip.timeline_duration.as_micros() {
                 return;
             }
             let Some(mut built) = crate::views::timeline::geometry::ripple_trim_end_commands(
                 &timeline,
-                left.id,
+                clip_id,
                 new_duration_us,
             ) else {
                 return;
             };
             cmds.append(&mut built);
-            if self.state.timeline_linkage.get()
-                && let Some(twin_id) =
-                    crate::views::timeline::geometry::linked_twin(&timeline, left.id)
-                && let Some(twin) = timeline
-                    .tracks
-                    .iter()
-                    .find_map(|t| t.clip_by_id(twin_id))
-            {
-                let new_twin_duration =
-                    (playhead - twin.timeline_start.0).max(twin.timeline_duration.as_micros());
+            if let Some(twin) = twin {
                 cmds.push(EditCommand::TrimClipEnd {
-                    clip_id: twin_id,
-                    new_duration: miniter_domain::MediaDuration::from_micros(new_twin_duration),
+                    clip_id: twin.id,
+                    new_duration: miniter_domain::MediaDuration::from_micros(
+                        (twin.timeline_duration.as_micros() + delta_us).max(1),
+                    ),
                 });
             }
         }
