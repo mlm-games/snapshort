@@ -3573,9 +3573,9 @@ dependencies = [
 
 [[package]]
 name = "miniter-domain"
-version = "0.1.33"
+version = "0.1.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f93cf168bcc25188479556f0438970bd4b2f3a1b8ca265f385d0d92b8aeca84c"
+checksum = "67db16aae2f9becb05bc83407c67035deceef15f838f77fb249260c147725de2"
 dependencies = [
  "serde",
  "serde_json",
@@ -3641,9 +3641,9 @@ dependencies = [
 
 [[package]]
 name = "miniter-usecases"
-version = "0.1.33"
+version = "0.1.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "747ec17344e095697839c9bcccbc42d66dd84ed098be918cda1d2b65be37cef1"
+checksum = "e42a8ebe3d31e03a9f604249ddc6e611feef3eb3763a344c7fea2f6423fa02af"
 dependencies = [
  "log",
  "miniter-domain",
@@ -7272,7 +7272,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix 1.1.4",
  "windows-sys 0.61.2",
