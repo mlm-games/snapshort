@@ -2373,6 +2373,152 @@ fn text_style_presets() -> Vec<(&'static str, &'static str, DomainTextStyle)> {
                 ..base.clone()
             },
         ),
+        (
+            "News Lower",
+            "News",
+            DomainTextStyle {
+                font_size: 22.0,
+                bold: true,
+                color: "FFFFFFFF".to_string(),
+                alignment: TextAlignment::Left,
+                position_x: 0.05,
+                position_y: 0.82,
+                background_color: Some("CC8B0000".to_string()),
+                ..base.clone()
+            },
+        ),
+        (
+            "Wedding Script",
+            "Amore",
+            DomainTextStyle {
+                font_size: 34.0,
+                italic: true,
+                color: "FFFFF8E7".to_string(),
+                position_y: 0.25,
+                shadow: true,
+                ..base.clone()
+            },
+        ),
+        (
+            "Gaming",
+            "GG WP",
+            DomainTextStyle {
+                font_family: "monospace".to_string(),
+                font_size: 28.0,
+                bold: true,
+                color: "FF00FF00".to_string(),
+                outline_color: Some("FF000000".to_string()),
+                outline_width: 2.0,
+                position_y: 0.5,
+                ..base.clone()
+            },
+        ),
+        (
+            "Documentary",
+            "Documentary",
+            DomainTextStyle {
+                font_size: 18.0,
+                alignment: TextAlignment::Left,
+                position_x: 0.06,
+                position_y: 0.9,
+                background_color: Some("99000000".to_string()),
+                ..base.clone()
+            },
+        ),
+        (
+            "Social Caption",
+            "Caption this",
+            DomainTextStyle {
+                font_size: 20.0,
+                bold: true,
+                position_y: 0.88,
+                background_color: Some("CC000000".to_string()),
+                ..base.clone()
+            },
+        ),
+        (
+            "Title Card",
+            "TITLE CARD",
+            DomainTextStyle {
+                font_size: 64.0,
+                bold: true,
+                position_y: 0.5,
+                shadow: true,
+                ..base.clone()
+            },
+        ),
+        (
+            "Small Note",
+            "note",
+            DomainTextStyle {
+                font_size: 16.0,
+                italic: true,
+                alignment: TextAlignment::Left,
+                position_x: 0.08,
+                position_y: 0.9,
+                ..base.clone()
+            },
+        ),
+        (
+            "Alert",
+            "ALERT",
+            DomainTextStyle {
+                font_size: 24.0,
+                bold: true,
+                color: "FFFFFFFF".to_string(),
+                position_y: 0.15,
+                background_color: Some("E6FF0000".to_string()),
+                ..base.clone()
+            },
+        ),
+        (
+            "Big Quote",
+            "Quoted big",
+            DomainTextStyle {
+                font_size: 36.0,
+                italic: true,
+                position_y: 0.4,
+                shadow: true,
+                ..base.clone()
+            },
+        ),
+        (
+            "Code Block",
+            "fn main()",
+            DomainTextStyle {
+                font_family: "monospace".to_string(),
+                font_size: 18.0,
+                color: "FF9CDCFE".to_string(),
+                alignment: TextAlignment::Left,
+                position_x: 0.08,
+                position_y: 0.3,
+                background_color: Some("E6111111".to_string()),
+                ..base.clone()
+            },
+        ),
+        (
+            "Subtitle Yellow",
+            "Subtitle",
+            DomainTextStyle {
+                font_size: 24.0,
+                color: "FFFFFF00".to_string(),
+                outline_color: Some("FF000000".to_string()),
+                outline_width: 2.0,
+                position_y: 0.92,
+                ..base.clone()
+            },
+        ),
+        (
+            "Minimal Top",
+            "Top label",
+            DomainTextStyle {
+                font_size: 16.0,
+                alignment: TextAlignment::Left,
+                position_x: 0.08,
+                position_y: 0.08,
+                ..base.clone()
+            },
+        ),
     ]
 }
 
@@ -4478,6 +4624,20 @@ static EFFECTS: &[EffectCategory] = &[
             e("High Key", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.03, contrast: 0.85, saturation: 0.9, vibrance: 0.05, temperature: 0.05, tint: 0.0, exposure: 0.35, gamma: 1.0, lift: 0.1, gain: 1.0, highlights: 0.1, shadows: 0.05 })),
             e("Low Key", Icons::palette, || v(VideoFilter::ColorGrade { brightness: -0.02, contrast: 1.25, saturation: 1.0, vibrance: 0.0, temperature: 0.0, tint: 0.0, exposure: -0.25, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: -0.2 })),
             e("Desert Sand", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.05, saturation: 0.95, vibrance: 0.1, temperature: 0.3, tint: 0.05, exposure: 0.12, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
+            e("After Hours", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.25, saturation: 0.7, vibrance: 0.1, temperature: -0.2, tint: 0.05, exposure: -0.15, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: -0.1 })),
+            e("Blush", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.02, contrast: 1.0, saturation: 1.15, vibrance: 0.2, temperature: 0.1, tint: 0.15, exposure: 0.05, gamma: 1.0, lift: 0.05, gain: 1.0, highlights: 0.05, shadows: 0.0 })),
+            e("City Lights", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.3, saturation: 1.35, vibrance: 0.3, temperature: -0.05, tint: 0.05, exposure: -0.05, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.3, shadows: -0.1 })),
+            e("Cloudless Sky", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.05, saturation: 1.3, vibrance: 0.3, temperature: -0.15, tint: 0.0, exposure: 0.1, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
+            e("Corona Glow", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.0, saturation: 1.2, vibrance: 0.2, temperature: 0.2, tint: 0.0, exposure: 0.15, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.15, shadows: 0.0 })),
+            e("Deep Blue", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.15, saturation: 1.1, vibrance: 0.15, temperature: -0.35, tint: -0.05, exposure: 0.0, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: -0.05 })),
+            e("Dreamy", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.02, contrast: 0.85, saturation: 0.8, vibrance: 0.1, temperature: 0.08, tint: 0.05, exposure: 0.12, gamma: 1.08, lift: 0.1, gain: 1.0, highlights: 0.05, shadows: 0.0 })),
+            e("Fresh", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.05, saturation: 1.25, vibrance: 0.35, temperature: -0.1, tint: -0.05, exposure: 0.12, gamma: 1.0, lift: 0.02, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
+            e("Indie Film", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.02, contrast: 0.95, saturation: 0.75, vibrance: 0.0, temperature: 0.15, tint: 0.0, exposure: 0.03, gamma: 1.1, lift: 0.05, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
+            e("Moody", Icons::palette, || v(VideoFilter::ColorGrade { brightness: -0.02, contrast: 1.2, saturation: 0.8, vibrance: 0.0, temperature: -0.05, tint: 0.0, exposure: -0.15, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: -0.15 })),
+            e("Night Drive", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.3, saturation: 1.1, vibrance: 0.2, temperature: -0.2, tint: 0.1, exposure: -0.2, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.1, shadows: -0.1 })),
+            e("Rosy", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.02, contrast: 1.0, saturation: 1.2, vibrance: 0.2, temperature: 0.1, tint: 0.2, exposure: 0.08, gamma: 1.0, lift: 0.04, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
+            e("Super 8", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.03, contrast: 0.9, saturation: 0.85, vibrance: 0.0, temperature: 0.2, tint: 0.02, exposure: 0.05, gamma: 1.12, lift: 0.08, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
+            e("Tropical", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.1, saturation: 1.4, vibrance: 0.4, temperature: 0.1, tint: -0.05, exposure: 0.08, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
             e("Invert Colors", Icons::palette, || v(VideoFilter::Invert)),
             e("Solarize", Icons::palette, || v(VideoFilter::Solarize)),
             e("Mirror Horizontal", Icons::transform, || v(VideoFilter::MirrorHorizontal)),
