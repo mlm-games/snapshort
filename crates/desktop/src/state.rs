@@ -1342,7 +1342,8 @@ impl Store {
             *last = Some(now);
             return;
         };
-        if prev.elapsed() < std::time::Duration::from_millis(100) {
+        let elapsed_us = prev.elapsed().as_micros() as i64;
+        if elapsed_us < 100_000 {
             return;
         }
         *last = Some(now);
@@ -1353,7 +1354,7 @@ impl Store {
             .get()
             .map(|tl| tl.duration_end().0)
             .unwrap_or(0);
-        let step_us = i64::from(rate) * 100_000;
+        let step_us = i64::from(rate) * elapsed_us;
         let next_us = (self.state.playhead.get().0 + step_us).clamp(0, end_us.max(0));
         if next_us == 0 || next_us == end_us {
             self.state.shuttle_rate.set(0);

@@ -660,7 +660,9 @@ pub fn root_view(store: Rc<Store>) -> View {
             .bind(Key::Character(';'), none, custom("timeline:lift-range"))
             .bind(Key::Character('\''), none, custom("timeline:extract-range"))
             .bind(Key::Character('v'), ctrl_shift, custom("timeline:paste-insert"))
+            .bind(Key::Character('V'), ctrl_shift, custom("timeline:paste-insert"))
             .bind(Key::Character('v'), cmd_shift, custom("timeline:paste-insert"))
+            .bind(Key::Character('V'), cmd_shift, custom("timeline:paste-insert"))
             .bind(Key::Character('k'), cmd, custom("timeline:add-edit"))
             .bind(Key::Character('k'), ctrl, custom("timeline:add-edit"))
             .bind(Key::Character('j'), none, custom("timeline:shuttle-back"))
@@ -673,7 +675,9 @@ pub fn root_view(store: Rc<Store>) -> View {
             .bind(Key::Character('{'), shift, custom("timeline:volume-down-many"))
             .bind(Key::Character('['), shift, custom("timeline:volume-down-many"))
             .bind(Key::Character(','), alt_shift, custom("timeline:nudge-left5"))
+            .bind(Key::Character('<'), alt_shift, custom("timeline:nudge-left5"))
             .bind(Key::Character('.'), alt_shift, custom("timeline:nudge-right5"))
+            .bind(Key::Character('>'), alt_shift, custom("timeline:nudge-right5"))
             .bind(Key::Home, shift, custom("timeline:clip-start"))
             .bind(Key::End, shift, custom("timeline:clip-end"));
         let map_scope = shortcuts::InstallShortcutMap(delete_map);
