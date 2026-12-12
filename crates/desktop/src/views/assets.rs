@@ -278,7 +278,7 @@ fn offline_banner(_assets: &[Asset], _store: Rc<Store>) -> View {
 
 fn asset_item(asset: &Asset, idx: usize, store: Rc<Store>) -> View {
     let th = theme();
-    let narrow = repose_core::get_window_container_width() < 900.0;
+    let narrow = repose_core::get_window_container_width() < 1100.0;
 
     let (type_icon, type_label, type_tint) = match asset.asset_type {
         AssetType::Video => (Icons::movie, "Video", th.primary),

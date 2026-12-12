@@ -325,7 +325,7 @@ pub fn create_default_layout_for_width(w: f32) -> DockState {
         return DockState::from_root(root, 6);
     }
     let left_ratio = if w < 1100.0 {
-        (190.0 / w).clamp(0.18, 0.3)
+        (215.0 / w).clamp(0.24, 0.32)
     } else {
         0.2
     };
