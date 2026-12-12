@@ -1950,6 +1950,41 @@ fn markers_panel_content(store: Rc<Store>) -> View {
         ),
     );
     rows.push(v_spacer(8.0));
+    if !markers.is_empty() {
+        let store_csv = store.clone();
+        rows.push(
+            material3::TextButton(
+                Modifier::new(),
+                move || {
+                    let mut list = store_csv.state.timeline_markers.get();
+                    list.sort_by_key(|m| m.timestamp_us);
+                    let mut csv = String::from("index,start_seconds,label,color\n");
+                    for (i, m) in list.iter().enumerate() {
+                        let label = m.label.replace('"', "\"\"");
+                        csv.push_str(&format!(
+                            "{},{:.3},\"{}\",{}\n",
+                            i + 1,
+                            m.timestamp_us as f64 / 1_000_000.0,
+                            label,
+                            m.color
+                        ));
+                    }
+                    repose_core::clipboard::copy_to_clipboard(&csv);
+                    store_csv.state.status_msg.set(format!(
+                        "Copied {} markers as CSV to the clipboard",
+                        list.len()
+                    ));
+                },
+                Default::default(),
+                || {
+                    Text("Copy markers as CSV")
+                        .size(th.typography.label_small)
+                        .color(th.on_surface)
+                },
+            ),
+        );
+        rows.push(v_spacer(8.0));
+    }
 
     if markers.is_empty() {
         rows.push(

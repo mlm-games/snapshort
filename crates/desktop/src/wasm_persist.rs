@@ -138,7 +138,27 @@ pub async fn save_project(name: &str, data: &[u8]) -> Result<(), String> {
 pub async fn save_autosave(data: &[u8]) -> Result<(), String> {
     ropfs::write(keys::FILE_AUTOSAVE, data)
         .await
-        .map_err(|e| format!("OPFS autosave: {e}"))
+        .map_err(|e| format!("OPFS autosave: {e}"))?;
+    // Rolling versions, mirroring the desktop store's keep-newest-5 pruning,
+    // so a corrupt or truncated latest autosave still has recent fallbacks.
+    let secs = web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    if ropfs::ensure_dir("autosaves").await.is_ok() {
+        let version_key = format!("autosaves/autosave-{secs}.json");
+        if ropfs::write(&version_key, data).await.is_ok() {
+            let mut versions = ropfs::list_dir("autosaves").await.unwrap_or_default();
+            versions.sort();
+            let keep = 5usize;
+            if versions.len() > keep {
+                for old in &versions[..versions.len() - keep] {
+                    let _ = ropfs::remove(&format!("autosaves/{old}")).await;
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Read the autosave snapshot, if any.

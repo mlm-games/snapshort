@@ -2770,6 +2770,69 @@ fn keyframe_section(store: Rc<Store>, clip: &Clip, children: &mut Vec<View>) {
     }
 
     children.push(section_header("Keyframes"));
+    {
+        let mut offsets: Vec<i64> = kfs
+            .iter()
+            .map(|k| clip.timeline_start.0 + k.offset.as_micros())
+            .collect();
+        offsets.sort_unstable();
+        offsets.dedup();
+        let playhead = store.state.playhead.get().0;
+        let prev_us = offsets.iter().rev().find(|&&o| o < playhead).copied();
+        let next_us = offsets.iter().find(|&&o| o > playhead).copied();
+        let nearest_label = match (prev_us, next_us) {
+            (Some(p), Some(n)) => {
+                if playhead - p <= n - playhead {
+                    format!("Prev {}", fmt_us(p))
+                } else {
+                    format!("Next {}", fmt_us(n))
+                }
+            }
+            (Some(p), None) => format!("Prev {}", fmt_us(p)),
+            (None, Some(n)) => format!("Next {}", fmt_us(n)),
+            (None, None) => String::new(),
+        };
+        let store_prev = store.clone();
+        let store_next = store.clone();
+        children.push(
+            Row(Modifier::new()
+                .fill_max_width()
+                .height(Dp(28.0))
+                .align_items(AlignItems::CENTER))
+            .child(vec![
+                material3::IconButton(
+                    Icon(Icons::skip_previous).size(Sp(14.0)),
+                    move || {
+                        if let Some(us) = prev_us {
+                            super::seek_to(&store_prev, us);
+                        }
+                    },
+                    material3::IconButtonConfig {
+                        container_size: Some(Dp(28.0)),
+                        shape_radius: Some(Dp(8.0)),
+                        ..Default::default()
+                    },
+                ),
+                Text(nearest_label)
+                    .size(Sp(10.0))
+                    .color(th.on_surface_variant)
+                    .modifier(Modifier::new().flex_grow(1.0)),
+                material3::IconButton(
+                    Icon(Icons::skip_next).size(Sp(14.0)),
+                    move || {
+                        if let Some(us) = next_us {
+                            super::seek_to(&store_next, us);
+                        }
+                    },
+                    material3::IconButtonConfig {
+                        container_size: Some(Dp(28.0)),
+                        shape_radius: Some(Dp(8.0)),
+                        ..Default::default()
+                    },
+                ),
+            ]),
+        );
+    }
 
     let mut param_keys: Vec<&String> = groups.keys().collect();
     param_keys.sort();
