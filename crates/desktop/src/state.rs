@@ -60,6 +60,9 @@ pub struct AppState {
     /// Last (asset, position) the source monitor requested a thumbnail for.
     pub source_requested_asset: repose_core::signal::Signal<Option<AssetId>>,
     pub source_requested_us: repose_core::signal::Signal<i64>,
+    pub source_in_us: repose_core::signal::Signal<Option<i64>>,
+    pub source_out_us: repose_core::signal::Signal<Option<i64>>,
+    pub source_range_asset: repose_core::signal::Signal<Option<AssetId>>,
     pub selected_clip_id: repose_core::signal::Signal<Option<ClipId>>,
     /// Active timeline tool (Concat tray: select / razor; slip/roll are
     /// the same drags with the content/edit-point handles).
@@ -294,6 +297,9 @@ impl Store {
                 source_position_us: signal(0),
                 source_requested_asset: signal(None),
                 source_requested_us: signal(-1),
+                source_in_us: signal(None),
+                source_out_us: signal(None),
+                source_range_asset: signal(None),
                 selected_clip_id: signal(None),
                 timeline_tool: signal(TimelineTool::Select),
                 timeline_magnetic: signal(false),
@@ -940,6 +946,177 @@ impl Store {
                 cmds,
             );
         }
+    }
+
+    pub fn set_source_point(&self, is_in: bool) {
+        let assets = self.state.assets.get();
+        let Some(asset) = assets
+            .iter()
+            .find(|a| Some(a.id) == self.state.selected_asset_id.get())
+        else {
+            self.state
+                .status_msg
+                .set("Select an asset in the Source Monitor first".into());
+            return;
+        };
+        let duration_us = asset
+            .media_info
+            .as_ref()
+            .map(|m| m.duration_ms as i64 * 1000)
+            .unwrap_or(0);
+        if duration_us <= 0 {
+            self.state
+                .status_msg
+                .set("Asset has no duration to mark".into());
+            return;
+        }
+        let pos_us = self.state.source_position_us.get().clamp(0, duration_us);
+        self.state.source_range_asset.set(Some(asset.id));
+        if is_in {
+            if self
+                .state
+                .source_out_us
+                .get()
+                .is_some_and(|out| out <= pos_us)
+            {
+                self.state.source_out_us.set(None);
+            }
+            self.state.source_in_us.set(Some(pos_us));
+        } else {
+            if self
+                .state
+                .source_in_us
+                .get()
+                .is_some_and(|in_us| in_us >= pos_us)
+            {
+                self.state.source_in_us.set(None);
+            }
+            self.state.source_out_us.set(Some(pos_us));
+        }
+        self.state.status_msg.set(format!(
+            "Source {} {}",
+            if is_in { "In" } else { "Out" },
+            crate::views::timeline::geometry::format_ruler_time(pos_us)
+        ));
+    }
+
+    pub fn clear_source_range(&self) {
+        self.state.source_in_us.set(None);
+        self.state.source_out_us.set(None);
+        self.state.source_range_asset.set(None);
+        self.state.status_msg.set("Source range cleared".into());
+    }
+
+    pub fn resolved_source_range(&self, duration_us: i64) -> (i64, i64) {
+        if duration_us <= 0
+            || self.state.source_range_asset.get() != self.state.selected_asset_id.get()
+        {
+            return (0, duration_us.max(0));
+        }
+        let in_us = self
+            .state
+            .source_in_us
+            .get()
+            .unwrap_or(0)
+            .clamp(0, duration_us);
+        let out_us = self
+            .state
+            .source_out_us
+            .get()
+            .unwrap_or(duration_us)
+            .clamp(in_us, duration_us);
+        (in_us, out_us)
+    }
+
+    pub fn insert_overwrite_clip(&self, clip: Clip, overwrite: bool) {
+        let Some(timeline) = self.state.timeline.get() else {
+            self.state.status_msg.set("No project loaded".into());
+            return;
+        };
+        let kind = crate::views::timeline::track_kind_for_clip(&clip);
+        let Some(track_id) = crate::views::timeline::preferred_track_for_kind(&timeline, kind)
+        else {
+            let clip_id = clip.id;
+            self.add_clip_to_preferred_track(clip);
+            self.state.selected_clip_id.set(Some(clip_id));
+            self.state.status_msg.set(
+                if overwrite {
+                    "Source range placed at the playhead".into()
+                } else {
+                    "Source range inserted at the playhead".into()
+                },
+            );
+            return;
+        };
+        let at_us = clip.timeline_start.0;
+        let len_us = clip.timeline_duration.as_micros();
+        if len_us <= 0 {
+            self.state
+                .status_msg
+                .set("Source range is empty".into());
+            return;
+        }
+        let twin = if self.state.timeline_linkage.get() {
+            self.audio_twin_for(&timeline, &clip)
+        } else {
+            None
+        };
+        let build = |timeline: &miniter_domain::Timeline, target: TrackId| {
+            if overwrite {
+                crate::views::timeline::geometry::overwrite_commands(timeline, target, at_us, len_us)
+            } else {
+                crate::views::timeline::geometry::insert_commands(timeline, target, at_us, len_us)
+            }
+        };
+        let Some(mut cmds) = build(&timeline, track_id) else {
+            self.state
+                .status_msg
+                .set("Target track is locked".into());
+            return;
+        };
+        cmds.push(EditCommand::AddClip {
+            track_id,
+            clip: clip.clone(),
+        });
+        if let Some((audio_track_id, twin_clip)) = twin {
+            let Some(mut twin_cmds) = build(&timeline, audio_track_id) else {
+                self.state
+                    .status_msg
+                    .set("Target audio track is locked".into());
+                return;
+            };
+            twin_cmds.push(EditCommand::AddClip {
+                track_id: audio_track_id,
+                clip: twin_clip,
+            });
+            cmds.extend(twin_cmds);
+        }
+        let clip_id = clip.id;
+        crate::views::timeline::geometry::dispatch_batch(
+            self,
+            if overwrite {
+                "Overwrite source range"
+            } else {
+                "Insert source range"
+            },
+            cmds,
+        );
+        self.state.selected_clip_id.set(Some(clip_id));
+        self.state.status_msg.set(
+            if overwrite {
+                format!(
+                    "Overwrote {} at {}",
+                    crate::views::timeline::geometry::clip_label(&clip),
+                    crate::views::timeline::geometry::format_ruler_time(at_us)
+                )
+            } else {
+                format!(
+                    "Inserted {} at {}",
+                    crate::views::timeline::geometry::clip_label(&clip),
+                    crate::views::timeline::geometry::format_ruler_time(at_us)
+                )
+            },
+        );
     }
 
     pub fn split_clip_at(&self, clip_id: ClipId, at: Timestamp) {

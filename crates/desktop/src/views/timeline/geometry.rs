@@ -754,6 +754,85 @@ pub fn freeze_commands(
     Some(cmds)
 }
 
+pub fn insert_commands(
+    timeline: &Timeline,
+    track_id: miniter_domain::TrackId,
+    at_us: i64,
+    len_us: i64,
+) -> Option<Vec<EditCommand>> {
+    let track_idx = timeline.tracks.iter().position(|t| t.id == track_id)?;
+    if timeline.tracks[track_idx].locked || len_us <= 0 || at_us < 0 {
+        return None;
+    }
+    let mut cmds = Vec::new();
+    let mut right_piece: Option<ClipId> = None;
+    if let Some(clip) = timeline.tracks[track_idx]
+        .clips
+        .iter()
+        .find(|c| c.timeline_start.0 < at_us && c.timeline_end().0 > at_us)
+    {
+        let right_id = ClipId::new();
+        cmds.push(EditCommand::SplitClip {
+            clip_id: clip.id,
+            at: Timestamp(at_us),
+            new_clip_id: right_id,
+        });
+        right_piece = Some(right_id);
+    }
+    let mut shifted = shift_commands(timeline, track_idx, at_us, len_us);
+    shifted.reverse();
+    cmds.extend(shifted);
+    if let Some(right_id) = right_piece {
+        cmds.push(EditCommand::MoveClip {
+            clip_id: right_id,
+            new_track_id: track_id,
+            new_start: Timestamp(at_us + len_us),
+        });
+    }
+    Some(cmds)
+}
+
+pub fn overwrite_commands(
+    timeline: &Timeline,
+    track_id: miniter_domain::TrackId,
+    at_us: i64,
+    len_us: i64,
+) -> Option<Vec<EditCommand>> {
+    let track_idx = timeline.tracks.iter().position(|t| t.id == track_id)?;
+    if timeline.tracks[track_idx].locked || len_us <= 0 || at_us < 0 {
+        return None;
+    }
+    let end_us = at_us + len_us;
+    let mut splits = Vec::new();
+    let mut removes = Vec::new();
+    for clip in &timeline.tracks[track_idx].clips {
+        let start_us = clip.timeline_start.0;
+        let clip_end_us = clip.timeline_end().0;
+        if !(start_us < end_us && clip_end_us > at_us) {
+            continue;
+        }
+        let mut piece_id = clip.id;
+        if start_us < at_us {
+            piece_id = ClipId::new();
+            splits.push(EditCommand::SplitClip {
+                clip_id: clip.id,
+                at: Timestamp(at_us),
+                new_clip_id: piece_id,
+            });
+        }
+        if clip_end_us > end_us {
+            splits.push(EditCommand::SplitClip {
+                clip_id: piece_id,
+                at: Timestamp(end_us),
+                new_clip_id: ClipId::new(),
+            });
+        }
+        removes.push(EditCommand::RemoveClip { clip_id: piece_id });
+    }
+    splits.extend(removes);
+    Some(splits)
+}
+
 pub fn dispatch_batch(store: &crate::state::Store, label: &str, mut cmds: Vec<EditCommand>) {
     if cmds.is_empty() {
         return;
@@ -897,6 +976,82 @@ mod tests {
         );
         assert_eq!(res.value_us, 1_200_000);
         assert_eq!(res.guide_us, None);
+    }
+
+    #[test]
+    fn insert_splits_straddling_clip_and_shifts_followers() {
+        let tl_id = TrackId::new();
+        let mut tl = Timeline::new();
+        let mut track = sample_track(tl_id);
+        let a = ClipId::new();
+        let b = ClipId::new();
+        track.clips.push(sample_clip(a, 0, 10_000_000));
+        track.clips.push(sample_clip(b, 10_000_000, 10_000_000));
+        tl.add_track(track);
+
+        let cmds = insert_commands(&tl, tl_id, 5_000_000, 2_000_000).unwrap();
+        let (split_id, split_new) = match &cmds[0] {
+            EditCommand::SplitClip {
+                clip_id,
+                new_clip_id,
+                ..
+            } => (*clip_id, *new_clip_id),
+            other => panic!("expected split first, got {other:?}"),
+        };
+        assert_eq!(split_id, a);
+        let moves: Vec<(ClipId, i64)> = cmds
+            .iter()
+            .filter_map(|c| match c {
+                EditCommand::MoveClip {
+                    clip_id,
+                    new_start,
+                    ..
+                } => Some((*clip_id, new_start.0)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(moves, vec![(b, 12_000_000), (split_new, 7_000_000)]);
+    }
+
+    #[test]
+    fn overwrite_removes_only_the_overlapped_pieces() {
+        let tl_id = TrackId::new();
+        let mut tl = Timeline::new();
+        let mut track = sample_track(tl_id);
+        let a = ClipId::new();
+        let b = ClipId::new();
+        let c = ClipId::new();
+        track.clips.push(sample_clip(a, 0, 10_000_000));
+        track.clips.push(sample_clip(b, 10_000_000, 10_000_000));
+        track.clips.push(sample_clip(c, 20_000_000, 10_000_000));
+        tl.add_track(track);
+
+        let cmds = overwrite_commands(&tl, tl_id, 5_000_000, 12_000_000).unwrap();
+        let splits: Vec<(ClipId, ClipId)> = cmds
+            .iter()
+            .filter_map(|cmd| match cmd {
+                EditCommand::SplitClip {
+                    clip_id,
+                    new_clip_id,
+                    ..
+                } => Some((*clip_id, *new_clip_id)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(splits.len(), 2);
+        let right_piece = splits[0].1;
+        let tail_piece = splits[1].1;
+        let removed: Vec<ClipId> = cmds
+            .iter()
+            .filter_map(|cmd| match cmd {
+                EditCommand::RemoveClip { clip_id } => Some(*clip_id),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(removed, vec![right_piece, b]);
+        assert!(!removed.contains(&tail_piece));
+        assert!(!removed.contains(&a));
+        assert!(!removed.contains(&c));
     }
 
     #[test]

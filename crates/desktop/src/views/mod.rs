@@ -298,6 +298,22 @@ pub fn root_view(store: Rc<Store>) -> View {
                     store_for_shortcuts.select_adjacent_clip(false);
                     true
                 }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:source-in" => {
+                    store_for_shortcuts.set_source_point(true);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:source-out" => {
+                    store_for_shortcuts.set_source_point(false);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:insert-source" => {
+                    crate::views::panels::insert_source_range(&store_for_shortcuts, false);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:overwrite-source" => {
+                    crate::views::panels::insert_source_range(&store_for_shortcuts, true);
+                    true
+                }
                 shortcuts::Action::Custom(name) if name.as_ref() == "timeline:play-toggle" => {
                     if store_for_shortcuts.state.playback_state.get() == "Playing" {
                         store_for_shortcuts.dispatch_playback(PlaybackCommand::Pause);
@@ -517,7 +533,13 @@ pub fn root_view(store: Rc<Store>) -> View {
             .bind(Key::Character('i'), none, custom("timeline:mark-in"))
             .bind(Key::Character('o'), none, custom("timeline:mark-out"))
             .bind(Key::Character('i'), alt, custom("timeline:clear-in"))
-            .bind(Key::Character('o'), alt, custom("timeline:clear-out"));
+            .bind(Key::Character('o'), alt, custom("timeline:clear-out"))
+            .bind(Key::Character('I'), shift, custom("timeline:source-in"))
+            .bind(Key::Character('i'), shift, custom("timeline:source-in"))
+            .bind(Key::Character('O'), shift, custom("timeline:source-out"))
+            .bind(Key::Character('o'), shift, custom("timeline:source-out"))
+            .bind(Key::Character(','), none, custom("timeline:insert-source"))
+            .bind(Key::Character('.'), none, custom("timeline:overwrite-source"));
         let map_scope = shortcuts::InstallShortcutMap(delete_map);
 
         Dispose::new(move || {

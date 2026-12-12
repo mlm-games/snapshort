@@ -568,10 +568,25 @@ fn program_monitor_content(store: Rc<Store>) -> View {
 }
 
 fn clip_from_asset(asset: &snapshort_usecases::Asset, start_us: i64) -> Option<Clip> {
+    clip_from_asset_range(asset, start_us, 0, i64::MAX)
+}
+
+fn clip_from_asset_range(
+    asset: &snapshort_usecases::Asset,
+    start_us: i64,
+    in_us: i64,
+    out_us: i64,
+) -> Option<Clip> {
     let duration_us = (asset.media_info.as_ref()?.duration_ms as i64).saturating_mul(1000);
     if duration_us <= 0 {
         return None;
     }
+    let in_us = in_us.clamp(0, duration_us);
+    let out_us = out_us.clamp(in_us, duration_us);
+    if out_us <= in_us {
+        return None;
+    }
+    let range_us = out_us - in_us;
     let source_path = asset.path.to_string_lossy().into_owned();
     let (width, height, fps) = asset
         .media_info
@@ -599,9 +614,9 @@ fn clip_from_asset(asset: &snapshort_usecases::Asset, start_us: i64) -> Option<C
     Some(Clip {
         id: ClipId::new(),
         timeline_start: Timestamp(start_us),
-        timeline_duration: MediaDuration::from_micros(duration_us),
-        source_start: MediaDuration::ZERO,
-        source_end: MediaDuration::from_micros(duration_us),
+        timeline_duration: MediaDuration::from_micros(range_us),
+        source_start: MediaDuration::from_micros(in_us),
+        source_end: MediaDuration::from_micros(out_us),
         source_total_duration: MediaDuration::from_micros(duration_us),
         speed: 1.0,
         volume: 1.0,
@@ -613,6 +628,35 @@ fn clip_from_asset(asset: &snapshort_usecases::Asset, start_us: i64) -> Option<C
         keyframes: Default::default(),
         blend_mode: Default::default(),
     })
+}
+
+pub fn insert_source_range(store: &Store, overwrite: bool) {
+    let assets = store.state.assets.get();
+    let Some(asset) = assets
+        .iter()
+        .find(|a| Some(a.id) == store.state.selected_asset_id.get())
+        .cloned()
+    else {
+        store
+            .state
+            .status_msg
+            .set("Select an asset in the Source Monitor first".into());
+        return;
+    };
+    let duration_us = asset
+        .media_info
+        .as_ref()
+        .map(|m| m.duration_ms as i64 * 1000)
+        .unwrap_or(0);
+    let (in_us, out_us) = store.resolved_source_range(duration_us);
+    let playhead = store.state.playhead.get().0;
+    match clip_from_asset_range(&asset, playhead, in_us, out_us) {
+        Some(clip) => store.insert_overwrite_clip(clip, overwrite),
+        None => store
+            .state
+            .status_msg
+            .set("Source range is empty".into()),
+    }
 }
 
 fn request_asset_thumb(store: &Store, asset_id: snapshort_usecases::AssetId, source_time: i64) {
@@ -681,6 +725,14 @@ fn source_monitor_content(store: Rc<Store>) -> View {
 
     let store_for_scrub = store.clone();
     let store_for_add = store.clone();
+    let store_for_marks = store.clone();
+    let store_for_out = store.clone();
+    let store_for_clear = store.clone();
+    let store_for_insert = store.clone();
+    let store_for_overwrite = store.clone();
+    let (src_in_us, src_out_us) = store.resolved_source_range(duration_us);
+    let src_in_label = format_us(src_in_us);
+    let src_out_label = format_us(src_out_us);
     let asset_for_add = asset.clone();
     let dur_sec = (duration_us.max(0) as f32) / 1_000_000.0;
     let pos_sec = (pos_us as f32) / 1_000_000.0;
@@ -737,7 +789,28 @@ fn source_monitor_content(store: Rc<Store>) -> View {
                     },
                 ),
             )),
+            Text(format!("Source In {src_in_label} · Out {src_out_label}"))
+                .size(th.typography.label_small)
+                .color(th.on_surface_variant),
             Row(Modifier::new().fill_max_width().justify_content(repose_core::AlignContent::END)).child((
+                material3::TextButton(
+                    Modifier::new(),
+                    move || store_for_marks.set_source_point(true),
+                    Default::default(),
+                    || Text("In").size(th.typography.label_large),
+                ),
+                material3::TextButton(
+                    Modifier::new(),
+                    move || store_for_out.set_source_point(false),
+                    Default::default(),
+                    || Text("Out").size(th.typography.label_large),
+                ),
+                material3::TextButton(
+                    Modifier::new(),
+                    move || store_for_clear.clear_source_range(),
+                    Default::default(),
+                    || Text("Clear").size(th.typography.label_large),
+                ),
                 material3::TextButton(
                     Modifier::new(),
                     move || {
@@ -752,6 +825,20 @@ fn source_monitor_content(store: Rc<Store>) -> View {
                     },
                     Default::default(),
                     || Text("Add to timeline").size(th.typography.label_large),
+                ),
+            )),
+            Row(Modifier::new().fill_max_width().justify_content(repose_core::AlignContent::END)).child((
+                material3::TextButton(
+                    Modifier::new(),
+                    move || insert_source_range(&store_for_insert, false),
+                    Default::default(),
+                    || Text("Insert (,)").size(th.typography.label_large),
+                ),
+                material3::TextButton(
+                    Modifier::new(),
+                    move || insert_source_range(&store_for_overwrite, true),
+                    Default::default(),
+                    || Text("Overwrite (.)").size(th.typography.label_large),
                 ),
             )),
         )),
