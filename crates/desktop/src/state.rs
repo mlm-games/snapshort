@@ -242,7 +242,7 @@ pub enum DiscardPending {
 pub struct Store {
     pub state: AppState,
     cmd_tx: Sender<BackendCommand>,
-    clipboard: RefCell<Option<ClipboardContent>>,
+    clipboard: Rc<RefCell<Option<ClipboardContent>>>,
     pub dock_state: Rc<RefCell<DockState>>,
     /// The control channel's UI half: drained by the view pump.
     pub ui: UiChannel,
@@ -263,7 +263,7 @@ impl Clone for Store {
         Self {
             state: self.state.clone(),
             cmd_tx: self.cmd_tx.clone(),
-            clipboard: RefCell::new(self.clipboard.borrow().clone()),
+            clipboard: self.clipboard.clone(),
             dock_state: self.dock_state.clone(),
             ui: self.ui.clone(),
             render_ctx: RefCell::new(self.render_ctx.borrow().clone()),
@@ -379,7 +379,7 @@ impl Store {
                 inspector_strings: Rc::new(RefCell::new(HashMap::new())),
             },
             cmd_tx,
-            clipboard: RefCell::new(None),
+            clipboard: Rc::new(RefCell::new(None)),
             dock_state: Rc::new(RefCell::new(dock_state)),
             ui: UiChannel::new(),
             render_ctx: RefCell::new(None),
