@@ -22,15 +22,15 @@ use std::rc::Rc;
 
 fn snapshort_theme() -> Theme {
     let colors = ColorScheme {
-        primary: Color::from_hex("#4C9AFF"),
-        on_primary: Color::from_hex("#001D36"),
-        primary_container: Color::from_hex("#0A3D6B"),
-        on_primary_container: Color::from_hex("#D6E9FF"),
+        primary: Color::from_hex("#CDB4FF"),
+        on_primary: Color::from_hex("#2A1458"),
+        primary_container: Color::from_hex("#3B2A63"),
+        on_primary_container: Color::from_hex("#E9DEFF"),
 
-        secondary: Color::from_hex("#9BB0C9"),
-        on_secondary: Color::from_hex("#1A2A3A"),
-        secondary_container: Color::from_hex("#2A3A4A"),
-        on_secondary_container: Color::from_hex("#D0DEEE"),
+        secondary: Color::from_hex("#B4A6D6"),
+        on_secondary: Color::from_hex("#241A3F"),
+        secondary_container: Color::from_hex("#2B2440"),
+        on_secondary_container: Color::from_hex("#E4DBFF"),
 
         tertiary: Color::from_hex("#7DDAA0"),
         on_tertiary: Color::from_hex("#00391F"),
@@ -55,18 +55,18 @@ fn snapshort_theme() -> Theme {
         surface_container_highest: Color::from_hex("#2E3440"),
         surface_bright: Color::from_hex("#2A303C"),
         surface_dim: Color::from_hex("#12141A"),
-        surface_tint: Color::from_hex("#4C9AFF"),
+        surface_tint: Color::from_hex("#CDB4FF"),
 
         inverse_surface: Color::from_hex("#E8EAED"),
         inverse_on_surface: Color::from_hex("#1A1D24"),
-        inverse_primary: Color::from_hex("#0A5CA8"),
+        inverse_primary: Color::from_hex("#7B61C9"),
 
         outline: Color::from_hex("#3D4450"),
         outline_variant: Color::from_hex("#2A2F3A"),
 
         scrim: Color::from_hex("#000000"),
         shadow: Color::from_hex("#000000"),
-        focus: Color::from_hex("#4C9AFF"),
+        focus: Color::from_hex("#CDB4FF"),
     };
 
     Theme::default().with_colors(colors)

@@ -224,8 +224,8 @@ pub fn clip_view(
         .width(Dp(render_w))
         .height(Dp(clip_h))
         .background(bg)
-        .border(Dp(if is_selected { 2.0 } else { 1.0 }), border, Dp(4.0))
-        .clip_rounded(Dp(4.0))
+        .border(Dp(if is_selected { 2.0 } else { 1.0 }), border, Dp(8.0))
+        .clip_rounded(Dp(8.0))
         .cursor(if locked {
             CursorIcon::Default
         } else {
@@ -285,11 +285,11 @@ pub fn clip_view(
             store_for_drag.state.timeline_snap_indicator.set(None);
         }))
     .child(
-        Box(Modifier::new().padding(Dp(4.0))).child(
+        Box(Modifier::new().padding(Dp(6.0))).child(
             Column(Modifier::new().fill_max_width()).child((
                 Row(Modifier::new().fill_max_width()).child((
                     Text(clip_label(clip))
-                        .size(Sp(10.0))
+                        .size(Sp(11.0))
                         .color(colors::TEXT_PRIMARY)
                         .single_line()
                         .overflow_ellipsize(),

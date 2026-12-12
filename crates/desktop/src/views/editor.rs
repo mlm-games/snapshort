@@ -172,7 +172,7 @@ fn app_top_bar(store: Rc<Store>) -> View {
 
     Row(Modifier::new()
         .fill_max_width()
-        .height(Dp(64.0))
+        .height(Dp(52.0))
         .background(th.surface_container)
         .padding_values(PaddingValues {
             left: Dp(8.0),
@@ -641,13 +641,13 @@ fn transport_and_status(store: Rc<Store>) -> View {
     Column(
         Modifier::new()
             .fill_max_width()
-            .height(Dp(80.0))
+            .height(Dp(72.0))
             .background(th.surface_container),
     )
     .child((
         Row(Modifier::new()
             .fill_max_width()
-            .height(Dp(56.0))
+            .height(Dp(48.0))
             .padding_values(PaddingValues {
                 left: Dp(16.0),
                 right: Dp(16.0),

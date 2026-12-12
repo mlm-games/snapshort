@@ -11,7 +11,7 @@ use repose_ui::scroll::{ScrollArea, remember_scroll_state};
 use repose_ui::textfield::{get_textfield_state, set_textfield_state};
 use repose_ui::{
     BasicTextField, Box, Column, FlowRow, Image, ImageExt, Row, Text, TextFieldConfig,
-    TextFieldState, TextStyle, ViewExt,
+    TextFieldState, TextStyle, ViewExt, ZStack,
 };
 use miniter_domain::filter::{AudioFilter, EqPreset, ReverbPreset, VideoEffect, VideoFilter};
 use miniter_domain::{
@@ -449,6 +449,64 @@ fn program_monitor_content(store: Rc<Store>) -> View {
     let is_playing = playback_state == "Playing";
 
     let zoom_percent = (store.state.timeline_zoom.get() / 2.0 * 100.0).round() as i32;
+    let duration_us = store
+        .state
+        .timeline
+        .get()
+        .map(|t| t.duration_end().0)
+        .unwrap_or(0);
+    let monitor_clip = store.state.timeline.get().and_then(|tl| {
+        tl.tracks.iter().find_map(|t| {
+            t.clips
+                .iter()
+                .find(|c| {
+                    effective_us >= c.timeline_start.0
+                        && effective_us < c.timeline_end().0
+                        && matches!(c.kind, ClipKind::Video(_))
+                })
+                .cloned()
+        })
+    });
+    let speed_pill = monitor_clip
+        .as_ref()
+        .filter(|c| (c.speed - 1.0).abs() > 0.001)
+        .map(|c| {
+            if (c.speed - c.speed.round()).abs() < 0.01 {
+                format!("{}x", c.speed.round() as i64)
+            } else {
+                format!("{:.2}x", c.speed)
+            }
+        });
+    let filters_pill = monitor_clip.as_ref().and_then(|c| match &c.kind {
+        ClipKind::Video(v) => {
+            let n = v.filters.len() + v.audio_filters.len();
+            (n > 0).then(|| format!("{n} filters"))
+        }
+        _ => None,
+    });
+    let pill = |text: String, left_side: bool| {
+        Box(Modifier::new()
+            .absolute()
+            .offset(
+                if left_side { Some(Dp(10.0)) } else { None },
+                Some(Dp(10.0)),
+                if left_side { None } else { Some(Dp(10.0)) },
+                None,
+            )
+            .background(th.surface_container_highest.with_alpha(210))
+            .clip_rounded(Dp(999.0))
+            .padding_values(repose_core::PaddingValues {
+                left: Dp(10.0),
+                right: Dp(10.0),
+                top: Dp(4.0),
+                bottom: Dp(4.0),
+            }))
+        .child(
+            Text(text)
+                .size(th.typography.label_small)
+                .color(th.on_surface),
+        )
+    };
 
     // Panel header height (44dp) + theme tokens; the timecode lives in the
     // bottom transport bar now, so the toolbar keeps undo/redo + zoom only.
@@ -506,6 +564,29 @@ fn program_monitor_content(store: Rc<Store>) -> View {
         ],
     );
 
+    let store_for_scrub = store.clone();
+    let scrub_row = Row(Modifier::new()
+        .fill_max_width()
+        .height(Dp(28.0))
+        .align_items(repose_core::AlignItems::CENTER))
+    .child(material3::Slider(
+        effective_us as f32 / 1_000_000.0,
+        (0.0, (duration_us as f32 / 1_000_000.0).max(0.01)),
+        None,
+        move |v: f32| {
+            let target = Timestamp((v * 1_000_000.0) as i64);
+            store_for_scrub.state.playhead.set(target);
+            store_for_scrub.dispatch_playback(PlaybackCommand::Seek { timestamp: target });
+        },
+        material3::SliderConfig {
+            modifier: Modifier::new().fill_max_width().height(Dp(28.0)),
+            active_track_color: th.primary,
+            inactive_track_color: th.surface_container_highest,
+            thumb_color: th.primary,
+            ..Default::default()
+        },
+    ));
+
     let preview = Box(Modifier::new()
         .fill_max_width()
         .flex_grow(1.0)
@@ -521,7 +602,7 @@ fn program_monitor_content(store: Rc<Store>) -> View {
                 .clip_rounded(Dp(12.0))
                 .align_items(repose_core::AlignItems::CENTER)
                 .justify_content(repose_core::AlignContent::CENTER))
-            .child(if preview_has_frame {
+            .child(ZStack(Modifier::new().fill_max_size()).child((if preview_has_frame {
                 Image(
                     Modifier::new().fill_max_size(),
                     preview_handle,
@@ -554,7 +635,21 @@ fn program_monitor_content(store: Rc<Store>) -> View {
                     .overflow_ellipsize()
                     .text_align(repose_core::text::TextAlign::Center),
                 ))
+            },
+            speed_pill.map(|t| pill(t, true)).unwrap_or_else(|| {
+                Box(Modifier::new()
+                    .width(Dp(0.0))
+                    .height(Dp(0.0))
+                    .hit_passthrough())
             }),
+            filters_pill.map(|t| pill(t, false)).unwrap_or_else(|| {
+                Box(Modifier::new()
+                    .width(Dp(0.0))
+                    .height(Dp(0.0))
+                    .hit_passthrough())
+            }),
+            ))),
+            scrub_row,
             v_spacer(8.0),
             Row(Modifier::new()
                 .fill_max_width()

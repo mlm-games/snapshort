@@ -27,18 +27,18 @@ pub mod colors {
     pub const TEXT_MUTED: Color = Color(150, 158, 172, 255);
     pub const TEXT_DISABLED: Color = Color(90, 96, 108, 255);
     pub const TEXT_HEADER: Color = Color(220, 224, 232, 255);
-    pub const TEXT_ACCENT: Color = Color(76, 154, 255, 255);
+    pub const TEXT_ACCENT: Color = Color(183, 156, 255, 255);
 
-    pub const ACCENT: Color = Color(76, 154, 255, 255);
-    pub const ACCENT_HOVER: Color = Color(110, 176, 255, 255);
-    pub const ACCENT_CYAN: Color = Color(64, 224, 208, 255);
-    pub const PLAYHEAD: Color = Color(255, 72, 72, 255);
+    pub const ACCENT: Color = Color(183, 156, 255, 255);
+    pub const ACCENT_HOVER: Color = Color(205, 180, 255, 255);
+    pub const ACCENT_CYAN: Color = Color(183, 156, 255, 255);
+    pub const PLAYHEAD: Color = Color(240, 170, 200, 255);
 
     pub const BORDER: Color = Color(48, 54, 66, 255);
 
     // Clip body fills (solid enough to read at a glance)
-    pub const VIDEO_TRACK: Color = Color(58, 120, 200, 255);
-    pub const VIDEO_TRACK_DIM: Color = Color(40, 78, 130, 255);
+    pub const VIDEO_TRACK: Color = Color(109, 74, 200, 255);
+    pub const VIDEO_TRACK_DIM: Color = Color(74, 58, 117, 255);
     pub const AUDIO_TRACK: Color = Color(46, 160, 110, 255);
     pub const AUDIO_TRACK_DIM: Color = Color(32, 110, 78, 255);
     pub const TEXT_TRACK: Color = Color(160, 120, 60, 255);
