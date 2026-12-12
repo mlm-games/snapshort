@@ -736,6 +736,210 @@ impl Store {
         }
     }
 
+    fn playhead_track(&self, timeline: &miniter_domain::Timeline) -> Option<usize> {
+        let playhead = self.state.playhead.get().0;
+        if let Some(sel) = self.state.selected_clip_id.get()
+            && let Some(idx) = timeline
+                .tracks
+                .iter()
+                .position(|t| t.clip_by_id(sel).is_some())
+        {
+            return Some(idx);
+        }
+        timeline.tracks.iter().position(|t| {
+            t.clips
+                .iter()
+                .any(|c| playhead >= c.timeline_start.0 && playhead < c.timeline_end().0)
+        })
+    }
+
+    pub fn select_at_playhead(&self) {
+        let Some(timeline) = self.state.timeline.get() else {
+            return;
+        };
+        let playhead = self.state.playhead.get().0;
+        let found = timeline.tracks.iter().find_map(|t| {
+            t.clips
+                .iter()
+                .find(|c| playhead >= c.timeline_start.0 && playhead < c.timeline_end().0)
+        });
+        match found {
+            Some(clip) => {
+                self.state.selected_clip_id.set(Some(clip.id));
+                self.state.status_msg.set(format!(
+                    "Selected {}",
+                    crate::views::timeline::geometry::clip_label(clip)
+                ));
+            }
+            None => self
+                .state
+                .status_msg
+                .set("No clip at the playhead".into()),
+        }
+    }
+
+    pub fn select_adjacent_clip(&self, forward: bool) {
+        let Some(timeline) = self.state.timeline.get() else {
+            return;
+        };
+        let Some(track_idx) = self.playhead_track(&timeline) else {
+            return;
+        };
+        let track = &timeline.tracks[track_idx];
+        let mut clips: Vec<_> = track.clips.iter().collect();
+        clips.sort_by_key(|c| c.timeline_start.0);
+        let current_start = self
+            .state
+            .selected_clip_id
+            .get()
+            .and_then(|id| clips.iter().find(|c| c.id == id).map(|c| c.timeline_start.0))
+            .unwrap_or(self.state.playhead.get().0);
+        let target = if forward {
+            clips
+                .iter()
+                .find(|c| c.timeline_start.0 > current_start)
+                .or_else(|| clips.last())
+        } else {
+            clips
+                .iter()
+                .rev()
+                .find(|c| c.timeline_start.0 < current_start)
+                .or_else(|| clips.first())
+        };
+        match target {
+            Some(clip) => {
+                self.state.selected_clip_id.set(Some(clip.id));
+                self.state.status_msg.set(format!(
+                    "Selected {}",
+                    crate::views::timeline::geometry::clip_label(clip)
+                ));
+            }
+            None => self.state.status_msg.set("No clips on this track".into()),
+        }
+    }
+
+    /// FilmCraft/Premiere "extend edit to playhead": move the nearest edit
+    /// point before (`forward == false`, Shift+Q) or after (`true`, Shift+W)
+    /// the playhead to the playhead, rippling the track behind it.
+    pub fn extend_edit_to_playhead(&self, forward: bool) {
+        let Some(timeline) = self.state.timeline.get() else {
+            return;
+        };
+        let playhead = self.state.playhead.get().0;
+        let Some(track_idx) = self.playhead_track(&timeline) else {
+            self.state
+                .status_msg
+                .set("No clip at the playhead".into());
+            return;
+        };
+        let track = &timeline.tracks[track_idx];
+        let mut cmds: Vec<EditCommand> = Vec::new();
+        if forward {
+            let Some(right) = track
+                .clips
+                .iter()
+                .filter(|c| c.timeline_start.0 > playhead)
+                .min_by_key(|c| c.timeline_start.0)
+            else {
+                self.state
+                    .status_msg
+                    .set("No next edit point".into());
+                return;
+            };
+            if right.timeline_start.0 <= playhead {
+                return;
+            }
+            let speed = right.speed.max(0.01);
+            let max_extend_left_us =
+                miniter_domain::time::unscale_us_round(right.source_start.as_micros(), speed);
+            let min_start_us = (right.timeline_start.0 - max_extend_left_us).max(0);
+            let new_start_us = playhead.clamp(min_start_us, right.timeline_end().0.saturating_sub(1));
+            if new_start_us == right.timeline_start.0 {
+                return;
+            }
+            let delta_timeline_us = new_start_us - right.timeline_start.0;
+            let new_source_start = miniter_domain::MediaDuration::from_micros(
+                (right.source_start.as_micros()
+                    + miniter_domain::time::scale_us_round(delta_timeline_us, speed))
+                .max(0),
+            );
+            let Some(mut built) = crate::views::timeline::geometry::ripple_trim_start_commands(
+                &timeline,
+                right.id,
+                new_start_us,
+                new_source_start.as_micros(),
+            ) else {
+                return;
+            };
+            cmds.append(&mut built);
+            if self.state.timeline_linkage.get()
+                && let Some(twin_id) =
+                    crate::views::timeline::geometry::linked_twin(&timeline, right.id)
+                && let Some(twin) = timeline
+                    .tracks
+                    .iter()
+                    .find_map(|t| t.clip_by_id(twin_id))
+            {
+                let twin_speed = twin.speed.max(0.01);
+                cmds.push(EditCommand::TrimClipStart {
+                    clip_id: twin_id,
+                    new_start: miniter_domain::Timestamp((twin.timeline_start.0 + delta_timeline_us).max(0)),
+                    new_source_start: miniter_domain::MediaDuration::from_micros(
+                        (twin.source_start.as_micros()
+                            + miniter_domain::time::scale_us_round(delta_timeline_us, twin_speed))
+                        .max(0),
+                    ),
+                });
+            }
+        } else {
+            let Some(left) = track
+                .clips
+                .iter()
+                .filter(|c| c.timeline_end().0 < playhead)
+                .max_by_key(|c| c.timeline_end().0)
+            else {
+                self.state
+                    .status_msg
+                    .set("No previous edit point".into());
+                return;
+            };
+            let new_duration_us = playhead - left.timeline_start.0;
+            if new_duration_us <= left.timeline_duration.as_micros() {
+                return;
+            }
+            let Some(mut built) = crate::views::timeline::geometry::ripple_trim_end_commands(
+                &timeline,
+                left.id,
+                new_duration_us,
+            ) else {
+                return;
+            };
+            cmds.append(&mut built);
+            if self.state.timeline_linkage.get()
+                && let Some(twin_id) =
+                    crate::views::timeline::geometry::linked_twin(&timeline, left.id)
+                && let Some(twin) = timeline
+                    .tracks
+                    .iter()
+                    .find_map(|t| t.clip_by_id(twin_id))
+            {
+                let new_twin_duration =
+                    (playhead - twin.timeline_start.0).max(twin.timeline_duration.as_micros());
+                cmds.push(EditCommand::TrimClipEnd {
+                    clip_id: twin_id,
+                    new_duration: miniter_domain::MediaDuration::from_micros(new_twin_duration),
+                });
+            }
+        }
+        if !cmds.is_empty() {
+            crate::views::timeline::geometry::dispatch_batch(
+                self,
+                "Extend edit to playhead",
+                cmds,
+            );
+        }
+    }
+
     pub fn split_clip_at(&self, clip_id: ClipId, at: Timestamp) {
         let Some(timeline) = self.state.timeline.get() else {
             return;

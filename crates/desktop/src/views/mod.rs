@@ -278,6 +278,26 @@ pub fn root_view(store: Rc<Store>) -> View {
                     store_for_shortcuts.delete_right_of_playhead(ripple);
                     true
                 }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:extend-prev" => {
+                    store_for_shortcuts.extend_edit_to_playhead(false);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:extend-next" => {
+                    store_for_shortcuts.extend_edit_to_playhead(true);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:select-at-playhead" => {
+                    store_for_shortcuts.select_at_playhead();
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:select-next-clip" => {
+                    store_for_shortcuts.select_adjacent_clip(true);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:select-prev-clip" => {
+                    store_for_shortcuts.select_adjacent_clip(false);
+                    true
+                }
                 shortcuts::Action::Custom(name) if name.as_ref() == "timeline:play-toggle" => {
                     if store_for_shortcuts.state.playback_state.get() == "Playing" {
                         store_for_shortcuts.dispatch_playback(PlaybackCommand::Pause);
@@ -475,6 +495,13 @@ pub fn root_view(store: Rc<Store>) -> View {
             .bind(Key::Character('f'), none, custom("timeline:freeze"))
             .bind(Key::Character('q'), none, custom("timeline:delete-left"))
             .bind(Key::Character('w'), none, custom("timeline:delete-right"))
+            .bind(Key::Character('q'), shift, custom("timeline:extend-prev"))
+            .bind(Key::Character('w'), shift, custom("timeline:extend-next"))
+            .bind(Key::Character('d'), none, custom("timeline:select-at-playhead"))
+            .bind(Key::ArrowDown, cmd, custom("timeline:select-next-clip"))
+            .bind(Key::ArrowUp, cmd, custom("timeline:select-prev-clip"))
+            .bind(Key::ArrowDown, ctrl, custom("timeline:select-next-clip"))
+            .bind(Key::ArrowUp, ctrl, custom("timeline:select-prev-clip"))
             .bind(Key::Character('d'), ctrl, custom("timeline:duplicate"))
             .bind(Key::Character('d'), cmd, custom("timeline:duplicate"))
             .bind(Key::Character('='), ctrl, custom("timeline:zoom-in"))
