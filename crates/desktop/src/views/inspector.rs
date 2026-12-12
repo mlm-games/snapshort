@@ -1434,6 +1434,64 @@ fn shape_clip_properties(store: Rc<Store>, clip: &Clip, s: &ShapeClip, children:
         children,
     );
     shape_color_swatches(
+        &store, clip_id, &style, "Gradient End", style.gradient_end.as_deref(),
+        |s, v| s.gradient_end = v,
+        children,
+    );
+    children.push(shape_slider_row(
+        &store, clip_id, &style, "Gradient Angle", |s| s.gradient_angle, |s, v| s.gradient_angle = v,
+        0.0, 360.0, Some(1.0), |v| format!("{v:.0}°"),
+    ));
+    {
+        let store_c = store.clone();
+        let style_c = style.clone();
+        let radial = style.gradient_radial;
+        children.push(
+            Row(Modifier::new().fill_max_width().height(Dp(28.0)).align_items(AlignItems::CENTER))
+            .child(vec![
+                Text("Radial Gradient").size(Sp(10.0)).color(theme().on_surface_variant),
+                Box(Modifier::new().flex_grow(1.0)),
+                material3::TextButton(
+                    Modifier::new().height(Dp(22.0)),
+                    move || {
+                        let mut ns = style_c.clone();
+                        ns.gradient_radial = !radial;
+                        store_c.dispatch_edit(EditCommand::UpdateShapeStyle {
+                            clip_id,
+                            style: ns,
+                        });
+                    },
+                    Default::default(),
+                    move || Text(if radial { "On" } else { "Off" }).size(Sp(10.0)),
+                ),
+            ]),
+        );
+    }
+    {
+        let store_c = store.clone();
+        let style_c = style.clone();
+        children.push(
+            Row(Modifier::new().fill_max_width().height(Dp(28.0)).align_items(AlignItems::CENTER))
+            .child(vec![
+                Text("No Gradient").size(Sp(10.0)).color(theme().on_surface_variant),
+                Box(Modifier::new().flex_grow(1.0)),
+                material3::TextButton(
+                    Modifier::new().height(Dp(22.0)),
+                    move || {
+                        let mut ns = style_c.clone();
+                        ns.gradient_end = None;
+                        store_c.dispatch_edit(EditCommand::UpdateShapeStyle {
+                            clip_id,
+                            style: ns,
+                        });
+                    },
+                    Default::default(),
+                    move || Text("Clear").size(Sp(10.0)),
+                ),
+            ]),
+        );
+    }
+    shape_color_swatches(
         &store, clip_id, &style, "Stroke Color", style.stroke_color.as_deref(),
         |s, v| s.stroke_color = v,
         children,

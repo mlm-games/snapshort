@@ -3484,6 +3484,8 @@ fn shape_presets() -> Vec<(&'static str, ShapeStyle)> {
             ShapeStyle {
                 kind: ShapeKind::Polygon,
                 sides: 6,
+                gradient_end: Some("FFFF8800".to_string()),
+                gradient_angle: 45.0,
                 ..styled(ShapeKind::Polygon, "FFFFD75E")
             },
         ),
