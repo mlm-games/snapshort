@@ -879,16 +879,33 @@ fn find_first_tabs(node: &repose_docking::DockNode) -> Option<u64> {
     }
 }
 
+fn is_active_panel(node: &repose_docking::DockNode, pid: repose_docking::PanelId) -> bool {
+    match &node.kind {
+        repose_docking::DockKind::Tabs { active, .. } => *active == Some(pid),
+        repose_docking::DockKind::Split { a, b, .. } => {
+            is_active_panel(a, pid) || is_active_panel(b, pid)
+        }
+        repose_docking::DockKind::Empty => false,
+    }
+}
+
 fn toggle_panel(
     store: &Store,
     pid: repose_docking::PanelId,
     host_sibling: repose_docking::PanelId,
 ) {
     let mut dock = store.dock_state.borrow_mut();
-    if dock.remove_panel(pid) {
+    if let Some(host_id) = find_tabs_with(&dock.root, pid) {
+        if is_active_panel(&dock.root, pid) {
+            dock.remove_panel(pid);
+        } else {
+            dock.set_active(host_id, pid);
+        }
         return;
     }
-    let host = find_tabs_with(&dock.root, host_sibling).or_else(|| find_first_tabs(&dock.root));
+    let host = find_tabs_with(&dock.root, host_sibling)
+        .or_else(|| find_tabs_with(&dock.root, crate::views::panels::PANEL_INSPECTOR))
+        .or_else(|| find_first_tabs(&dock.root));
     if let Some(host_id) = host
         && dock.dock_panel(host_id, repose_docking::DropZone::Center, pid)
     {
