@@ -956,11 +956,12 @@ pub fn window_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
     use repose_docking::PanelId;
 
     // (label, panel, icon, sibling panel whose tabs group hosts it)
-    let panels: [(&str, PanelId, repose_material::Symbol, PanelId); 22] = [
+    let panels: [(&str, PanelId, repose_material::Symbol, PanelId); 23] = [
         ("Project", PANEL_PROJECT, Icons::folder_open, PANEL_PROJECT),
         ("Media Browser", PANEL_MEDIA_BROWSER, Icons::search, PANEL_PROJECT),
         ("Source Monitor", PANEL_SOURCE_MONITOR, Icons::visibility, PANEL_PROJECT),
         ("Program Monitor", PANEL_PROGRAM_MONITOR, Icons::movie, PANEL_PROGRAM_MONITOR),
+        ("Trim Monitor", PANEL_TRIM_MONITOR, Icons::content_cut, PANEL_PROGRAM_MONITOR),
         ("Timeline", PANEL_TIMELINE, Icons::view_quilt, PANEL_TIMELINE),
         ("Effects", PANEL_EFFECTS, Icons::auto_fix, PANEL_INSPECTOR),
         ("Inspector", PANEL_INSPECTOR, Icons::tune, PANEL_INSPECTOR),

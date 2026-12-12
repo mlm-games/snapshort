@@ -72,7 +72,7 @@ fn snapshort_theme() -> Theme {
     Theme::default().with_colors(colors)
 }
 
-fn frame_us(store: &Store) -> i64 {
+pub(crate) fn frame_us(store: &Store) -> i64 {
     let fps = store
         .state
         .project

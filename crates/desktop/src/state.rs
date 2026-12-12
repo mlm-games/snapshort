@@ -138,6 +138,10 @@ pub struct AppState {
     /// Auto-submit proxy jobs for qualifying video after analysis.
     pub auto_proxy: repose_core::signal::Signal<bool>,
     pub preview_image_handle: repose_core::signal::Signal<repose_core::ImageHandle>,
+    pub trim_left_handle: repose_core::signal::Signal<repose_core::ImageHandle>,
+    pub trim_right_handle: repose_core::signal::Signal<repose_core::ImageHandle>,
+    pub trim_left_us: repose_core::signal::Signal<i64>,
+    pub trim_right_us: repose_core::signal::Signal<i64>,
     pub preview_has_frame: repose_core::signal::Signal<bool>,
     /// Last playhead position we requested a preview frame for, so the monitor
     /// doesn't re-request the same frame every render.
@@ -350,6 +354,10 @@ impl Store {
                 prefer_proxy: signal(true),
                 auto_proxy: signal(true),
                 preview_image_handle: signal(0),
+                trim_left_handle: signal(0),
+                trim_right_handle: signal(0),
+                trim_left_us: signal(-1),
+                trim_right_us: signal(-1),
                 preview_has_frame: signal(false),
                 last_requested_preview_us: signal(None),
                 playhead: signal(Timestamp::ZERO),
@@ -398,6 +406,12 @@ impl Store {
         let handle = rc.alloc_image_handle();
         self.state.preview_image_handle.set(handle);
         rc.set_image_rgba8(handle, 1, 1, vec![0, 0, 0, 255], true);
+        let trim_left = rc.alloc_image_handle();
+        rc.set_image_rgba8(trim_left, 1, 1, vec![0, 0, 0, 255], true);
+        self.state.trim_left_handle.set(trim_left);
+        let trim_right = rc.alloc_image_handle();
+        rc.set_image_rgba8(trim_right, 1, 1, vec![0, 0, 0, 255], true);
+        self.state.trim_right_handle.set(trim_right);
         *self.render_ctx.borrow_mut() = Some(rc.clone());
     }
 
@@ -1249,6 +1263,67 @@ impl Store {
         self.state.status_msg.set("Gap closed".into());
     }
 
+    pub fn trim_context(&self) -> Option<(i64, String, Option<Clip>, Option<Clip>)> {
+        let timeline = self.state.timeline.get()?;
+        let track_idx = self.playhead_track(&timeline)?;
+        let track = &timeline.tracks[track_idx];
+        if track.clips.is_empty() {
+            return None;
+        }
+        let mut boundaries: Vec<i64> = Vec::new();
+        for clip in &track.clips {
+            boundaries.push(clip.timeline_start.0);
+            boundaries.push(clip.timeline_end().0);
+        }
+        boundaries.sort_unstable();
+        boundaries.dedup();
+        let playhead = self.state.playhead.get().0;
+        let boundary = boundaries
+            .iter()
+            .rev()
+            .find(|&&b| b <= playhead)
+            .copied()
+            .or_else(|| boundaries.first().copied())?;
+        let left = track
+            .clips
+            .iter()
+            .find(|c| c.timeline_end().0 == boundary)
+            .cloned();
+        let right = track
+            .clips
+            .iter()
+            .find(|c| c.timeline_start.0 == boundary)
+            .cloned();
+        Some((boundary, track.name.clone(), left, right))
+    }
+
+    pub fn seek_trim_edit(&self, forward: bool) {
+        let Some((boundary, _, _, _)) = self.trim_context() else {
+            return;
+        };
+        let Some(timeline) = self.state.timeline.get() else {
+            return;
+        };
+        let Some(track_idx) = self.playhead_track(&timeline) else {
+            return;
+        };
+        let mut boundaries: Vec<i64> = Vec::new();
+        for clip in &timeline.tracks[track_idx].clips {
+            boundaries.push(clip.timeline_start.0);
+            boundaries.push(clip.timeline_end().0);
+        }
+        boundaries.sort_unstable();
+        boundaries.dedup();
+        let target = if forward {
+            boundaries.into_iter().find(|&b| b > boundary)
+        } else {
+            boundaries.into_iter().rev().find(|&b| b < boundary)
+        };
+        if let Some(us) = target {
+            self.seek_playhead_us(us);
+        }
+    }
+
     pub fn lift_extract_range(&self, ripple: bool) {
         let (Some(from_us), Some(to_us)) = (
             self.state.export_in_us.get(),
@@ -1938,20 +2013,23 @@ impl Store {
             }
 
             AppEvent::PreviewFrameReady {
-                timestamp: _,
+                timestamp,
                 png_bytes,
             } => {
                 if let Some(render_ctx) = self.render_ctx.borrow().clone() {
                     if let Ok(image) = image::load_from_memory(&png_bytes) {
                         let rgba = image.to_rgba8();
                         let (w, h) = rgba.dimensions();
-                        render_ctx.set_image_rgba8(
-                            self.state.preview_image_handle.get(),
-                            w,
-                            h,
-                            rgba.into_raw(),
-                            true,
-                        );
+                        let pixels = rgba.into_raw();
+                        let mut targets = vec![self.state.preview_image_handle.get()];
+                        if timestamp.0 == self.state.trim_left_us.get() {
+                            targets.push(self.state.trim_left_handle.get());
+                        } else if timestamp.0 == self.state.trim_right_us.get() {
+                            targets.push(self.state.trim_right_handle.get());
+                        }
+                        for target in targets {
+                            render_ctx.set_image_rgba8(target, w, h, pixels.clone(), true);
+                        }
                         self.state.preview_has_frame.set(true);
                         request_frame();
                     }

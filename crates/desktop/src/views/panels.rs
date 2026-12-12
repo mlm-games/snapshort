@@ -59,6 +59,7 @@ pub const PANEL_TEMPLATES: PanelId = 19;
 pub const PANEL_VOICEOVER: PanelId = 20;
 pub const PANEL_SEQUENCES: PanelId = 21;
 pub const PANEL_ANIMATIONS: PanelId = 22;
+pub const PANEL_TRIM_MONITOR: PanelId = 23;
 
 /// Create all dockable panels with their content factories
 pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
@@ -261,6 +262,15 @@ pub fn create_panels(store: Rc<Store>) -> Vec<DockPanel> {
                 Rc::new(move || animations_panel_content(store.clone()))
             },
         },
+        DockPanel {
+            id: PANEL_TRIM_MONITOR,
+            icon: Some('\u{E14E}'),
+            title: "Trim Monitor".into(),
+            content: {
+                let store = store.clone();
+                Rc::new(move || trim_monitor_content(store.clone()))
+            },
+        },
     ]
 }
 
@@ -287,7 +297,7 @@ pub fn create_default_layout() -> DockState {
     let program_monitor = DockNode {
         id: 12,
         kind: DockKind::Tabs {
-            tabs: vec![PANEL_PROGRAM_MONITOR],
+            tabs: vec![PANEL_PROGRAM_MONITOR, PANEL_TRIM_MONITOR],
             active: Some(PANEL_PROGRAM_MONITOR),
         },
     };
@@ -565,6 +575,151 @@ fn program_monitor_content(store: Rc<Store>) -> View {
     ]);
 
     PanelSurface(Column(Modifier::new().fill_max_size()).child((toolbar, preview, controls)))
+}
+
+fn trim_monitor_content(store: Rc<Store>) -> View {
+    let th = theme();
+    let Some((boundary, track_name, left, right)) = store.trim_context() else {
+        return placeholder_panel(
+            "Trim Monitor",
+            "No edit point near the playhead on the targeted track.",
+            Icons::content_cut,
+        );
+    };
+    let frame_us = super::frame_us(&store);
+    let left_ts = (boundary - frame_us).max(0);
+    let right_ts = boundary;
+    if store.state.trim_left_us.get() != left_ts {
+        store.state.trim_left_us.set(left_ts);
+        store.dispatch_preview(PreviewCommand::RequestFrame {
+            timestamp: Timestamp(left_ts),
+        });
+    }
+    if store.state.trim_right_us.get() != right_ts {
+        store.state.trim_right_us.set(right_ts);
+        store.dispatch_preview(PreviewCommand::RequestFrame {
+            timestamp: Timestamp(right_ts),
+        });
+    }
+    let left_handle = store.state.trim_left_handle.get();
+    let right_handle = store.state.trim_right_handle.get();
+    let left_label = match &left {
+        Some(clip) => format!(
+            "Out · {} · ends {}",
+            super::timeline::geometry::clip_label(clip),
+            format_us(clip.timeline_end().0)
+        ),
+        None => "Out · —".to_string(),
+    };
+    let right_label = match &right {
+        Some(clip) => format!(
+            "In · {} · starts {}",
+            super::timeline::geometry::clip_label(clip),
+            format_us(clip.timeline_start.0)
+        ),
+        None => "In · —".to_string(),
+    };
+    let side = |handle: repose_core::ImageHandle, label: String| {
+        Column(Modifier::new().flex_grow(1.0).padding(Dp(4.0))).child((
+            Box(Modifier::new()
+                .fill_max_width()
+                .flex_grow(1.0)
+                .background(th.surface_container_lowest)
+                .border(Dp(1.0), th.outline_variant, Dp(8.0))
+                .clip_rounded(Dp(8.0))
+                .align_items(repose_core::AlignItems::CENTER)
+                .justify_content(repose_core::AlignContent::CENTER))
+            .child(
+                Image(Modifier::new().fill_max_size(), handle)
+                    .image_fit(repose_core::ImageFit::Contain),
+            ),
+            Text(label)
+                .size(th.typography.label_small)
+                .color(th.on_surface_variant)
+                .single_line(),
+        ))
+    };
+    let store_prev = store.clone();
+    let store_next = store.clone();
+    let store_ext_prev = store.clone();
+    let store_ext_next = store.clone();
+    let store_roll_back = store.clone();
+    let store_roll_fwd = store.clone();
+    let roll = |store: &Store, delta_frames: i64| {
+        let frame_us = super::frame_us(store);
+        let Some(timeline) = store.state.timeline.get() else {
+            return;
+        };
+        let Some((_, _, left, right)) = store.trim_context() else {
+            return;
+        };
+        if let (Some(left), Some(right)) = (left, right)
+            && let Some(cmds) = super::timeline::geometry::roll_commands(
+                &timeline,
+                left.id,
+                right.id,
+                delta_frames * frame_us,
+            )
+        {
+            super::timeline::geometry::dispatch_batch(store, "Roll edit", cmds);
+        }
+    };
+    PanelSurface(
+        Column(Modifier::new().fill_max_size().padding(Dp(10.0))).child((
+            super::chrome::PanelHeader(Icons::content_cut, "Trim Monitor", vec![]),
+            Row(Modifier::new().fill_max_width().flex_grow(1.0)).child((
+                side(left_handle, left_label),
+                side(right_handle, right_label),
+            )),
+            Text(format!(
+                "Edit at {} on {}",
+                format_us(boundary),
+                track_name
+            ))
+            .size(th.typography.label_medium)
+            .color(th.on_surface),
+            Row(Modifier::new().fill_max_width().justify_content(repose_core::AlignContent::END)).child((
+                material3::TextButton(
+                    Modifier::new(),
+                    move || store_prev.seek_trim_edit(false),
+                    Default::default(),
+                    || Text("Prev Edit").size(th.typography.label_large),
+                ),
+                material3::TextButton(
+                    Modifier::new(),
+                    move || store_next.seek_trim_edit(true),
+                    Default::default(),
+                    || Text("Next Edit").size(th.typography.label_large),
+                ),
+                material3::TextButton(
+                    Modifier::new(),
+                    move || roll(&store_roll_back, -1),
+                    Default::default(),
+                    || Text("Roll −1f").size(th.typography.label_large),
+                ),
+                material3::TextButton(
+                    Modifier::new(),
+                    move || roll(&store_roll_fwd, 1),
+                    Default::default(),
+                    || Text("Roll +1f").size(th.typography.label_large),
+                ),
+            )),
+            Row(Modifier::new().fill_max_width().justify_content(repose_core::AlignContent::END)).child((
+                material3::TextButton(
+                    Modifier::new(),
+                    move || store_ext_prev.extend_edit_to_playhead(false),
+                    Default::default(),
+                    || Text("Extend Prev (Shift+Q)").size(th.typography.label_large),
+                ),
+                material3::TextButton(
+                    Modifier::new(),
+                    move || store_ext_next.extend_edit_to_playhead(true),
+                    Default::default(),
+                    || Text("Extend Next (Shift+W)").size(th.typography.label_large),
+                ),
+            )),
+        )),
+    )
 }
 
 fn clip_from_asset(asset: &snapshort_usecases::Asset, start_us: i64) -> Option<Clip> {
