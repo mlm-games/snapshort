@@ -1,0 +1,100 @@
+name: Desktop Releases
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_tag:
+        description: 'Version tag (e.g., 0.2.0). Leave empty to build main without a GitHub Release.'
+        required: false
+        default: ''
+        type: string
+      mark_prerelease:
+        description: "Mark as prerelease"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: desktop-release-${{ inputs.version_tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            arch: x64
+            artifact: snapshort-windows-x64
+          - os: macos-latest
+            arch: arm64
+            artifact: snapshort-macos-arm64
+          - os: macos-15-intel
+            arch: x64
+            artifact: snapshort-macos-x64
+          - os: ubuntu-latest
+            arch: x64
+            artifact: snapshort-linux-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.version_tag || github.ref }}
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwayland-dev libxkbcommon-dev libasound2-dev libudev-dev
+
+      - name: Build Rust (host)
+        run: cargo build --release --manifest-path Cargo.toml -p snapshort-desktop
+
+      - name: Collect binary
+        shell: bash
+        run: |
+          mkdir -p dist
+          TAG="${{ inputs.version_tag }}"
+          if [ -z "$TAG" ]; then TAG="main"; fi
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cp target/release/snapshort.exe "dist/snapshort-${TAG}-${{ matrix.artifact }}.exe"
+          else
+            cp target/release/snapshort "dist/snapshort-${TAG}-${{ matrix.artifact }}"
+            chmod +x "dist/snapshort-${TAG}-${{ matrix.artifact }}"
+          fi
+          ls -la dist
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: ${{ inputs.version_tag != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: snapshort-*
+          merge-multiple: true
+          path: dist
+
+      - name: List artifacts
+        run: ls -la dist/
+
+      - name: Upload to GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ inputs.version_tag }}
+          name: ${{ inputs.version_tag }}
+          prerelease: ${{ inputs.mark_prerelease }}
+          files: dist/*

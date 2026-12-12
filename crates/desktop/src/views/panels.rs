@@ -778,6 +778,12 @@ enum AnimPreset {
     FadeIn,
     FadeOut,
     Crossfade,
+    SlideIn,
+    SlideOut,
+    ZoomIn,
+    ZoomOut,
+    RiseUp,
+    DropIn,
     LoopPulse,
     LoopBounce,
     LoopSpin,
@@ -791,24 +797,28 @@ fn apply_animation(store: &Store, clip: &Clip, preset: AnimPreset) {
     let last = dur - 1;
     let clamp_t = |t: i64| t.clamp(0, last);
     let base_opacity = clip.opacity.clamp(0.0, 1.0);
-    let (base_scale, base_ty, base_rot) = match &clip.kind {
+    let (base_scale, base_tx, base_ty, base_rot) = match &clip.kind {
         ClipKind::Video(v) => v
             .filters
             .iter()
             .find_map(|e| match e.filter {
                 VideoFilter::Transform {
                     scale,
+                    translate_x,
                     translate_y,
                     rotate,
                     ..
-                } => Some((scale, translate_y, rotate)),
+                } => Some((scale, translate_x, translate_y, rotate)),
                 _ => None,
             })
-            .unwrap_or((1.0, 0.0, 0.0)),
-        _ => (1.0, 0.0, 0.0),
+            .unwrap_or((1.0, 0.0, 0.0, 0.0)),
+        _ => (1.0, 0.0, 0.0, 0.0),
     };
     let params: &[&str] = match preset {
         AnimPreset::FadeIn | AnimPreset::FadeOut | AnimPreset::Crossfade => &["opacity"],
+        AnimPreset::SlideIn | AnimPreset::SlideOut => &["transform.translate_x", "opacity"],
+        AnimPreset::ZoomIn | AnimPreset::ZoomOut => &["transform.scale", "opacity"],
+        AnimPreset::RiseUp | AnimPreset::DropIn => &["transform.translate_y", "opacity"],
         AnimPreset::LoopPulse => &["transform.scale"],
         AnimPreset::LoopBounce => &["transform.translate_y"],
         AnimPreset::LoopSpin | AnimPreset::LoopWiggle => &["transform.rotate"],
@@ -856,6 +866,43 @@ fn apply_animation(store: &Store, clip: &Clip, preset: AnimPreset) {
             cmds.push(key("opacity", fade, base_opacity, miniter_domain::Easing::Linear));
             cmds.push(key("opacity", dur - fade, base_opacity, miniter_domain::Easing::EaseIn));
             cmds.push(key("opacity", last, 0.0, miniter_domain::Easing::Linear));
+        }
+        AnimPreset::SlideIn => {
+            cmds.push(key("transform.translate_x", 0, base_tx - 400.0, miniter_domain::Easing::EaseOut));
+            cmds.push(key("transform.translate_x", fade, base_tx, miniter_domain::Easing::Linear));
+            cmds.push(key("opacity", 0, 0.0, miniter_domain::Easing::EaseOut));
+            cmds.push(key("opacity", fade, base_opacity, miniter_domain::Easing::Linear));
+        }
+        AnimPreset::SlideOut => {
+            cmds.push(key("transform.translate_x", dur - fade, base_tx, miniter_domain::Easing::EaseIn));
+            cmds.push(key("transform.translate_x", last, base_tx + 400.0, miniter_domain::Easing::Linear));
+            cmds.push(key("opacity", dur - fade, base_opacity, miniter_domain::Easing::EaseIn));
+            cmds.push(key("opacity", last, 0.0, miniter_domain::Easing::Linear));
+        }
+        AnimPreset::ZoomIn => {
+            cmds.push(key("transform.scale", 0, base_scale * 0.6, miniter_domain::Easing::EaseOut));
+            cmds.push(key("transform.scale", fade, base_scale, miniter_domain::Easing::Linear));
+            cmds.push(key("opacity", 0, 0.0, miniter_domain::Easing::EaseOut));
+            cmds.push(key("opacity", fade, base_opacity, miniter_domain::Easing::Linear));
+        }
+        AnimPreset::ZoomOut => {
+            cmds.push(key("transform.scale", 0, base_scale * 1.4, miniter_domain::Easing::EaseOut));
+            cmds.push(key("transform.scale", fade, base_scale, miniter_domain::Easing::Linear));
+            cmds.push(key("opacity", 0, 0.0, miniter_domain::Easing::EaseOut));
+            cmds.push(key("opacity", fade, base_opacity, miniter_domain::Easing::Linear));
+        }
+        AnimPreset::RiseUp => {
+            cmds.push(key("transform.translate_y", 0, base_ty + 160.0, miniter_domain::Easing::EaseOut));
+            cmds.push(key("transform.translate_y", fade, base_ty, miniter_domain::Easing::Linear));
+            cmds.push(key("opacity", 0, 0.0, miniter_domain::Easing::EaseOut));
+            cmds.push(key("opacity", fade, base_opacity, miniter_domain::Easing::Linear));
+        }
+        AnimPreset::DropIn => {
+            let drop_dur = 600_000i64.min(dur / 2).max(1);
+            cmds.push(key("transform.translate_y", 0, base_ty - 320.0, miniter_domain::Easing::EaseIn));
+            cmds.push(key("transform.translate_y", drop_dur, base_ty, miniter_domain::Easing::Linear));
+            cmds.push(key("opacity", 0, 0.0, miniter_domain::Easing::EaseOut));
+            cmds.push(key("opacity", drop_dur, base_opacity, miniter_domain::Easing::Linear));
         }
         AnimPreset::LoopPulse => {
             let mut step = 500_000i64;
@@ -919,6 +966,12 @@ fn apply_animation(store: &Store, clip: &Clip, preset: AnimPreset) {
         AnimPreset::FadeIn => "Fade in",
         AnimPreset::FadeOut => "Fade out",
         AnimPreset::Crossfade => "Crossfade",
+        AnimPreset::SlideIn => "Slide in",
+        AnimPreset::SlideOut => "Slide out",
+        AnimPreset::ZoomIn => "Zoom in",
+        AnimPreset::ZoomOut => "Zoom out",
+        AnimPreset::RiseUp => "Rise up",
+        AnimPreset::DropIn => "Drop in",
         AnimPreset::LoopPulse => "Loop pulse",
         AnimPreset::LoopBounce => "Loop bounce",
         AnimPreset::LoopSpin => "Loop spin",
@@ -946,6 +999,12 @@ fn animations_panel_content(store: Rc<Store>) -> View {
         ("Fade In", "Opacity 0 to full over the first half second", Icons::visibility, AnimPreset::FadeIn),
         ("Fade Out", "Opacity full to 0 over the last half second", Icons::visibility_off, AnimPreset::FadeOut),
         ("Crossfade", "Fade in and out at both ends", Icons::transition, AnimPreset::Crossfade),
+        ("Slide In", "Slides in from the left over the first half second", Icons::arrow_forward, AnimPreset::SlideIn),
+        ("Slide Out", "Slides out to the right over the last half second", Icons::arrow_forward, AnimPreset::SlideOut),
+        ("Zoom In", "Scales up from 60% over the first half second", Icons::search, AnimPreset::ZoomIn),
+        ("Zoom Out", "Scales down from 140% over the first half second", Icons::visibility, AnimPreset::ZoomOut),
+        ("Rise Up", "Rises from below over the first half second", Icons::arrow_upward, AnimPreset::RiseUp),
+        ("Drop In", "Drops in from above over the first 0.6 seconds", Icons::arrow_downward, AnimPreset::DropIn),
         ("Loop Pulse", "Scale pulses 1.00x to 1.08x every half second", Icons::burst_mode, AnimPreset::LoopPulse),
         ("Loop Bounce", "Position bounces up and down every second", Icons::arrow_upward, AnimPreset::LoopBounce),
         ("Loop Spin", "Rotation spins a full turn every second", Icons::sync, AnimPreset::LoopSpin),
@@ -2516,6 +2575,158 @@ fn text_style_presets() -> Vec<(&'static str, &'static str, DomainTextStyle)> {
                 alignment: TextAlignment::Left,
                 position_x: 0.08,
                 position_y: 0.08,
+                ..base.clone()
+            },
+        ),
+        (
+            "Cinematic Bar",
+            "Cinematic",
+            DomainTextStyle {
+                font_size: 18.0,
+                position_y: 0.92,
+                background_color: Some("CC000000".to_string()),
+                ..base.clone()
+            },
+        ),
+        (
+            "Highlight",
+            "Highlight",
+            DomainTextStyle {
+                font_size: 22.0,
+                bold: true,
+                color: "FF111111".to_string(),
+                position_y: 0.5,
+                background_color: Some("E6FFFF00".to_string()),
+                ..base.clone()
+            },
+        ),
+        (
+            "Terminal",
+            ">_" ,
+            DomainTextStyle {
+                font_family: "monospace".to_string(),
+                font_size: 22.0,
+                color: "FF00FF00".to_string(),
+                outline_color: Some("FF000000".to_string()),
+                outline_width: 2.0,
+                alignment: TextAlignment::Left,
+                position_x: 0.08,
+                position_y: 0.3,
+                ..base.clone()
+            },
+        ),
+        (
+            "Serif Elegant",
+            "Serif",
+            DomainTextStyle {
+                font_size: 28.0,
+                italic: true,
+                color: "FFF5E6CC".to_string(),
+                position_y: 0.3,
+                shadow: true,
+                ..base.clone()
+            },
+        ),
+        (
+            "Bold Impact",
+            "BOOM",
+            DomainTextStyle {
+                font_size: 72.0,
+                bold: true,
+                outline_color: Some("FF000000".to_string()),
+                outline_width: 4.0,
+                position_y: 0.5,
+                shadow: true,
+                ..base.clone()
+            },
+        ),
+        (
+            "Soft Shadow",
+            "Soft",
+            DomainTextStyle {
+                font_size: 24.0,
+                position_y: 0.85,
+                shadow: true,
+                ..base.clone()
+            },
+        ),
+        (
+            "Warning",
+            "WARNING",
+            DomainTextStyle {
+                font_size: 24.0,
+                bold: true,
+                color: "FFFFFFFF".to_string(),
+                position_y: 0.15,
+                background_color: Some("E6FF8800".to_string()),
+                ..base.clone()
+            },
+        ),
+        (
+            "Pastel",
+            "Pastel",
+            DomainTextStyle {
+                font_size: 26.0,
+                color: "FFF7CAD9".to_string(),
+                position_y: 0.5,
+                background_color: Some("9935364A".to_string()),
+                ..base.clone()
+            },
+        ),
+        (
+            "Ocean",
+            "Ocean",
+            DomainTextStyle {
+                font_size: 30.0,
+                bold: true,
+                color: "FF00B4D8".to_string(),
+                position_y: 0.7,
+                shadow: true,
+                ..base.clone()
+            },
+        ),
+        (
+            "Vintage Bold",
+            "Vintage",
+            DomainTextStyle {
+                font_size: 30.0,
+                bold: true,
+                color: "FFE8C872".to_string(),
+                position_y: 0.5,
+                shadow: true,
+                ..base.clone()
+            },
+        ),
+        (
+            "Minimal Center",
+            "Centered",
+            DomainTextStyle {
+                font_size: 16.0,
+                position_y: 0.5,
+                ..base.clone()
+            },
+        ),
+        (
+            "Lower Third Blue",
+            "Lower third",
+            DomainTextStyle {
+                font_size: 20.0,
+                bold: true,
+                color: "FFFFFFFF".to_string(),
+                alignment: TextAlignment::Left,
+                position_x: 0.05,
+                position_y: 0.84,
+                background_color: Some("CC1D4ED8".to_string()),
+                ..base.clone()
+            },
+        ),
+        (
+            "Credits Small",
+            "Credits",
+            DomainTextStyle {
+                font_size: 14.0,
+                color: "99FFFFFF".to_string(),
+                position_y: 0.95,
                 ..base.clone()
             },
         ),
