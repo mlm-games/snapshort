@@ -480,6 +480,9 @@ fn asset_item(asset: &Asset, idx: usize, store: Rc<Store>) -> View {
                 };
                 add_btn
             },
+            if narrow {
+                Box(Modifier::new().width(Dp(0.0)).height(Dp(0.0)).hit_passthrough())
+            } else {
             material3::IconButton(
                 Icon(Icons::bolt).size(Sp(16.0)),
                 {
@@ -494,7 +497,7 @@ fn asset_item(asset: &Asset, idx: usize, store: Rc<Store>) -> View {
                     shape_radius: Some(Dp(9.0)),
                     ..Default::default()
                 },
-            ),
+            ) },
             material3::IconButton(
                 Icon(Icons::delete).size(Sp(16.0)),
                 {
