@@ -314,6 +314,106 @@ pub fn root_view(store: Rc<Store>) -> View {
                     crate::views::panels::insert_source_range(&store_for_shortcuts, true);
                     true
                 }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:lift-range" => {
+                    store_for_shortcuts.lift_extract_range(false);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:extract-range" => {
+                    store_for_shortcuts.lift_extract_range(true);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:paste-insert" => {
+                    store_for_shortcuts.paste_insert();
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:add-edit" => {
+                    store_for_shortcuts.split_all_at_playhead();
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:shuttle-back" => {
+                    store_for_shortcuts.shuttle_step(-1);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:shuttle-stop" => {
+                    store_for_shortcuts.shuttle_stop();
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:shuttle-fwd" => {
+                    store_for_shortcuts.shuttle_step(1);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:volume-up" => {
+                    store_for_shortcuts.adjust_clip_volume_db(1.0);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:volume-down" => {
+                    store_for_shortcuts.adjust_clip_volume_db(-1.0);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:volume-up-many" => {
+                    store_for_shortcuts.adjust_clip_volume_db(6.0);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:volume-down-many" => {
+                    store_for_shortcuts.adjust_clip_volume_db(-6.0);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:nudge-left5" => {
+                    nudge_selected(&store_for_shortcuts, -5);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:nudge-right5" => {
+                    nudge_selected(&store_for_shortcuts, 5);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:clip-start" => {
+                    let us = store_for_shortcuts
+                        .state
+                        .selected_clip_id
+                        .get()
+                        .and_then(|id| {
+                            store_for_shortcuts
+                                .state
+                                .timeline
+                                .get()
+                                .and_then(|tl| {
+                                    tl.tracks
+                                        .iter()
+                                        .find_map(|t| t.clip_by_id(id))
+                                        .map(|c| c.timeline_start.0)
+                                })
+                        })
+                        .unwrap_or(0);
+                    seek_to(&store_for_shortcuts, us);
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:clip-end" => {
+                    let fallback = store_for_shortcuts
+                        .state
+                        .timeline
+                        .get()
+                        .map(|tl| tl.duration_end().0)
+                        .unwrap_or(0);
+                    let us = store_for_shortcuts
+                        .state
+                        .selected_clip_id
+                        .get()
+                        .and_then(|id| {
+                            store_for_shortcuts
+                                .state
+                                .timeline
+                                .get()
+                                .and_then(|tl| {
+                                    tl.tracks
+                                        .iter()
+                                        .find_map(|t| t.clip_by_id(id))
+                                        .map(|c| c.timeline_end().0)
+                                })
+                        })
+                        .unwrap_or(fallback);
+                    seek_to(&store_for_shortcuts, us);
+                    true
+                }
                 shortcuts::Action::Custom(name) if name.as_ref() == "timeline:play-toggle" => {
                     if store_for_shortcuts.state.playback_state.get() == "Playing" {
                         store_for_shortcuts.dispatch_playback(PlaybackCommand::Pause);
@@ -481,6 +581,23 @@ pub fn root_view(store: Rc<Store>) -> View {
             alt: true,
             ..Default::default()
         };
+        let alt_shift = repose_core::input::Modifiers {
+            alt: true,
+            shift: true,
+            ..Default::default()
+        };
+        let ctrl_shift = repose_core::input::Modifiers {
+            ctrl: true,
+            command: true,
+            shift: true,
+            ..Default::default()
+        };
+        let cmd_shift = repose_core::input::Modifiers {
+            meta: true,
+            command: true,
+            shift: true,
+            ..Default::default()
+        };
         let none = repose_core::input::Modifiers::default();
         let custom = |name: &str| shortcuts::Action::Custom(name.into());
         let delete_map = shortcuts::ShortcutMap::new()
@@ -539,7 +656,26 @@ pub fn root_view(store: Rc<Store>) -> View {
             .bind(Key::Character('O'), shift, custom("timeline:source-out"))
             .bind(Key::Character('o'), shift, custom("timeline:source-out"))
             .bind(Key::Character(','), none, custom("timeline:insert-source"))
-            .bind(Key::Character('.'), none, custom("timeline:overwrite-source"));
+            .bind(Key::Character('.'), none, custom("timeline:overwrite-source"))
+            .bind(Key::Character(';'), none, custom("timeline:lift-range"))
+            .bind(Key::Character('\''), none, custom("timeline:extract-range"))
+            .bind(Key::Character('v'), ctrl_shift, custom("timeline:paste-insert"))
+            .bind(Key::Character('v'), cmd_shift, custom("timeline:paste-insert"))
+            .bind(Key::Character('k'), cmd, custom("timeline:add-edit"))
+            .bind(Key::Character('k'), ctrl, custom("timeline:add-edit"))
+            .bind(Key::Character('j'), none, custom("timeline:shuttle-back"))
+            .bind(Key::Character('k'), none, custom("timeline:shuttle-stop"))
+            .bind(Key::Character('l'), none, custom("timeline:shuttle-fwd"))
+            .bind(Key::Character(']'), none, custom("timeline:volume-up"))
+            .bind(Key::Character('['), none, custom("timeline:volume-down"))
+            .bind(Key::Character('}'), shift, custom("timeline:volume-up-many"))
+            .bind(Key::Character(']'), shift, custom("timeline:volume-up-many"))
+            .bind(Key::Character('{'), shift, custom("timeline:volume-down-many"))
+            .bind(Key::Character('['), shift, custom("timeline:volume-down-many"))
+            .bind(Key::Character(','), alt_shift, custom("timeline:nudge-left5"))
+            .bind(Key::Character('.'), alt_shift, custom("timeline:nudge-right5"))
+            .bind(Key::Home, shift, custom("timeline:clip-start"))
+            .bind(Key::End, shift, custom("timeline:clip-end"));
         let map_scope = shortcuts::InstallShortcutMap(delete_map);
 
         Dispose::new(move || {

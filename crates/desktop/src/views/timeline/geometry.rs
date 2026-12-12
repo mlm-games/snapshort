@@ -833,6 +833,29 @@ pub fn overwrite_commands(
     Some(splits)
 }
 
+pub fn range_remove_commands(
+    timeline: &Timeline,
+    track_id: miniter_domain::TrackId,
+    from_us: i64,
+    to_us: i64,
+    ripple: bool,
+) -> Option<Vec<EditCommand>> {
+    if to_us <= from_us || from_us < 0 {
+        return None;
+    }
+    let mut cmds = overwrite_commands(timeline, track_id, from_us, to_us - from_us)?;
+    if ripple {
+        let track_idx = timeline.tracks.iter().position(|t| t.id == track_id)?;
+        cmds.extend(shift_commands(
+            timeline,
+            track_idx,
+            to_us,
+            -(to_us - from_us),
+        ));
+    }
+    Some(cmds)
+}
+
 pub fn dispatch_batch(store: &crate::state::Store, label: &str, mut cmds: Vec<EditCommand>) {
     if cmds.is_empty() {
         return;
@@ -1052,6 +1075,52 @@ mod tests {
         assert!(!removed.contains(&tail_piece));
         assert!(!removed.contains(&a));
         assert!(!removed.contains(&c));
+    }
+
+    #[test]
+    fn range_remove_splits_removes_and_ripples_followers() {
+        let tl_id = TrackId::new();
+        let mut tl = Timeline::new();
+        let mut track = sample_track(tl_id);
+        let a = ClipId::new();
+        let b = ClipId::new();
+        let c = ClipId::new();
+        track.clips.push(sample_clip(a, 0, 10_000_000));
+        track.clips.push(sample_clip(b, 10_000_000, 10_000_000));
+        track.clips.push(sample_clip(c, 20_000_000, 10_000_000));
+        tl.add_track(track);
+
+        let cmds = range_remove_commands(&tl, tl_id, 5_000_000, 15_000_000, true).unwrap();
+        let removed: Vec<ClipId> = cmds
+            .iter()
+            .filter_map(|cmd| match cmd {
+                EditCommand::RemoveClip { clip_id } => Some(*clip_id),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(removed.len(), 2);
+        assert!(!removed.contains(&a));
+        assert!(removed.contains(&b));
+        assert!(!removed.contains(&c));
+        match cmds.last() {
+            Some(EditCommand::MoveClip {
+                clip_id,
+                new_track_id,
+                new_start,
+            }) => {
+                assert_eq!(*clip_id, c);
+                assert_eq!(*new_track_id, tl_id);
+                assert_eq!(new_start.0, 10_000_000);
+            }
+            other => panic!("expected follower move last, got {other:?}"),
+        }
+
+        let lifted = range_remove_commands(&tl, tl_id, 5_000_000, 15_000_000, false).unwrap();
+        assert!(
+            !lifted
+                .iter()
+                .any(|cmd| matches!(cmd, EditCommand::MoveClip { .. }))
+        );
     }
 
     #[test]

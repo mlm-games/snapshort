@@ -53,6 +53,8 @@ pub struct AppState {
     pub undo_label: repose_core::signal::Signal<Option<String>>,
     pub redo_label: repose_core::signal::Signal<Option<String>>,
     pub playback_state: repose_core::signal::Signal<String>,
+    pub shuttle_rate: repose_core::signal::Signal<i32>,
+    pub shuttle_last: std::rc::Rc<std::cell::RefCell<Option<web_time::Instant>>>,
     pub last_error: repose_core::signal::Signal<Option<String>>,
     pub selected_asset_id: repose_core::signal::Signal<Option<AssetId>>,
     /// Source-monitor scrub position (microseconds into the selected asset).
@@ -292,6 +294,8 @@ impl Store {
                 undo_label: signal(None),
                 redo_label: signal(None),
                 playback_state: signal("Stopped".to_string()),
+                shuttle_rate: signal(0),
+                shuttle_last: Rc::new(RefCell::new(None)),
                 last_error: signal(None),
                 selected_asset_id: signal(None),
                 source_position_us: signal(0),
@@ -1117,6 +1121,247 @@ impl Store {
                 )
             },
         );
+    }
+
+    pub fn lift_extract_range(&self, ripple: bool) {
+        let (Some(from_us), Some(to_us)) = (
+            self.state.export_in_us.get(),
+            self.state.export_out_us.get(),
+        ) else {
+            self.state
+                .status_msg
+                .set("Mark In and Out first (I/O)".into());
+            return;
+        };
+        if to_us <= from_us {
+            self.state
+                .status_msg
+                .set("Range Out must be after In".into());
+            return;
+        }
+        let Some(timeline) = self.state.timeline.get() else {
+            return;
+        };
+        let Some(track_idx) = self.playhead_track(&timeline) else {
+            self.state.status_msg.set("No clip at the playhead".into());
+            return;
+        };
+        let track_id = timeline.tracks[track_idx].id;
+        let Some(mut cmds) = crate::views::timeline::geometry::range_remove_commands(
+            &timeline,
+            track_id,
+            from_us,
+            to_us,
+            ripple,
+        ) else {
+            self.state.status_msg.set("Target track is locked".into());
+            return;
+        };
+        if self.state.timeline_linkage.get() {
+            let overlapped = timeline.tracks[track_idx]
+                .clips
+                .iter()
+                .find(|c| c.timeline_start.0 < to_us && c.timeline_end().0 > from_us);
+            if let Some(clip) = overlapped
+                && let Some(twin_id) =
+                    crate::views::timeline::geometry::linked_twin(&timeline, clip.id)
+                && let Some(twin_track) = timeline
+                    .tracks
+                    .iter()
+                    .find(|t| t.clip_by_id(twin_id).is_some())
+            {
+                let Some(mut twin_cmds) =
+                    crate::views::timeline::geometry::range_remove_commands(
+                        &timeline,
+                        twin_track.id,
+                        from_us,
+                        to_us,
+                        ripple,
+                    )
+                else {
+                    self.state
+                        .status_msg
+                        .set("Target audio track is locked".into());
+                    return;
+                };
+                cmds.append(&mut twin_cmds);
+            }
+        }
+        crate::views::timeline::geometry::dispatch_batch(
+            self,
+            if ripple {
+                "Extract range"
+            } else {
+                "Lift range"
+            },
+            cmds,
+        );
+        self.state.status_msg.set(
+            if ripple {
+                format!(
+                    "Extracted {}–{}",
+                    crate::views::timeline::geometry::format_ruler_time(from_us),
+                    crate::views::timeline::geometry::format_ruler_time(to_us)
+                )
+            } else {
+                format!(
+                    "Lifted {}–{} (gap left)",
+                    crate::views::timeline::geometry::format_ruler_time(from_us),
+                    crate::views::timeline::geometry::format_ruler_time(to_us)
+                )
+            },
+        );
+    }
+
+    pub fn paste_insert(&self) {
+        let clipboard = self.clipboard.borrow();
+        let Some(content) = clipboard.as_ref() else {
+            self.state.status_msg.set("Clipboard is empty".into());
+            return;
+        };
+        let mut clip = content.clip.clone();
+        clip.id = ClipId::new();
+        clip.timeline_start = self.state.playhead.get();
+        self.insert_overwrite_clip(clip, false);
+    }
+
+    pub fn split_all_at_playhead(&self) {
+        let Some(timeline) = self.state.timeline.get() else {
+            return;
+        };
+        let at = self.state.playhead.get();
+        let mut cmds: Vec<EditCommand> = Vec::new();
+        for track in &timeline.tracks {
+            if track.locked {
+                continue;
+            }
+            for clip in &track.clips {
+                if matches!(clip.kind, ClipKind::Video(_) | ClipKind::Audio(_))
+                    && at.0 > clip.timeline_start.0
+                    && at.0 < clip.timeline_end().0
+                {
+                    cmds.push(EditCommand::SplitClip {
+                        clip_id: clip.id,
+                        at,
+                        new_clip_id: ClipId::new(),
+                    });
+                }
+            }
+        }
+        if cmds.is_empty() {
+            self.state
+                .status_msg
+                .set("No clip under the playhead to split".into());
+            return;
+        }
+        let count = cmds.len();
+        crate::views::timeline::geometry::dispatch_batch(self, "Add edit", cmds);
+        self.state
+            .status_msg
+            .set(format!("Add edit at the playhead ({count} track(s))"));
+    }
+
+    pub fn adjust_clip_volume_db(&self, db: f32) {
+        let Some(clip_id) = self.state.selected_clip_id.get() else {
+            self.state.status_msg.set("No clip selected".into());
+            return;
+        };
+        let Some(timeline) = self.state.timeline.get() else {
+            return;
+        };
+        let Some(clip) = timeline
+            .tracks
+            .iter()
+            .find_map(|t| t.clip_by_id(clip_id))
+        else {
+            return;
+        };
+        let factor = 10f32.powf(db / 20.0);
+        let mut cmds = vec![EditCommand::SetClipVolume {
+            clip_id,
+            volume: (clip.volume * factor).clamp(0.0, 2.0),
+        }];
+        if self.state.timeline_linkage.get()
+            && let Some(twin_id) =
+                crate::views::timeline::geometry::linked_twin(&timeline, clip_id)
+            && let Some(twin) = timeline.tracks.iter().find_map(|t| t.clip_by_id(twin_id))
+        {
+            cmds.push(EditCommand::SetClipVolume {
+                clip_id: twin_id,
+                volume: (twin.volume * factor).clamp(0.0, 2.0),
+            });
+        }
+        if cmds.len() == 1 {
+            self.dispatch_edit_labeled("Volume", cmds.remove(0));
+        } else {
+            crate::views::timeline::geometry::dispatch_batch(self, "Volume", cmds);
+        }
+        self.state
+            .status_msg
+            .set(format!("Volume {db:+.0} dB"));
+    }
+
+    pub fn shuttle_step(&self, direction: i32) {
+        let cur = self.state.shuttle_rate.get();
+        let next = if cur == 0 || cur.signum() != direction.signum() {
+            direction
+        } else if direction > 0 {
+            (cur * 2).min(8)
+        } else {
+            (cur * 2).max(-8)
+        };
+        self.state.shuttle_rate.set(next);
+        *self.state.shuttle_last.borrow_mut() = None;
+        if cur == 0 {
+            self.dispatch_playback(PlaybackCommand::Pause);
+        }
+        self.state
+            .status_msg
+            .set(format!("Shuttle {next}x"));
+    }
+
+    pub fn shuttle_stop(&self) {
+        if self.state.shuttle_rate.get() != 0 {
+            self.state.shuttle_rate.set(0);
+            *self.state.shuttle_last.borrow_mut() = None;
+            self.dispatch_playback(PlaybackCommand::Pause);
+            self.state.status_msg.set("Stopped".into());
+        } else if self.state.playback_state.get() == "Playing" {
+            self.dispatch_playback(PlaybackCommand::Pause);
+        }
+    }
+
+    pub fn shuttle_watchdog(&self) {
+        let rate = self.state.shuttle_rate.get();
+        if rate == 0 {
+            return;
+        }
+        let mut last = self.state.shuttle_last.borrow_mut();
+        let now = web_time::Instant::now();
+        let Some(prev) = *last else {
+            *last = Some(now);
+            return;
+        };
+        if prev.elapsed() < std::time::Duration::from_millis(100) {
+            return;
+        }
+        *last = Some(now);
+        drop(last);
+        let end_us = self
+            .state
+            .timeline
+            .get()
+            .map(|tl| tl.duration_end().0)
+            .unwrap_or(0);
+        let step_us = i64::from(rate) * 100_000;
+        let next_us = (self.state.playhead.get().0 + step_us).clamp(0, end_us.max(0));
+        if next_us == 0 || next_us == end_us {
+            self.state.shuttle_rate.set(0);
+            *self.state.shuttle_last.borrow_mut() = None;
+        }
+        let target = Timestamp(next_us);
+        self.state.playhead.set(target);
+        self.dispatch_playback(PlaybackCommand::Seek { timestamp: target });
     }
 
     pub fn split_clip_at(&self, clip_id: ClipId, at: Timestamp) {
