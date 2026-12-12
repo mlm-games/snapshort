@@ -701,13 +701,13 @@ fn program_monitor_content(store: Rc<Store>) -> View {
         // Primary transport: Play when stopped/paused, Pause when playing
         if is_playing {
             material3::FilledIconButton(
-                Icon(Icons::pause).size(Sp(22.0)),
+                Icon(Icons::pause).size(Sp(26.0)),
                 {
                     let store = store.clone();
                     move || store.dispatch_playback(PlaybackCommand::Pause)
                 },
                 material3::IconButtonConfig {
-                    container_size: Some(Dp(48.0)),
+                    container_size: Some(Dp(56.0)),
                     colors: material3::IconButtonColors {
                         container_color: th.primary,
                         content_color: th.on_primary,
@@ -719,13 +719,13 @@ fn program_monitor_content(store: Rc<Store>) -> View {
             )
         } else {
             material3::FilledIconButton(
-                Icon(Icons::play_arrow).size(Sp(22.0)),
+                Icon(Icons::play_arrow).size(Sp(26.0)),
                 {
                     let store = store.clone();
                     move || store.dispatch_playback(PlaybackCommand::Play)
                 },
                 material3::IconButtonConfig {
-                    container_size: Some(Dp(48.0)),
+                    container_size: Some(Dp(56.0)),
                     colors: material3::IconButtonColors {
                         container_color: th.primary,
                         content_color: th.on_primary,

@@ -280,7 +280,6 @@ fn app_top_bar(store: Rc<Store>) -> View {
 fn tools_row(store: Rc<Store>) -> View {
     let th = theme();
     let snap = store.state.timeline_snap.get();
-    let zoom = store.state.timeline_zoom.get();
     let tool = store.state.timeline_tool.get();
     let magnetic = store.state.timeline_magnetic.get();
     let narrow = repose_core::get_window_container_width() < 760.0;
@@ -540,44 +539,6 @@ fn tools_row(store: Rc<Store>) -> View {
                 move || store.freeze_selected_at_playhead()
             },
         ),
-        HSpace(4.0),
-        unless(repose_core::get_window_container_width() < 560.0, Row(Modifier::new()
-            .width(Dp(210.0))
-            .align_items(AlignItems::CENTER)
-            .gap(Dp(6.0)))
-        .child((
-            Text("Zoom")
-                .size(theme().typography.label_large)
-                .color(th.on_surface_variant),
-            material3::Slider(
-                zoom,
-                (0.5, 12.0),
-                None,
-                {
-                    let store = store.clone();
-                    move |value| store.state.timeline_zoom.set(value)
-                },
-                material3::SliderConfig {
-                    modifier: Modifier::new()
-                        .flex_grow(1.0)
-                        .min_width(Dp(48.0))
-                        .height(Dp(28.0)),
-                    active_track_color: th.primary,
-                    inactive_track_color: th.surface_container_highest,
-                    thumb_color: th.primary,
-                    ..Default::default()
-                },
-            ),
-            material3::TextButton(
-                Modifier::new(),
-                {
-                    let store = store.clone();
-                    move || super::zoom_fit(&store)
-                },
-                Default::default(),
-                || Text("Fit").size(theme().typography.label_large),
-            ),
-        ))),
     ])
 }
 
@@ -599,8 +560,6 @@ fn transport_and_status(store: Rc<Store>) -> View {
         .get()
         .map(|l| format!("Redo {l}"))
         .unwrap_or_else(|| "Redo".to_string());
-    let is_playing = store.state.playback_state.get() == "Playing";
-    let narrow = repose_core::get_window_container_width() < 560.0;
     let playhead_tc = timecode_from_us(store.state.playhead.get().0);
     let total_tc = store
         .state
@@ -641,7 +600,7 @@ fn transport_and_status(store: Rc<Store>) -> View {
     Column(
         Modifier::new()
             .fill_max_width()
-            .height(Dp(72.0))
+            .height(Dp(48.0))
             .background(th.surface_container),
     )
     .child((
@@ -663,25 +622,45 @@ fn transport_and_status(store: Rc<Store>) -> View {
             ToolIcon("redo", Icons::redo, redo_tip, false, can_redo, move || {
                 s_redo.dispatch_redo()
             }),
+            Text(format!(
+                "{}{}",
+                project_name,
+                if store.state.project_dirty.get() {
+                    " •"
+                } else {
+                    ""
+                }
+            ))
+            .size(theme().typography.label_small)
+            .color(th.on_surface_variant)
+            .single_line(),
+            Text(timeline_info)
+                .size(theme().typography.label_small)
+                .color(th.on_surface_variant)
+                .single_line(),
             Box(Modifier::new().flex_grow(1.0)),
-            unless(narrow, transport_button(
-                store.clone(),
-                Icons::skip_previous,
-                "Go to start",
-                snapshort_usecases::PlaybackCommand::Seek {
-                    timestamp: Timestamp(0),
-                },
-            )),
-            unless(narrow, transport_button_rel(store.clone(), Icons::fast_rewind, "Back 1s", -1_000_000)),
-            play_button(store.clone(), is_playing),
-            transport_button(
-                store.clone(),
-                Icons::stop,
-                "Stop",
-                snapshort_usecases::PlaybackCommand::Stop,
-            ),
-            unless(narrow, transport_button_rel(store.clone(), Icons::fast_forward, "Forward 1s", 1_000_000)),
-            Box(Modifier::new().flex_grow(1.0)),
+            Text(msg)
+                .size(theme().typography.label_small)
+                .color(th.primary)
+                .single_line()
+                .overflow_ellipsize()
+                .modifier(Modifier::new().flex_grow(1.0).flex_shrink(1.0)),
+            if bg_jobs > 0 {
+                Text(format!("{} background job(s)", bg_jobs))
+                    .size(theme().typography.label_small)
+                    .color(th.primary)
+                    .single_line()
+            } else {
+                empty_overlay()
+            },
+            if offline_count > 0 {
+                Text(format!("{offline_count} media offline"))
+                    .size(theme().typography.label_small)
+                    .color(th.error)
+                    .single_line()
+            } else {
+                empty_overlay()
+            },
             Box(Modifier::new()
                 .height(Dp(36.0))
                 .padding_values(PaddingValues {
@@ -710,123 +689,7 @@ fn transport_and_status(store: Rc<Store>) -> View {
                 )),
             ),
         ]),
-        Row(Modifier::new()
-            .fill_max_width()
-            .height(Dp(24.0))
-            .padding_values(PaddingValues {
-                left: Dp(12.0),
-                right: Dp(12.0),
-                top: Dp(0.0),
-                bottom: Dp(0.0),
-            })
-            .align_items(AlignItems::CENTER)
-            .gap(Dp(10.0)))
-        .child(vec![
-            Text(format!(
-                "{}{}",
-                project_name,
-                if store.state.project_dirty.get() {
-                    " •"
-                } else {
-                    ""
-                }
-            ))
-            .size(theme().typography.label_small)
-            .color(th.on_surface_variant)
-            .single_line(),
-            Text(timeline_info)
-                .size(theme().typography.label_small)
-                .color(th.on_surface_variant)
-                .single_line(),
-            Box(Modifier::new().flex_grow(1.0)),
-            Text(msg)
-                .size(theme().typography.label_small)
-                .color(th.primary)
-                .single_line(),
-            if bg_jobs > 0 {
-                Text(format!("{} background job(s)", bg_jobs))
-                    .size(theme().typography.label_small)
-                    .color(th.primary)
-                    .single_line()
-            } else {
-                empty_overlay()
-            },
-            if offline_count > 0 {
-                Text(format!("{offline_count} media offline"))
-                    .size(theme().typography.label_small)
-                    .color(th.error)
-                    .single_line()
-            } else {
-                empty_overlay()
-            },
-        ]),
     ))
-}
-
-fn transport_button(
-    store: Rc<Store>,
-    icon: repose_material::Symbol,
-    tooltip: &'static str,
-    cmd: snapshort_usecases::PlaybackCommand,
-) -> View {
-    ToolIcon(
-        format!("transport_{tooltip}"),
-        icon,
-        tooltip,
-        false,
-        true,
-        move || store.dispatch_playback(cmd.clone()),
-    )
-}
-
-fn transport_button_rel(
-    store: Rc<Store>,
-    icon: repose_material::Symbol,
-    tooltip: &'static str,
-    delta_us: i64,
-) -> View {
-    ToolIcon(
-        format!("transport_{tooltip}"),
-        icon,
-        tooltip,
-        false,
-        true,
-        move || {
-            let cur = store.state.playhead.get().0;
-            store.dispatch_playback(snapshort_usecases::PlaybackCommand::Seek {
-                timestamp: Timestamp((cur + delta_us).max(0)),
-            });
-        },
-    )
-}
-
-/// Primary transport: 48dp filled play/pause.
-fn play_button(store: Rc<Store>, is_playing: bool) -> View {
-    let th = theme();
-    let icon = if is_playing {
-        Icon(Icons::pause).size(Sp(22.0))
-    } else {
-        Icon(Icons::play_arrow).size(Sp(22.0))
-    };
-    let cmd = if is_playing {
-        snapshort_usecases::PlaybackCommand::Pause
-    } else {
-        snapshort_usecases::PlaybackCommand::Play
-    };
-    material3::FilledIconButton(
-        icon,
-        move || store.dispatch_playback(cmd.clone()),
-        material3::IconButtonConfig {
-            container_size: Some(Dp(48.0)),
-            colors: material3::IconButtonColors {
-                container_color: th.primary,
-                content_color: th.on_primary,
-                disabled_container_color: th.on_surface.with_alpha(30),
-                disabled_content_color: th.on_surface.with_alpha(90),
-            },
-            ..Default::default()
-        },
-    )
 }
 
 /// In-app unsaved-changes dialog (M3), driven by staged [`DiscardPending`].

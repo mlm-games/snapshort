@@ -69,7 +69,13 @@ fn snapshort_theme() -> Theme {
         focus: Color::from_hex("#CDB4FF"),
     };
 
-    Theme::default().with_colors(colors)
+    let mut theme = Theme::default().with_colors(colors);
+    theme.typography.body_medium = repose_core::Sp(15.0);
+    theme.typography.body_small = repose_core::Sp(13.0);
+    theme.typography.label_large = repose_core::Sp(14.5);
+    theme.typography.label_medium = repose_core::Sp(12.5);
+    theme.typography.title_small = repose_core::Sp(14.5);
+    theme
 }
 
 pub(crate) fn frame_us(store: &Store) -> i64 {

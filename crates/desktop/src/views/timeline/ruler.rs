@@ -195,6 +195,68 @@ pub fn ruler_row(
                 .single_line(),
         ),
         content_area,
+        zoom_cluster(store.clone()),
+    ))
+}
+
+fn zoom_cluster(store: Rc<Store>) -> View {
+    let percent = (store.state.timeline_zoom.get() / 2.0 * 100.0).round() as i32;
+    let store_out = store.clone();
+    let store_in = store.clone();
+    let store_fit = store.clone();
+    let btn = |label: &'static str, store: Rc<Store>, factor: f32| {
+        repose_material::material3::TextButton(
+            Modifier::new().height(Dp(24.0)),
+            move || {
+                let zoom = store.state.timeline_zoom.get();
+                store
+                    .state
+                    .timeline_zoom
+                    .set((zoom * factor).clamp(0.5, 12.0));
+            },
+            repose_material::material3::ButtonConfig {
+                height: Dp(24.0),
+                ..Default::default()
+            },
+            move || {
+                Text(label)
+                    .size(Sp(12.0))
+                    .color(colors::TEXT_PRIMARY)
+                    .single_line()
+            },
+        )
+    };
+    Row(Modifier::new()
+        .height(Dp(RULER_HEIGHT))
+        .align_items(repose_core::AlignItems::CENTER)
+        .gap(Dp(2.0))
+        .padding_values(repose_core::PaddingValues {
+            left: Dp(4.0),
+            right: Dp(8.0),
+            top: Dp(0.0),
+            bottom: Dp(0.0),
+        }))
+    .child((
+        btn("−", store_out, 1.0 / 1.25),
+        Text(format!("{percent}%"))
+            .size(Sp(11.0))
+            .color(colors::TEXT_MUTED)
+            .single_line(),
+        btn("+", store_in, 1.25),
+        repose_material::material3::TextButton(
+            Modifier::new().height(Dp(24.0)),
+            move || crate::views::zoom_fit(&store_fit),
+            repose_material::material3::ButtonConfig {
+                height: Dp(24.0),
+                ..Default::default()
+            },
+            || {
+                Text("Fit")
+                    .size(Sp(11.0))
+                    .color(colors::TEXT_MUTED)
+                    .single_line()
+            },
+        ),
     ))
 }
 

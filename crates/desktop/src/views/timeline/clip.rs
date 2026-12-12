@@ -295,6 +295,7 @@ pub fn clip_view(
                         .overflow_ellipsize(),
                     Box(Modifier::new().flex_grow(1.0)),
                     speed_badge(clip),
+                    filters_badge(clip),
                     readiness.unwrap_or_else(invisible_slot),
                     mute_icon(clip),
                 )),
@@ -447,6 +448,29 @@ fn speed_badge(clip: &Clip) -> View {
         .clip_rounded(Dp(3.0)))
     .child(
         Text(format!("{:.1}×", speed))
+            .size(Sp(8.0))
+            .color(colors::BG_DARK)
+            .single_line(),
+    )
+}
+
+fn filters_badge(clip: &Clip) -> View {
+    let n = match &clip.kind {
+        ClipKind::Video(v) => v.filters.len() + v.audio_filters.len(),
+        ClipKind::Audio(a) => a.filters.len(),
+        _ => 0,
+    };
+    if n == 0 {
+        return Box(Modifier::new().width(Dp(1.0)).height(Dp(1.0)));
+    }
+    Box(Modifier::new()
+        .size(Dp(14.0), Dp(14.0))
+        .background(colors::PLAYHEAD)
+        .clip_rounded(Dp(999.0))
+        .align_items(repose_core::AlignItems::CENTER)
+        .justify_content(repose_core::AlignContent::CENTER))
+    .child(
+        Text(n.to_string())
             .size(Sp(8.0))
             .color(colors::BG_DARK)
             .single_line(),
