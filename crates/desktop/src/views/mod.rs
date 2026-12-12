@@ -495,6 +495,8 @@ pub fn root_view(store: Rc<Store>) -> View {
             .bind(Key::Character('f'), none, custom("timeline:freeze"))
             .bind(Key::Character('q'), none, custom("timeline:delete-left"))
             .bind(Key::Character('w'), none, custom("timeline:delete-right"))
+            .bind(Key::Character('Q'), shift, custom("timeline:extend-prev"))
+            .bind(Key::Character('W'), shift, custom("timeline:extend-next"))
             .bind(Key::Character('q'), shift, custom("timeline:extend-prev"))
             .bind(Key::Character('w'), shift, custom("timeline:extend-next"))
             .bind(Key::Character('d'), none, custom("timeline:select-at-playhead"))
