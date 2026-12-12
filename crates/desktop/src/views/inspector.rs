@@ -1076,6 +1076,8 @@ fn video_clip_properties(store: Rc<Store>, clip: &Clip, v: &VideoClip, children:
         },
     ));
 
+    children.push(blend_selector(store.clone(), clip_id, clip.blend_mode));
+
     children.push(section_header("Transitions"));
     children.push(transition_selector(
         store.clone(),
@@ -1351,12 +1353,141 @@ fn transition_selector(
     ))
 }
 
+fn blend_mode_label(mode: BlendMode) -> &'static str {
+    match mode {
+        BlendMode::Normal => "Normal",
+        BlendMode::Multiply => "Multiply",
+        BlendMode::Screen => "Screen",
+        BlendMode::Overlay => "Overlay",
+        BlendMode::Darken => "Darken",
+        BlendMode::Lighten => "Lighten",
+        BlendMode::ColorDodge => "Color Dodge",
+        BlendMode::ColorBurn => "Color Burn",
+        BlendMode::HardLight => "Hard Light",
+        BlendMode::SoftLight => "Soft Light",
+        BlendMode::Difference => "Difference",
+        BlendMode::Exclusion => "Exclusion",
+        BlendMode::LinearDodge => "Linear Dodge (Add)",
+        BlendMode::LinearBurn => "Linear Burn",
+        BlendMode::LinearLight => "Linear Light",
+        BlendMode::VividLight => "Vivid Light",
+        BlendMode::PinLight => "Pin Light",
+        BlendMode::HardMix => "Hard Mix",
+        BlendMode::Subtract => "Subtract",
+        BlendMode::Average => "Average",
+        BlendMode::Negation => "Negation",
+        BlendMode::Phoenix => "Phoenix",
+        BlendMode::Reflect => "Reflect",
+        BlendMode::Glow => "Glow",
+        _ => "Custom",
+    }
+}
+
+const BLEND_OPTIONS: &[BlendMode] = &[
+    BlendMode::Normal,
+    BlendMode::Multiply,
+    BlendMode::Screen,
+    BlendMode::Overlay,
+    BlendMode::Darken,
+    BlendMode::Lighten,
+    BlendMode::ColorDodge,
+    BlendMode::ColorBurn,
+    BlendMode::HardLight,
+    BlendMode::SoftLight,
+    BlendMode::Difference,
+    BlendMode::Exclusion,
+    BlendMode::LinearDodge,
+    BlendMode::LinearBurn,
+    BlendMode::LinearLight,
+    BlendMode::VividLight,
+    BlendMode::PinLight,
+    BlendMode::HardMix,
+    BlendMode::Subtract,
+    BlendMode::Average,
+    BlendMode::Negation,
+    BlendMode::Phoenix,
+    BlendMode::Reflect,
+    BlendMode::Glow,
+];
+
+fn blend_selector(store: Rc<Store>, clip_id: ClipId, current: BlendMode) -> View {
+    let th = theme();
+    let drop_key = format!("blend:{}", clip_id.0);
+    let dropdown_open = flag_get(&store, &drop_key);
+    let status = blend_mode_label(current).to_string();
+
+    let mut options: Vec<View> = Vec::new();
+    if dropdown_open {
+        for &mode in BLEND_OPTIONS {
+            let label = blend_mode_label(mode);
+            let selected = current == mode;
+            let store_c = store.clone();
+            let dk_c = drop_key.clone();
+            options.push(
+                Row(Modifier::new()
+                    .fill_max_width()
+                    .height(Dp(24.0))
+                    .padding_values(PaddingValues { left: Dp(8.0), right: Dp(8.0), top: Dp(0.0), bottom: Dp(0.0) })
+                    .background(if selected { th.primary.with_alpha(30) } else { Color(0, 0, 0, 0) })
+                    .clickable()
+                    .on_pointer_down(move |_| {
+                        flag_set(&store_c, &dk_c, false);
+                        store_c.dispatch_edit(EditCommand::SetClipBlendMode {
+                            clip_id,
+                            blend_mode: mode,
+                        });
+                    }))
+                .child(Text(label).size(Sp(10.0)).color(th.on_surface)),
+            );
+        }
+    }
+
+    Column(Modifier::new().fill_max_width()).child((
+        Row(Modifier::new()
+            .fill_max_width()
+            .height(Dp(28.0))
+            .align_items(AlignItems::CENTER))
+        .child(vec![
+            Text("Blend Mode").size(Sp(10.0)).color(th.on_surface_variant),
+            Box(Modifier::new().flex_grow(1.0)),
+            material3::TextButton(
+                Modifier::new().height(Dp(22.0)),
+                {
+                    let store = store.clone();
+                    let dk = drop_key.clone();
+                    move || flag_toggle(&store, &dk)
+                },
+                Default::default(),
+                move || {
+                    Row(Modifier::new().align_items(AlignItems::CENTER)).child((
+                        Text(&status).size(Sp(10.0)).color(th.on_surface),
+                        h_spacer(2.0),
+                        Icon(if dropdown_open { Icons::arrow_upward } else { Icons::arrow_downward })
+                            .size(Sp(10.0)),
+                    ))
+                },
+            ),
+        ]),
+        Column(Modifier::new().fill_max_width()).child(options),
+    ))
+}
+
 fn transition_kind_label(kind: &TransitionKind) -> &'static str {
     match kind {
         TransitionKind::CrossFade => "Cross Fade",
         TransitionKind::SlideLeft => "Slide Left",
         TransitionKind::SlideRight => "Slide Right",
         TransitionKind::Dissolve => "Dissolve",
+        TransitionKind::SlideUp => "Slide Up",
+        TransitionKind::SlideDown => "Slide Down",
+        TransitionKind::ZoomIn => "Zoom In",
+        TransitionKind::ZoomOut => "Zoom Out",
+        TransitionKind::FadeThroughBlack => "Fade Through Black",
+        TransitionKind::WipeFromLeft => "Wipe From Left",
+        TransitionKind::WipeFromRight => "Wipe From Right",
+        TransitionKind::WipeFromTop => "Wipe From Top",
+        TransitionKind::WipeFromBottom => "Wipe From Bottom",
+        TransitionKind::IrisOpen => "Iris Open",
         _ => "Custom",
     }
 }
@@ -1373,6 +1504,16 @@ const TRANSITION_OPTIONS: &[TransitionOption] = &[
     TransitionOption { kind: Some(TransitionKind::Dissolve), label: "Dissolve", default_duration_ms: 500 },
     TransitionOption { kind: Some(TransitionKind::SlideLeft), label: "Slide Left", default_duration_ms: 500 },
     TransitionOption { kind: Some(TransitionKind::SlideRight), label: "Slide Right", default_duration_ms: 500 },
+    TransitionOption { kind: Some(TransitionKind::SlideUp), label: "Slide Up", default_duration_ms: 500 },
+    TransitionOption { kind: Some(TransitionKind::SlideDown), label: "Slide Down", default_duration_ms: 500 },
+    TransitionOption { kind: Some(TransitionKind::ZoomIn), label: "Zoom In", default_duration_ms: 500 },
+    TransitionOption { kind: Some(TransitionKind::ZoomOut), label: "Zoom Out", default_duration_ms: 500 },
+    TransitionOption { kind: Some(TransitionKind::FadeThroughBlack), label: "Fade Through Black", default_duration_ms: 500 },
+    TransitionOption { kind: Some(TransitionKind::WipeFromLeft), label: "Wipe From Left", default_duration_ms: 500 },
+    TransitionOption { kind: Some(TransitionKind::WipeFromRight), label: "Wipe From Right", default_duration_ms: 500 },
+    TransitionOption { kind: Some(TransitionKind::WipeFromTop), label: "Wipe From Top", default_duration_ms: 500 },
+    TransitionOption { kind: Some(TransitionKind::WipeFromBottom), label: "Wipe From Bottom", default_duration_ms: 500 },
+    TransitionOption { kind: Some(TransitionKind::IrisOpen), label: "Iris Open", default_duration_ms: 500 },
 ];
 
 fn transition_dropdown_options(

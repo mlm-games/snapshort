@@ -4088,7 +4088,10 @@ static EFFECTS: &[EffectCategory] = &[
             e("Hue", Icons::palette, || v(VideoFilter::Hue { degrees: 0.0 })),
             e("Posterize", Icons::filter, || v(VideoFilter::Posterize { levels: 8.0 })),
             e("Duotone", Icons::palette, || v(VideoFilter::Duotone { dark: "FF1A1A3E".to_string(), light: "FFF2C14E".to_string() })),
+            e("Cyanotype Duotone", Icons::palette, || v(VideoFilter::Duotone { dark: "FF0B2C4A".to_string(), light: "FFE8F4FF".to_string() })),
+            e("Crimson Duotone", Icons::palette, || v(VideoFilter::Duotone { dark: "FF2B0A12".to_string(), light: "FFFFC46B".to_string() })),
             e("Film Grain", Icons::filter, || v(VideoFilter::Grain { amount: 0.15, size: 2.0 })),
+            e("Heavy Grain", Icons::filter, || v(VideoFilter::Grain { amount: 0.4, size: 2.5 })),
             e("Vignette", Icons::filter, || v(VideoFilter::Vignette { amount: 0.5, radius: 0.6, softness: 0.4 })),
             e("Pixelate", Icons::filter, || v(VideoFilter::Mosaic { kind: Default::default(), size: 16.0 })),
             e("LUT", Icons::auto_fix, || v(VideoFilter::Lut { path: String::new(), strength: 1.0 })),
@@ -4099,6 +4102,22 @@ static EFFECTS: &[EffectCategory] = &[
             e("Cool Arctic", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.05, saturation: 0.85, vibrance: 0.0, temperature: -0.35, tint: -0.05, exposure: 0.1, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: -0.1, shadows: 0.05 })),
             e("High Contrast Punch", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.3, saturation: 1.2, vibrance: 0.3, temperature: 0.0, tint: 0.0, exposure: 0.0, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.15, shadows: -0.15 })),
             e("Muted Film", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 0.95, saturation: 0.65, vibrance: -0.1, temperature: 0.05, tint: 0.0, exposure: 0.0, gamma: 1.05, lift: 0.06, gain: 1.0, highlights: 0.0, shadows: 0.05 })),
+            e("Bleach Bypass", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.25, saturation: 0.55, vibrance: 0.0, temperature: 0.0, tint: 0.0, exposure: 0.1, gamma: 0.95, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
+            e("Cyberpunk", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.2, saturation: 1.5, vibrance: 0.5, temperature: -0.25, tint: 0.2, exposure: 0.05, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.2, shadows: 0.0 })),
+            e("Noir", Icons::palette, || v(VideoFilter::ColorGrade { brightness: -0.03, contrast: 1.35, saturation: 0.0, vibrance: 0.0, temperature: 0.0, tint: 0.0, exposure: 0.0, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.1, shadows: -0.2 })),
+            e("Golden Hour", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.05, saturation: 1.2, vibrance: 0.3, temperature: 0.45, tint: 0.05, exposure: 0.1, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
+            e("Underwater", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.0, saturation: 0.9, vibrance: 0.1, temperature: -0.3, tint: 0.15, exposure: 0.05, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
+            e("Vaporwave", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.1, saturation: 1.4, vibrance: 0.3, temperature: -0.1, tint: 0.25, exposure: 0.05, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
+            e("Neon Night", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.3, saturation: 1.45, vibrance: 0.4, temperature: 0.0, tint: 0.05, exposure: 0.0, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.25, shadows: 0.1 })),
+            e("Soft Dreamy", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.02, contrast: 0.9, saturation: 0.9, vibrance: 0.1, temperature: 0.05, tint: 0.0, exposure: 0.08, gamma: 1.05, lift: 0.08, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
+            e("Classic Chrome", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.15, saturation: 0.7, vibrance: 0.0, temperature: -0.1, tint: 0.0, exposure: 0.0, gamma: 1.05, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
+            e("Warm Walnut", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.05, saturation: 0.85, vibrance: 0.1, temperature: 0.25, tint: 0.02, exposure: 0.0, gamma: 1.05, lift: 0.04, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
+            e("Aquamarine", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.05, saturation: 1.25, vibrance: 0.2, temperature: -0.3, tint: -0.18, exposure: 0.05, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
+            e("Autumn Leaves", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.1, saturation: 1.3, vibrance: 0.25, temperature: 0.3, tint: -0.08, exposure: 0.05, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
+            e("Mono", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.1, saturation: 0.0, vibrance: 0.0, temperature: 0.0, tint: 0.0, exposure: 0.0, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
+            e("High Key", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.03, contrast: 0.85, saturation: 0.9, vibrance: 0.05, temperature: 0.05, tint: 0.0, exposure: 0.35, gamma: 1.0, lift: 0.1, gain: 1.0, highlights: 0.1, shadows: 0.05 })),
+            e("Low Key", Icons::palette, || v(VideoFilter::ColorGrade { brightness: -0.02, contrast: 1.25, saturation: 1.0, vibrance: 0.0, temperature: 0.0, tint: 0.0, exposure: -0.25, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: -0.2 })),
+            e("Desert Sand", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.05, saturation: 0.95, vibrance: 0.1, temperature: 0.3, tint: 0.05, exposure: 0.12, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
             e("Invert Colors", Icons::palette, || v(VideoFilter::Invert)),
             e("Solarize", Icons::palette, || v(VideoFilter::Solarize)),
             e("Mirror Horizontal", Icons::transform, || v(VideoFilter::MirrorHorizontal)),
@@ -4130,6 +4149,7 @@ static EFFECTS: &[EffectCategory] = &[
             e("Crop", Icons::crop, || v(VideoFilter::Crop { left: 0.0, top: 0.0, right: 1.0, bottom: 1.0 })),
             e("Flip (Horizontal)", Icons::transform, || v(VideoFilter::Flip { horizontal: true, vertical: false })),
             e("Flip (Vertical)", Icons::transform, || v(VideoFilter::Flip { horizontal: false, vertical: true })),
+            e("Reverse Video", Icons::transform, || v(VideoFilter::Reverse)),
             e("Canvas Background", Icons::image, || v(VideoFilter::CanvasBackground { mode: Default::default(), color: "FF000000".to_string(), blur_radius: 24.0 })),
         ],
     },
@@ -4157,6 +4177,31 @@ static EFFECTS: &[EffectCategory] = &[
                     AudioFilter::Limiter { ceiling: 0.95 },
                 ])
             }),
+            e("Telephone Voice", Icons::volume_up, || {
+                EffectKind::AudioChain(vec![
+                    AudioFilter::Equalizer { preset: EqPreset::AmRadio },
+                    AudioFilter::BitCrush { bits: 6.0 },
+                ])
+            }),
+            e("Vinyl", Icons::volume_up, || {
+                EffectKind::AudioChain(vec![
+                    AudioFilter::BitCrush { bits: 12.0 },
+                    AudioFilter::Chorus { rate_hz: 0.2, depth_ms: 4.0, mix: 0.3 },
+                ])
+            }),
+            e("Podcast Voice", Icons::volume_up, || {
+                EffectKind::AudioChain(vec![
+                    AudioFilter::Equalizer { preset: EqPreset::Voice },
+                    AudioFilter::Compressor { threshold: 0.5, ratio: 4.0 },
+                    AudioFilter::Limiter { ceiling: 0.95 },
+                ])
+            }),
+            e("Megaphone", Icons::volume_up, || {
+                EffectKind::AudioChain(vec![
+                    AudioFilter::Distortion { drive: 3.0 },
+                    AudioFilter::Equalizer { preset: EqPreset::AmRadio },
+                ])
+            }),
             e("Normalize", Icons::volume_up, || a(AudioFilter::Normalize)),
             e("Denoise", Icons::volume_up, || a(AudioFilter::Denoise { amount: 0.5 })),
             e("Ducking", Icons::volume_up, || a(AudioFilter::Ducking { amount: 0.5, release_ms: 300 })),
@@ -4178,6 +4223,8 @@ static EFFECTS: &[EffectCategory] = &[
             e("Compressor", Icons::volume_up, || a(AudioFilter::Compressor { threshold: 0.5, ratio: 4.0 })),
             e("Limiter", Icons::volume_up, || a(AudioFilter::Limiter { ceiling: 0.95 })),
             e("Voice Isolation (ML)", Icons::record_voice_over, || a(AudioFilter::VoiceIsolate)),
+            e("Left Channel Only", Icons::volume_up, || a(AudioFilter::Channel { index: 0 })),
+            e("Right Channel Only", Icons::volume_up, || a(AudioFilter::Channel { index: 1 })),
             e("EQ Natural", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::Natural })),
             e("EQ Voice", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::Voice })),
             e("EQ Bass Booster", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::BassBooster })),
