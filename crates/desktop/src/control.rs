@@ -685,6 +685,38 @@ fn key(store: &Store, key: &str) -> Result<Value, String> {
             store.close_gap_at_playhead();
             Ok(json!({"ok": true}))
         }
+        "shift+space" => {
+            store.toggle_play_loop();
+            Ok(json!({"ok": true}))
+        }
+        "cmd+space" => {
+            store.play_range_once();
+            Ok(json!({"ok": true}))
+        }
+        "alt+cmd+c" => {
+            store.copy_attributes();
+            Ok(json!({"ok": true}))
+        }
+        "alt+cmd+v" => {
+            store.paste_attributes();
+            Ok(json!({"ok": true}))
+        }
+        "i" => {
+            crate::views::set_export_point(store, true, false);
+            Ok(json!({"ok": true}))
+        }
+        "o" => {
+            crate::views::set_export_point(store, false, false);
+            Ok(json!({"ok": true}))
+        }
+        "down" => {
+            crate::views::step_edit(store, true);
+            Ok(json!({"ok": true}))
+        }
+        "up" => {
+            crate::views::step_edit(store, false);
+            Ok(json!({"ok": true}))
+        }
         "alt+," => {
             crate::views::nudge_selected(store, -1);
             Ok(json!({"ok": true}))

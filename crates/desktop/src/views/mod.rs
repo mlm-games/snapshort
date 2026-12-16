@@ -133,7 +133,7 @@ fn step_frames(store: &Store, frames: i64) {
     seek_to(store, next);
 }
 
-fn step_edit(store: &Store, forward: bool) {
+pub(crate) fn step_edit(store: &Store, forward: bool) {
     let Some(timeline) = store.state.timeline.get() else {
         return;
     };
@@ -195,7 +195,7 @@ pub(crate) fn zoom_fit(store: &Store) {
     }
 }
 
-fn set_export_point(store: &Store, is_in: bool, clear: bool) {
+pub(crate) fn set_export_point(store: &Store, is_in: bool, clear: bool) {
     let playhead = store.state.playhead.get().0;
     if is_in {
         store
