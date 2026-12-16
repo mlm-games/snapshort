@@ -90,6 +90,7 @@ game-utils.workspace = true
 package = "org.mlm.snapshort"
 apk_name = "snapshort"
 build_targets = ["aarch64-linux-android"]
+split_per_abi = true
 
 [[package.metadata.android.application.activity]]
 name = "rust.rlobkit.RlobKitMainActivity"
@@ -104,5 +105,6 @@ categories = ["android.intent.category.LAUNCHER"]
 label = "Snapshort"
 
 [package.metadata.android.sdk]
+version_code = 16777474
 min_sdk_version = 26
 target_sdk_version = 34
