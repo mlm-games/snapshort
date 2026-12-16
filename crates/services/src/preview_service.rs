@@ -1,7 +1,7 @@
-use snapshort_usecases::{AppEvent, AssetId, EventBus};
 use miniter_domain::clip::ClipKind;
 use miniter_domain::{Timeline, Timestamp};
 use snapshort_infra_render::RenderService;
+use snapshort_usecases::{AppEvent, AssetId, EventBus};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{
@@ -423,7 +423,10 @@ impl PreviewService {
                         let superseded = revision.load(Ordering::SeqCst) != render_revision
                             || slot.has_pending();
                         if !superseded {
-                            frames.write().await.insert(render_revision, current, bytes.clone());
+                            frames
+                                .write()
+                                .await
+                                .insert(render_revision, current, bytes.clone());
                             event_bus.emit(AppEvent::PreviewFrameReady {
                                 timestamp: current,
                                 png_bytes: bytes,

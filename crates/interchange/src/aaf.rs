@@ -14,7 +14,7 @@
 use std::collections::HashMap;
 
 use miniter_domain::{
-    AudioClip, Clip, ClipId, ClipKind, MediaDuration, Timestamp, Timeline, Track, TrackKind,
+    AudioClip, Clip, ClipId, ClipKind, MediaDuration, Timeline, Timestamp, Track, TrackKind,
     Transition, TransitionKind, VideoClip,
 };
 
@@ -42,8 +42,16 @@ pub fn export_aaf(timeline: &Timeline, rate: Rate) -> Vec<u8> {
     let streams: Vec<(String, [u8; 16], Vec<u8>)> = vec![
         ("\u{5}SummaryInformation".to_string(), GUID_SUMMARY, summary),
         ("EditProtocol".to_string(), [0u8; 16], xml_body.into_bytes()),
-        ("Application".to_string(), GUID_APPLICATION, application.into_bytes()),
-        ("SnapshortSidecar".to_string(), [0u8; 16], sidecar.into_bytes()),
+        (
+            "Application".to_string(),
+            GUID_APPLICATION,
+            application.into_bytes(),
+        ),
+        (
+            "SnapshortSidecar".to_string(),
+            [0u8; 16],
+            sidecar.into_bytes(),
+        ),
     ];
     write_compound(&streams)
 }
@@ -53,7 +61,11 @@ fn split_sidecar(xml: &str) -> (String, String) {
     if let Some(open) = xml.find(marker) {
         let rest = &xml[open + marker.len()..];
         if let Some(close) = rest.find("\"") {
-            let body = format!("{}{}</AAF>\n", &xml[..open], &xml[open + marker.len() + close + 3..].trim_end());
+            let body = format!(
+                "{}{}</AAF>\n",
+                &xml[..open],
+                &xml[open + marker.len() + close + 3..].trim_end()
+            );
             let body = body.replace("</AAF>\n</AAF>", "</AAF>");
             return (body, sidecar_text(&rest[..close]));
         }
@@ -108,14 +120,23 @@ pub fn import_aaf_xml(text: &str) -> Result<Timeline, InterchangeError> {
                 MediaInfo {
                     path: el.attr("path").unwrap_or_default().to_string(),
                     kind: el.attr("kind").unwrap_or_default().to_string(),
-                    width: el.attr("width").and_then(|v| v.parse().ok()).unwrap_or(1920),
-                    height: el.attr("height").and_then(|v| v.parse().ok()).unwrap_or(1080),
+                    width: el
+                        .attr("width")
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(1920),
+                    height: el
+                        .attr("height")
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(1080),
                     fps: el.attr("fps").and_then(|v| v.parse().ok()).unwrap_or(24.0),
                     sample_rate: el
                         .attr("sampleRate")
                         .and_then(|v| v.parse().ok())
                         .unwrap_or(48000),
-                    channels: el.attr("channels").and_then(|v| v.parse().ok()).unwrap_or(2),
+                    channels: el
+                        .attr("channels")
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(2),
                     duration_us: el
                         .attr("duration")
                         .and_then(|v| v.parse().ok())
@@ -136,10 +157,7 @@ pub fn import_aaf_xml(text: &str) -> Result<Timeline, InterchangeError> {
         if let Some(locked) = slot.attr("locked") {
             track.locked = locked == "true" || locked == "1";
         }
-        let mut cursor: i64 = slot
-            .attr("start")
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(0);
+        let mut cursor: i64 = slot.attr("start").and_then(|v| v.parse().ok()).unwrap_or(0);
         for seg in slot.children.iter() {
             match seg.name.as_str() {
                 "SourceClip" => {
@@ -161,7 +179,9 @@ pub fn import_aaf_xml(text: &str) -> Result<Timeline, InterchangeError> {
                         source_start: MediaDuration::from_micros(src_in.max(0)),
                         source_end: MediaDuration::from_micros(src_in.max(0) + dur_us),
                         source_total_duration: MediaDuration::from_micros(
-                            info.map(|m| m.duration_us).unwrap_or(src_in + dur_us).max(1),
+                            info.map(|m| m.duration_us)
+                                .unwrap_or(src_in + dur_us)
+                                .max(1),
                         ),
                         speed: seg
                             .attr("speed")
@@ -322,10 +342,10 @@ fn sidecar_text(encoded: &str) -> String {
                 'A'..='Z' => c as u32 - 'A' as u32,
                 'a'..='z' => c as u32 - 'a' as u32 + 26,
                 '0'..='9' => c as u32 - '0' as u32 + 52,
-                        '+' => 62,
-                        '/' => 63,
-                        _ => 0,
-                    })
+                '+' => 62,
+                '/' => 63,
+                _ => 0,
+            })
             .fold(0, |a, x| (a << 6) | x);
         let bytes: Vec<u8> = vec![(v >> 16) as u8, (v >> 8) as u8, v as u8];
         out.extend_from_slice(&bytes[..3 - pad.min(2)]);
@@ -427,10 +447,7 @@ fn build_xml(timeline: &Timeline, rate: Rate) -> String {
                 _ => String::new(),
             };
             let text_attr = match &clip.kind {
-                ClipKind::Text(t) => format!(
-                    " text=\"{}\"",
-                    crate::fcpxml::xml_escape(&t.text)
-                ),
+                ClipKind::Text(t) => format!(" text=\"{}\"", crate::fcpxml::xml_escape(&t.text)),
                 _ => String::new(),
             };
             out.push_str(&format!(
@@ -465,7 +482,10 @@ fn build_xml(timeline: &Timeline, rate: Rate) -> String {
     }
     out.push_str("  </Composition>\n");
     let sidecar = serde_json::to_string(timeline).unwrap_or_default();
-    out.push_str(&format!("  <Sidecar data=\"{}\"/>\n", base64_encode(sidecar.as_bytes())));
+    out.push_str(&format!(
+        "  <Sidecar data=\"{}\"/>\n",
+        base64_encode(sidecar.as_bytes())
+    ));
     out.push_str("</AAF>\n");
     out
 }
@@ -500,7 +520,11 @@ fn base64_encode(data: &[u8]) -> String {
     const TABLE: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity((data.len() + 2) / 3 * 4);
     for chunk in data.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
         let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
         out.push(TABLE[(n >> 18) as usize & 63] as char);
         out.push(TABLE[(n >> 12) as usize & 63] as char);
@@ -565,7 +589,11 @@ fn write_compound(streams: &[(String, [u8; 16], Vec<u8>)]) -> Vec<u8> {
     let mini_start = big_sectors;
     let dir_start = big_sectors + mini_sectors;
     let mini_fat_start = dir_start + 1;
-    let mini_fat_count = if mini_data.is_empty() { 0 } else { mini_sectors };
+    let mini_fat_count = if mini_data.is_empty() {
+        0
+    } else {
+        mini_sectors
+    };
     let fat_start = mini_fat_start + mini_fat_count;
     let fat_count = (((fat_start + 128) / 128).max(1)) as u32;
     let _ = fat_count;
@@ -573,7 +601,14 @@ fn write_compound(streams: &[(String, [u8; 16], Vec<u8>)]) -> Vec<u8> {
     let mut fat: HashMap<u32, u32> = HashMap::new();
     let chain = |fat: &mut HashMap<u32, u32>, start: u32, count: u32| {
         for i in 0..count {
-            fat.insert(start + i, if i + 1 < count { start + i + 1 } else { ENDOFCHAIN });
+            fat.insert(
+                start + i,
+                if i + 1 < count {
+                    start + i + 1
+                } else {
+                    ENDOFCHAIN
+                },
+            );
         }
     };
     for (start, count, _) in stream_sectors.iter().filter(|(_, _, size)| *size >= 4096) {
@@ -626,28 +661,40 @@ fn write_compound(streams: &[(String, [u8; 16], Vec<u8>)]) -> Vec<u8> {
     }
 
     let mut dir_bytes: Vec<u8> = Vec::new();
-    let push_entry = |dir_bytes: &mut Vec<u8>, name: &str, typ: u8, start: u32, size: u32, sibling: u32| {
-        let mut e = vec![0u8; 128];
-        let mut units: Vec<u16> = name.encode_utf16().collect();
-        units.push(0);
-        for (i, u) in units.iter().enumerate().take(31) {
-            e[i * 2..i * 2 + 2].copy_from_slice(&u.to_le_bytes());
-        }
-        e[64..66].copy_from_slice(&((units.len() * 2) as u16).to_le_bytes());
-        e[66] = typ;
-        e[67] = 1;
-        e[68..72].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
-        e[116..120].copy_from_slice(&sibling.to_le_bytes());
-        e[120..124].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
-        e[124..128].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
-        e[96..100].copy_from_slice(&start.to_le_bytes());
-        e[104..112].copy_from_slice(&(size as u64).to_le_bytes());
-        dir_bytes.extend_from_slice(&e);
-    };
-    push_entry(&mut dir_bytes, "Root Entry", 5, mini_start, (mini_data.len() as u32) * (SECTOR as u32), 1);
+    let push_entry =
+        |dir_bytes: &mut Vec<u8>, name: &str, typ: u8, start: u32, size: u32, sibling: u32| {
+            let mut e = vec![0u8; 128];
+            let mut units: Vec<u16> = name.encode_utf16().collect();
+            units.push(0);
+            for (i, u) in units.iter().enumerate().take(31) {
+                e[i * 2..i * 2 + 2].copy_from_slice(&u.to_le_bytes());
+            }
+            e[64..66].copy_from_slice(&((units.len() * 2) as u16).to_le_bytes());
+            e[66] = typ;
+            e[67] = 1;
+            e[68..72].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
+            e[116..120].copy_from_slice(&sibling.to_le_bytes());
+            e[120..124].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
+            e[124..128].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
+            e[96..100].copy_from_slice(&start.to_le_bytes());
+            e[104..112].copy_from_slice(&(size as u64).to_le_bytes());
+            dir_bytes.extend_from_slice(&e);
+        };
+    push_entry(
+        &mut dir_bytes,
+        "Root Entry",
+        5,
+        mini_start,
+        (mini_data.len() as u32) * (SECTOR as u32),
+        1,
+    );
     for (i, (name, _, _)) in streams.iter().enumerate() {
         let (start, _, size) = stream_sectors[i];
-        let sibling = if i + 1 < streams.len() { (i + 2) as u32 } else { 0xFFFF_FFFF };
+        let sibling = if i + 1 < streams.len() {
+            (i + 2) as u32
+        } else {
+            0xFFFF_FFFF
+        };
         push_entry(&mut dir_bytes, name, 2, start, size, sibling);
     }
     while dir_bytes.len() % SECTOR != 0 {
@@ -692,7 +739,8 @@ struct OleFile {
 
 impl OleFile {
     fn open(bytes: &[u8]) -> Result<Self, InterchangeError> {
-        if bytes.len() < SECTOR || &bytes[0..8] != [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1] {
+        if bytes.len() < SECTOR || &bytes[0..8] != [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]
+        {
             return Err(InterchangeError::Other(
                 "not an OLE compound file (AAF expected)".into(),
             ));
@@ -788,7 +836,11 @@ impl OleFile {
                 let base = sec as usize * MINI_SECTOR;
                 let chunk = &mini[base..(base + MINI_SECTOR).min(mini.len())];
                 out.extend_from_slice(chunk);
-                sec = self.mini_fat.get(sec as usize).copied().unwrap_or(ENDOFCHAIN);
+                sec = self
+                    .mini_fat
+                    .get(sec as usize)
+                    .copied()
+                    .unwrap_or(ENDOFCHAIN);
                 guard += 1;
             }
             out.truncate(entry.size as usize);
@@ -868,7 +920,12 @@ fn sector_offset(sec: u32) -> usize {
     SECTOR + sec as usize * SECTOR
 }
 
-fn fat_chain_from<F: Fn(usize) -> u32>(bytes: &[u8], fat_secs: &[u32], mut sec: u32, rd32: F) -> u32 {
+fn fat_chain_from<F: Fn(usize) -> u32>(
+    bytes: &[u8],
+    fat_secs: &[u32],
+    mut sec: u32,
+    rd32: F,
+) -> u32 {
     let _ = bytes;
     let _ = fat_secs;
     let _ = sec;
@@ -914,10 +971,16 @@ mod tests {
         });
         timeline.add_track(track);
         let bytes = export_aaf(&timeline, Rate::new(24, 1));
-        assert_eq!(&bytes[0..8], [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]);
+        assert_eq!(
+            &bytes[0..8],
+            [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]
+        );
         let back = import_aaf(&bytes).expect("aaf import");
         assert_eq!(back.tracks.len(), 1);
         assert_eq!(back.tracks[0].clips.len(), 1);
-        assert_eq!(back.tracks[0].clips[0].timeline_duration.as_micros(), 2_000_000);
+        assert_eq!(
+            back.tracks[0].clips[0].timeline_duration.as_micros(),
+            2_000_000
+        );
     }
 }

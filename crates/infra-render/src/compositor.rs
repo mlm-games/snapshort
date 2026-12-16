@@ -44,9 +44,6 @@ pub fn render_preview_frame_substituted(
 }
 
 #[cfg(target_arch = "wasm32")]
-pub fn render_thumbnail(
-    _source_path: &str,
-    _time_us: i64,
-) -> Result<Vec<u8>, RenderError> {
+pub fn render_thumbnail(_source_path: &str, _time_us: i64) -> Result<Vec<u8>, RenderError> {
     Err(RenderError::EncodingError(DESKTOP_ONLY.to_string()))
 }

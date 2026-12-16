@@ -6,10 +6,18 @@ use std::path::PathBuf;
 
 #[derive(Debug, Clone)]
 pub enum AssetCommand {
-    Import { paths: Vec<PathBuf> },
-    Analyze { asset_id: AssetId },
-    GenerateProxy { asset_id: AssetId },
-    Delete { asset_id: AssetId },
+    Import {
+        paths: Vec<PathBuf>,
+    },
+    Analyze {
+        asset_id: AssetId,
+    },
+    GenerateProxy {
+        asset_id: AssetId,
+    },
+    Delete {
+        asset_id: AssetId,
+    },
     UpdateMetadata {
         asset_id: AssetId,
         name: Option<String>,
@@ -29,15 +37,26 @@ pub enum AssetCommand {
         new_path: PathBuf,
     },
     /// Relink every offline asset whose filename exists under `dir`.
-    RelinkInFolder { dir: PathBuf },
+    RelinkInFolder {
+        dir: PathBuf,
+    },
 }
 
 #[derive(Debug, Clone)]
 pub enum ProjectCommand {
-    Create { name: String },
-    Open { path: PathBuf },
-    Save { markers: Vec<crate::types::TimelineMarkerData> },
-    SaveAs { path: PathBuf, markers: Vec<crate::types::TimelineMarkerData> },
+    Create {
+        name: String,
+    },
+    Open {
+        path: PathBuf,
+    },
+    Save {
+        markers: Vec<crate::types::TimelineMarkerData>,
+    },
+    SaveAs {
+        path: PathBuf,
+        markers: Vec<crate::types::TimelineMarkerData>,
+    },
     Close,
     /// Restore the crash-recovery shadow copy (recovery prompt).
     RestoreAutosave,
@@ -56,14 +75,18 @@ pub enum PlaybackCommand {
 
 #[derive(Debug, Clone)]
 pub enum PreviewCommand {
-    RequestFrame { timestamp: Timestamp },
+    RequestFrame {
+        timestamp: Timestamp,
+    },
     RequestTimelineThumbnail {
         asset_id: AssetId,
         source_time: i64,
     },
     /// Monitor quality: proxy-preferred decoding (default) or full-resolution
     /// originals. Export always uses originals regardless.
-    SetPreferProxy { prefer: bool },
+    SetPreferProxy {
+        prefer: bool,
+    },
 }
 
 #[derive(Debug, Clone)]

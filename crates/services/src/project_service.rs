@@ -1,17 +1,17 @@
-use snapshort_usecases::ProjectSnapshot;
 use crate::project_snapshot::{
     clear_autosave, read_autosave_meta, read_autosave_snapshot, read_snapshot_report,
     write_snapshot,
-};
-use snapshort_usecases::{
-    AppError, AppEvent, AppResult, Asset, AssetId, AudioEffectData, EventBus, MixerState,
-    ProjectCommand, SequenceStore, TimelineMarkerData,
 };
 use game_utils::storage::{FsStorage, Storage};
 use miniter_domain::{Project, Timeline, Timestamp};
 use miniter_usecases::EditorState;
 use miniter_usecases::reducer::{dispatch_labeled, redo, undo};
 use snapshort_infra_store::ProjectStore;
+use snapshort_usecases::ProjectSnapshot;
+use snapshort_usecases::{
+    AppError, AppEvent, AppResult, Asset, AssetId, AudioEffectData, EventBus, MixerState,
+    ProjectCommand, SequenceStore, TimelineMarkerData,
+};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -302,9 +302,8 @@ impl ProjectService {
         self.event_bus.emit(AppEvent::ProjectCreated {
             project: project.clone(),
         });
-        self.event_bus.emit(AppEvent::AudioChainChanged {
-            chain: Vec::new(),
-        });
+        self.event_bus
+            .emit(AppEvent::AudioChainChanged { chain: Vec::new() });
         self.event_bus.emit(AppEvent::MixerChanged {
             mixer: MixerState::default(),
         });
@@ -404,9 +403,7 @@ impl ProjectService {
 
     pub async fn create_sequence(&self, name: &str) -> AppResult<()> {
         let mut store = self.sequences.write().await;
-        store
-            .create(name)
-            .map_err(AppError::InvalidInput)?;
+        store.create(name).map_err(AppError::InvalidInput)?;
         self.emit_sequences_changed(&store);
         self.mark_dirty().await;
         Ok(())
@@ -442,7 +439,8 @@ impl ProjectService {
         project.timeline = target.clone();
         *editor = EditorState::new(project);
         self.emit_sequences_changed(&store);
-        self.event_bus.emit(AppEvent::TimelineUpdated { timeline: target });
+        self.event_bus
+            .emit(AppEvent::TimelineUpdated { timeline: target });
         self.event_bus.emit(AppEvent::UndoStackChanged {
             can_undo: false,
             can_redo: false,
@@ -454,9 +452,7 @@ impl ProjectService {
 
     pub async fn delete_sequence(&self, name: &str) -> AppResult<()> {
         let mut store = self.sequences.write().await;
-        store
-            .delete(name)
-            .map_err(AppError::InvalidInput)?;
+        store.delete(name).map_err(AppError::InvalidInput)?;
         self.emit_sequences_changed(&store);
         self.mark_dirty().await;
         Ok(())
@@ -627,9 +623,8 @@ impl ProjectService {
         *self.sequences.write().await = SequenceStore::new();
 
         self.event_bus.emit(AppEvent::ProjectClosed);
-        self.event_bus.emit(AppEvent::AudioChainChanged {
-            chain: Vec::new(),
-        });
+        self.event_bus
+            .emit(AppEvent::AudioChainChanged { chain: Vec::new() });
         self.event_bus.emit(AppEvent::MixerChanged {
             mixer: MixerState::default(),
         });
@@ -704,8 +699,8 @@ fn normalize_project_path(path: PathBuf) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use snapshort_usecases::EventBus;
     use crate::project_snapshot::{AutosaveMeta, now_ms, write_autosave};
+    use snapshort_usecases::EventBus;
     use std::path::Path;
 
     fn service_in(dir: &Path) -> ProjectService {

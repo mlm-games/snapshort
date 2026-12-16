@@ -363,4 +363,3 @@ fn fcp7_split_stereo_halves_play_on_their_own_sides() {
     assert_eq!(pan_of(&back.tracks[0].clips[0]), Some(-1.0));
     assert_eq!(pan_of(&back.tracks[1].clips[0]), Some(1.0));
 }
-

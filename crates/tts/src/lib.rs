@@ -131,8 +131,8 @@ pub const LANGUAGES: &[(&str, &str)] = &[("en-US", "English (United States)")];
 
 /// Every voice it knows: the built-in voices, then the neural voices (never installed in this build).
 pub fn voices_in(models_dir: Option<&std::path::Path>) -> Vec<VoiceInfo> {
-    let neural_installed = cfg!(feature = "kokoro")
-        && models_dir.map(catalog::installed).unwrap_or(false);
+    let neural_installed =
+        cfg!(feature = "kokoro") && models_dir.map(catalog::installed).unwrap_or(false);
     formant::VOICES
         .iter()
         .map(|v| v.info)
@@ -267,4 +267,3 @@ mod tests {
         assert!(check_text("Hi").is_ok());
     }
 }
-

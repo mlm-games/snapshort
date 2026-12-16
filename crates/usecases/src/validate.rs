@@ -22,15 +22,36 @@ use uuid::Uuid;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TimelineViolation {
-    DuplicateTrackId { id: Uuid },
-    ClipUnsorted { track_index: usize, clip_id: Uuid },
-    ClipOverlap { track_index: usize, a: Uuid, b: Uuid },
-    NegativeTimelineStart { clip_id: Uuid },
-    NonPositiveDuration { clip_id: Uuid },
-    NegativeSourceStart { clip_id: Uuid },
-    SourceEndBeforeStart { clip_id: Uuid },
-    SourceEndBeyondTotal { clip_id: Uuid },
-    NonPositiveSpeed { clip_id: Uuid },
+    DuplicateTrackId {
+        id: Uuid,
+    },
+    ClipUnsorted {
+        track_index: usize,
+        clip_id: Uuid,
+    },
+    ClipOverlap {
+        track_index: usize,
+        a: Uuid,
+        b: Uuid,
+    },
+    NegativeTimelineStart {
+        clip_id: Uuid,
+    },
+    NonPositiveDuration {
+        clip_id: Uuid,
+    },
+    NegativeSourceStart {
+        clip_id: Uuid,
+    },
+    SourceEndBeforeStart {
+        clip_id: Uuid,
+    },
+    SourceEndBeyondTotal {
+        clip_id: Uuid,
+    },
+    NonPositiveSpeed {
+        clip_id: Uuid,
+    },
 }
 
 pub fn validate_timeline(timeline: &Timeline) -> Vec<TimelineViolation> {
@@ -181,10 +202,11 @@ mod tests {
         let c = video_clip(5_000_000, 1_000_000, 1_000_000);
         let d = video_clip(0, 1_000_000, 1_000_000);
         let violations = validate_timeline(&timeline_with(vec![c, d]));
-        assert!(violations.iter().any(|v| matches!(
-            v,
-            TimelineViolation::ClipUnsorted { .. }
-        )));
+        assert!(
+            violations
+                .iter()
+                .any(|v| matches!(v, TimelineViolation::ClipUnsorted { .. }))
+        );
     }
 
     #[test]
@@ -193,23 +215,29 @@ mod tests {
         bad.source_end = MediaDuration::from_micros(2_000_000);
         bad.speed = 0.0;
         let violations = validate_timeline(&timeline_with(vec![bad.clone()]));
-        assert!(violations.contains(&TimelineViolation::SourceEndBeyondTotal {
-            clip_id: bad.id.0,
-        }));
-        assert!(violations
-            .iter()
-            .any(|v| matches!(v, TimelineViolation::NonPositiveSpeed { .. })));
+        assert!(
+            violations.contains(&TimelineViolation::SourceEndBeyondTotal { clip_id: bad.id.0 })
+        );
+        assert!(
+            violations
+                .iter()
+                .any(|v| matches!(v, TimelineViolation::NonPositiveSpeed { .. }))
+        );
 
         let mut neg = audio_clip(0, 1_000_000);
         neg.timeline_start = Timestamp::from_micros(-5);
         neg.timeline_duration = MediaDuration::ZERO;
         let violations = validate_timeline(&timeline_with(vec![neg]));
-        assert!(violations
-            .iter()
-            .any(|v| matches!(v, TimelineViolation::NegativeTimelineStart { .. })));
-        assert!(violations
-            .iter()
-            .any(|v| matches!(v, TimelineViolation::NonPositiveDuration { .. })));
+        assert!(
+            violations
+                .iter()
+                .any(|v| matches!(v, TimelineViolation::NegativeTimelineStart { .. }))
+        );
+        assert!(
+            violations
+                .iter()
+                .any(|v| matches!(v, TimelineViolation::NonPositiveDuration { .. }))
+        );
     }
 
     #[test]
@@ -312,16 +340,15 @@ mod missing_sources_tests {
         let gone = dir.path().join("gone.mp4");
 
         let mut v = Track::new(TrackKind::Video, "V1");
-        v.insert_clip(video_clip(present.to_str().unwrap())).unwrap();
+        v.insert_clip(video_clip(present.to_str().unwrap()))
+            .unwrap();
         let mut second = video_clip(gone.to_str().unwrap());
         second.timeline_start = Timestamp::from_micros(1_000_000);
         v.insert_clip(second).unwrap();
         // Duplicate reference: still reported once.
         let mut a = Track::new(TrackKind::Audio, "A1");
         a.insert_clip(audio_clip(gone.to_str().unwrap())).unwrap();
-        let timeline = Timeline {
-            tracks: vec![v, a],
-        };
+        let timeline = Timeline { tracks: vec![v, a] };
 
         let missing = missing_timeline_sources(&timeline);
         assert_eq!(missing, vec![gone]);
@@ -333,10 +360,9 @@ mod missing_sources_tests {
         let present = dir.path().join("here.mp4");
         std::fs::write(&present, b"x").unwrap();
         let mut v = Track::new(TrackKind::Video, "V1");
-        v.insert_clip(video_clip(present.to_str().unwrap())).unwrap();
-        let timeline = Timeline {
-            tracks: vec![v],
-        };
+        v.insert_clip(video_clip(present.to_str().unwrap()))
+            .unwrap();
+        let timeline = Timeline { tracks: vec![v] };
         assert!(missing_timeline_sources(&timeline).is_empty());
     }
 }

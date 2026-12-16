@@ -158,7 +158,8 @@ fn trim_handle(
             end_store.state.timeline_snap_indicator.set(None);
         })
         .absolute()
-        .offset(Some(offset_x), Some(Dp(0.0)), None, None)
+        .offset_left(offset_x)
+        .offset_top(Dp(0.0))
         .z_index(10.0))
 }
 
@@ -213,10 +214,9 @@ pub fn clip_view(
     // The clip body's laid-out left edge (window dp), captured on layout so
     // grab offsets are measured against the rendered clip, not a formula
     // reconstruction (panel origin + header width drift by tens of dp).
-    let clip_rect_x = remember_with_key(
-        format!("clip_rect_{clip_id:?}"),
-        || RefCell::new(None::<f32>),
-    );
+    let clip_rect_x = remember_with_key(format!("clip_rect_{clip_id:?}"), || {
+        RefCell::new(None::<f32>)
+    });
     let clip_rect_for_pos = clip_rect_x.clone();
     let clip_rect_for_drag = clip_rect_x.clone();
 
@@ -276,7 +276,13 @@ pub fn clip_view(
             }))
         })
         .on_pointer_move(move |event| {
-            super::ruler::axis_hover(&store_for_axis, scale, panel_origin, &scroll_for_axis, &event);
+            super::ruler::axis_hover(
+                &store_for_axis,
+                scale,
+                panel_origin,
+                &scroll_for_axis,
+                &event,
+            );
         })
         .on_pointer_leave(move |_| {
             store_for_axis_leave.axis_leave();
@@ -308,15 +314,7 @@ pub fn clip_view(
         ),
     );
 
-    let left_handle = trim_handle(
-        &store,
-        clip_id,
-        clip_h,
-        true,
-        Dp(0.0),
-        locked,
-        is_selected,
-    );
+    let left_handle = trim_handle(&store, clip_id, clip_h, true, Dp(0.0), locked, is_selected);
     let right_handle = trim_handle(
         &store,
         clip_id,
@@ -343,7 +341,8 @@ pub fn clip_view(
     stack_children.push(
         Box(Modifier::new()
             .absolute()
-            .offset(Some(Dp(2.0)), Some(Dp(clip_h - 14.0)), None, None)
+            .offset_left(Dp(2.0))
+            .offset_top(Dp(clip_h - 14.0))
             .width(Dp(14.0))
             .height(Dp(12.0))
             .z_index(11.0)
@@ -380,9 +379,7 @@ pub fn clip_view(
                             tl.tracks
                                 .iter()
                                 .find_map(|t| t.clip_by_id(clip_id))
-                                .map(|c| {
-                                    at_us > c.timeline_start.0 && at_us < c.timeline_end().0
-                                })
+                                .map(|c| at_us > c.timeline_start.0 && at_us < c.timeline_end().0)
                                 .unwrap_or(false)
                         })
                         .unwrap_or(false);
@@ -427,7 +424,8 @@ pub fn clip_view(
         .width(Dp(render_w))
         .height(Dp(clip_h))
         .absolute()
-        .offset(Some(Dp(x)), Some(Dp(3.0)), None, None)
+        .offset_left(Dp(x))
+        .offset_top(Dp(3.0))
         .z_index(2.0))
     .child(view)
 }
@@ -576,7 +574,10 @@ fn preview_content(
     if let ClipKind::Shape(s) = &clip.kind {
         let fill = if matches!(s.style.kind, miniter_domain::ShapeKind::Line) {
             argb_hex_color(
-                s.style.stroke_color.as_deref().unwrap_or(&s.style.fill_color),
+                s.style
+                    .stroke_color
+                    .as_deref()
+                    .unwrap_or(&s.style.fill_color),
                 colors::ACCENT_CYAN,
             )
         } else {
@@ -705,7 +706,8 @@ fn transition_indicator(render_w: f32, clip_h: f32, is_in: bool) -> View {
         .height(Dp(clip_h * 0.5))
         .background(colors::ACCENT)
         .absolute()
-        .offset(Some(Dp(x)), Some(Dp(clip_h * 0.25)), None, None)
+        .offset_left(Dp(x))
+        .offset_top(Dp(clip_h * 0.25))
         .z_index(12.0))
 }
 
@@ -715,6 +717,7 @@ fn keyframe_indicator(render_w: f32) -> View {
         .background(colors::WARNING)
         .border(Dp(1.0), colors::BG_DARK, Dp(1.0))
         .absolute()
-        .offset(Some(Dp(render_w / 2.0 - 3.0)), Some(Dp(2.0)), None, None)
+        .offset_left(Dp(render_w / 2.0 - 3.0))
+        .offset_top(Dp(2.0))
         .z_index(13.0))
 }

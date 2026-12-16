@@ -1,7 +1,7 @@
 //! Popover context menus for tracks, clips, and the add-track row.
 
 use crate::state::{DiscardPending, Store};
-use miniter_domain::{Clip, ClipId, Timeline, Track, TrackId, TrackKind, ClipKind};
+use miniter_domain::{Clip, ClipId, ClipKind, Timeline, Track, TrackId, TrackKind};
 use miniter_usecases::EditCommand;
 use repose_core::{CursorIcon, Modifier, Vec2, View, prelude::theme};
 use repose_core::{Dp, Sp};
@@ -115,12 +115,7 @@ fn joinable_right(timeline: &Timeline, clip_id: ClipId) -> Option<ClipId> {
     if !continuous {
         return None;
     }
-    let has_speed_keys = |c: &Clip| {
-        c.keyframes
-            .keyframes
-            .iter()
-            .any(|k| k.param == "speed")
-    };
+    let has_speed_keys = |c: &Clip| c.keyframes.keyframes.iter().any(|k| k.param == "speed");
     if has_speed_keys(left) || has_speed_keys(right) {
         return None;
     }
@@ -203,11 +198,7 @@ fn reverse_menu_item(store: &Store, reversed: bool) -> DropdownMenuEntry {
             let store = store.clone();
             move || store.toggle_reverse_selected()
         })
-        .leading_icon(icon_view(if reversed {
-            Icons::check
-        } else {
-            Icons::sync
-        })),
+        .leading_icon(icon_view(if reversed { Icons::check } else { Icons::sync })),
     )
 }
 
@@ -620,7 +611,11 @@ pub fn file_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
                     crate::pickers::start_picker(
                         &store,
                         crate::pickers::ActivePicker::ExportCommand(
-                            crate::pickers::pick_export_path_named("export.fcpxml", "fcpxml", "Export FCPXML"),
+                            crate::pickers::pick_export_path_named(
+                                "export.fcpxml",
+                                "fcpxml",
+                                "Export FCPXML",
+                            ),
                             "export.fcpxml".into(),
                         ),
                     );
@@ -635,7 +630,11 @@ pub fn file_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
                     crate::pickers::start_picker(
                         &store,
                         crate::pickers::ActivePicker::ExportCommand(
-                            crate::pickers::pick_export_path_named("export.xml", "xml", "Export FCP7 XML"),
+                            crate::pickers::pick_export_path_named(
+                                "export.xml",
+                                "xml",
+                                "Export FCP7 XML",
+                            ),
                             "export.fcp7".into(),
                         ),
                     );
@@ -650,7 +649,11 @@ pub fn file_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
                     crate::pickers::start_picker(
                         &store,
                         crate::pickers::ActivePicker::ExportCommand(
-                            crate::pickers::pick_export_path_named("export.otio", "otio", "Export OpenTimelineIO"),
+                            crate::pickers::pick_export_path_named(
+                                "export.otio",
+                                "otio",
+                                "Export OpenTimelineIO",
+                            ),
                             "export.otio".into(),
                         ),
                     );
@@ -665,7 +668,11 @@ pub fn file_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
                     crate::pickers::start_picker(
                         &store,
                         crate::pickers::ActivePicker::ExportCommand(
-                            crate::pickers::pick_export_path_named("export.edl", "edl", "Export EDL"),
+                            crate::pickers::pick_export_path_named(
+                                "export.edl",
+                                "edl",
+                                "Export EDL",
+                            ),
                             "export.edl".into(),
                         ),
                     );
@@ -680,7 +687,11 @@ pub fn file_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
                     crate::pickers::start_picker(
                         &store,
                         crate::pickers::ActivePicker::ExportCommand(
-                            crate::pickers::pick_export_path_named("export.aaf", "aaf", "Export AAF"),
+                            crate::pickers::pick_export_path_named(
+                                "export.aaf",
+                                "aaf",
+                                "Export AAF",
+                            ),
                             "export.aaf".into(),
                         ),
                     );
@@ -695,7 +706,11 @@ pub fn file_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
                     crate::pickers::start_picker(
                         &store,
                         crate::pickers::ActivePicker::ExportCommand(
-                            crate::pickers::pick_export_path_named("export.omf", "omf", "Export OMF"),
+                            crate::pickers::pick_export_path_named(
+                                "export.omf",
+                                "omf",
+                                "Export OMF",
+                            ),
                             "export.omf".into(),
                         ),
                     );
@@ -710,7 +725,11 @@ pub fn file_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
                     crate::pickers::start_picker(
                         &store,
                         crate::pickers::ActivePicker::ExportCommand(
-                            crate::pickers::pick_export_path_named("frame.png", "png", "Export Frame"),
+                            crate::pickers::pick_export_path_named(
+                                "frame.png",
+                                "png",
+                                "Export Frame",
+                            ),
                             "export.frame".into(),
                         ),
                     );
@@ -891,53 +910,48 @@ pub fn clip_top_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
         ),
         join_menu_item(store, clip_id),
         DropdownMenuEntry::Item(
-            DropdownMenuItem::new("Freeze Frame at Playhead",
-            {
+            DropdownMenuItem::new("Freeze Frame at Playhead", {
                 let store = store.clone();
                 move || store.freeze_selected_at_playhead()
-            },
-        )
-        .leading_icon(icon_view(Icons::pause))
-        .let_enabled(split_enabled)),
+            })
+            .leading_icon(icon_view(Icons::pause))
+            .let_enabled(split_enabled),
+        ),
         DropdownMenuEntry::Item(
-            DropdownMenuItem::new("Reverse",
-            {
+            DropdownMenuItem::new("Reverse", {
                 let store = store.clone();
                 move || store.toggle_reverse_selected()
-            },
-        )
-        .leading_icon(icon_view(Icons::sync))),
+            })
+            .leading_icon(icon_view(Icons::sync)),
+        ),
         DropdownMenuEntry::Divider,
         DropdownMenuEntry::Item(
-            DropdownMenuItem::new("Delete Left of Playhead",
-            {
+            DropdownMenuItem::new("Delete Left of Playhead", {
                 let store = store.clone();
                 move || {
                     let ripple = store.state.timeline_magnetic.get();
                     store.delete_left_of_playhead(ripple);
                 }
-            },
-        )
-        .leading_icon(icon_view(Icons::arrow_upward))),
+            })
+            .leading_icon(icon_view(Icons::arrow_upward)),
+        ),
         DropdownMenuEntry::Item(
-            DropdownMenuItem::new("Delete Right of Playhead",
-            {
+            DropdownMenuItem::new("Delete Right of Playhead", {
                 let store = store.clone();
                 move || {
                     let ripple = store.state.timeline_magnetic.get();
                     store.delete_right_of_playhead(ripple);
                 }
-            },
-        )
-        .leading_icon(icon_view(Icons::arrow_downward))),
+            })
+            .leading_icon(icon_view(Icons::arrow_downward)),
+        ),
         DropdownMenuEntry::Item(
-            DropdownMenuItem::new("Ripple Delete",
-            {
+            DropdownMenuItem::new("Ripple Delete", {
                 let store = store.clone();
                 move || store.delete_selected_clip(true)
-            },
-        )
-        .leading_icon(icon_view(Icons::bolt))),
+            })
+            .leading_icon(icon_view(Icons::bolt)),
+        ),
         DropdownMenuEntry::Divider,
         DropdownMenuEntry::Item(
             DropdownMenuItem::new("Delete", {
@@ -1093,28 +1107,88 @@ pub fn window_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
     // (label, panel, icon, sibling panel whose tabs group hosts it)
     let panels: [(&str, PanelId, repose_material::Symbol, PanelId); 23] = [
         ("Project", PANEL_PROJECT, Icons::folder_open, PANEL_PROJECT),
-        ("Media Browser", PANEL_MEDIA_BROWSER, Icons::search, PANEL_PROJECT),
-        ("Source Monitor", PANEL_SOURCE_MONITOR, Icons::visibility, PANEL_PROJECT),
-        ("Program Monitor", PANEL_PROGRAM_MONITOR, Icons::movie, PANEL_PROGRAM_MONITOR),
-        ("Trim Monitor", PANEL_TRIM_MONITOR, Icons::content_cut, PANEL_PROGRAM_MONITOR),
-        ("Timeline", PANEL_TIMELINE, Icons::view_quilt, PANEL_TIMELINE),
+        (
+            "Media Browser",
+            PANEL_MEDIA_BROWSER,
+            Icons::search,
+            PANEL_PROJECT,
+        ),
+        (
+            "Source Monitor",
+            PANEL_SOURCE_MONITOR,
+            Icons::visibility,
+            PANEL_PROJECT,
+        ),
+        (
+            "Program Monitor",
+            PANEL_PROGRAM_MONITOR,
+            Icons::movie,
+            PANEL_PROGRAM_MONITOR,
+        ),
+        (
+            "Trim Monitor",
+            PANEL_TRIM_MONITOR,
+            Icons::content_cut,
+            PANEL_PROGRAM_MONITOR,
+        ),
+        (
+            "Timeline",
+            PANEL_TIMELINE,
+            Icons::view_quilt,
+            PANEL_TIMELINE,
+        ),
         ("Effects", PANEL_EFFECTS, Icons::auto_fix, PANEL_INSPECTOR),
         ("Inspector", PANEL_INSPECTOR, Icons::tune, PANEL_INSPECTOR),
         ("History", PANEL_HISTORY, Icons::undo, PANEL_INSPECTOR),
-        ("Audio Mixer", PANEL_AUDIO_MIXER, Icons::equalizer, PANEL_INSPECTOR),
+        (
+            "Audio Mixer",
+            PANEL_AUDIO_MIXER,
+            Icons::equalizer,
+            PANEL_INSPECTOR,
+        ),
         ("Export", PANEL_EXPORT, Icons::upload, PANEL_INSPECTOR),
-        ("Keyframes", PANEL_KEYFRAMES, Icons::diamond, PANEL_INSPECTOR),
+        (
+            "Keyframes",
+            PANEL_KEYFRAMES,
+            Icons::diamond,
+            PANEL_INSPECTOR,
+        ),
         ("Captions", PANEL_CAPTIONS, Icons::subtitle, PANEL_PROJECT),
         ("Markers", PANEL_MARKERS, Icons::flag, PANEL_TIMELINE),
-        ("Transitions", PANEL_TRANSITIONS, Icons::sync, PANEL_TIMELINE),
-        ("Text Styles", PANEL_TEXT_STYLES, Icons::text_fields, PANEL_PROJECT),
+        (
+            "Transitions",
+            PANEL_TRANSITIONS,
+            Icons::sync,
+            PANEL_TIMELINE,
+        ),
+        (
+            "Text Styles",
+            PANEL_TEXT_STYLES,
+            Icons::text_fields,
+            PANEL_PROJECT,
+        ),
         ("Speed", PANEL_SPEED, Icons::speed, PANEL_INSPECTOR),
         ("Sounds", PANEL_SOUNDS, Icons::music_note, PANEL_TIMELINE),
-        ("Stickers", PANEL_STICKERS, Icons::burst_mode, PANEL_TIMELINE),
-        ("Templates", PANEL_TEMPLATES, Icons::bookmark_add, PANEL_PROJECT),
+        (
+            "Stickers",
+            PANEL_STICKERS,
+            Icons::burst_mode,
+            PANEL_TIMELINE,
+        ),
+        (
+            "Templates",
+            PANEL_TEMPLATES,
+            Icons::bookmark_add,
+            PANEL_PROJECT,
+        ),
         ("Voiceover", PANEL_VOICEOVER, Icons::mic, PANEL_PROJECT),
         ("Sequences", PANEL_SEQUENCES, Icons::layers, PANEL_PROJECT),
-        ("Animations", PANEL_ANIMATIONS, Icons::transition, PANEL_INSPECTOR),
+        (
+            "Animations",
+            PANEL_ANIMATIONS,
+            Icons::transition,
+            PANEL_INSPECTOR,
+        ),
     ];
 
     let mut items: Vec<DropdownMenuEntry> = Vec::with_capacity(panels.len() + 2);

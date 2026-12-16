@@ -99,9 +99,7 @@ fn collect(
         Val::Tensor(t) => {
             let entry = files
                 .get(&format!("{prefix}/data/{}", t.storage_id))
-                .ok_or_else(|| {
-                    PthError::Malformed(format!("missing storage {}", t.storage_id))
-                })?;
+                .ok_or_else(|| PthError::Malformed(format!("missing storage {}", t.storage_id)))?;
             let numel: usize = t.shape.iter().product();
             let start = t.offset * 4;
             let end = start + numel * 4;
@@ -349,11 +347,7 @@ mod vm {
                         "_rebuild_tensor_v2" | "_rebuild_tensor" => "rebuild_tensor",
                         "_rebuild_parameter" => "rebuild_parameter",
                         "FloatStorage" => "float_storage",
-                        _ => {
-                            return Err(PthError::Opcode(format!(
-                                "global {module}.{name}"
-                            )))
-                        }
+                        _ => return Err(PthError::Opcode(format!("global {module}.{name}"))),
                     };
                     stack.push(Val::Callable(class));
                 }
@@ -471,9 +465,7 @@ mod vm {
                             })?,
                         Val::Str(s) => s.clone(),
                         _ => {
-                            return Err(PthError::Malformed(
-                                "persistent id is not a tuple".into(),
-                            ))
+                            return Err(PthError::Malformed("persistent id is not a tuple".into()));
                         }
                     };
                     stack.push(Val::Storage(id));
@@ -505,7 +497,9 @@ mod vm {
 
     fn call(callable: &Val, args: Vec<Val>) -> Result<Val> {
         let Val::Callable(name) = callable else {
-            return Err(PthError::Malformed("REDUCE callable is not callable".into()));
+            return Err(PthError::Malformed(
+                "REDUCE callable is not callable".into(),
+            ));
         };
         match *name {
             "ordered_dict" => Ok(Val::Dict(Vec::new())),
@@ -519,7 +513,7 @@ mod vm {
                     other => {
                         return Err(PthError::Malformed(format!(
                             "tensor without storage ref: {other:?}"
-                        )))
+                        )));
                     }
                 };
                 let offset = match args.get(1) {

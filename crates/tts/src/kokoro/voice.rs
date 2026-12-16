@@ -5,8 +5,8 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use snapshort_tts_text::phonemize::{Chunk, Lexicon, Overrides, phonemize};
 use snapshort_tts_text::Lang;
+use snapshort_tts_text::phonemize::{Chunk, Lexicon, Overrides, phonemize};
 
 use super::model::KokoroModel;
 use super::pth::{self, PthTensor};
@@ -26,8 +26,7 @@ impl KokoroVoice {
     /// Load from a downloaded package directory (catalogue layout).
     pub fn load(dir: &Path, voice: &NeuralVoice) -> Result<Self, TtsError> {
         let read = |name: &str| -> Result<Vec<u8>, TtsError> {
-            std::fs::read(dir.join(name))
-                .map_err(|e| TtsError::Model(format!("{name}: {e}")))
+            std::fs::read(dir.join(name)).map_err(|e| TtsError::Model(format!("{name}: {e}")))
         };
         let pth_bytes = read("kokoro-v1_0.pth")?;
         let voice_bytes = read(voice.file)?;
@@ -45,8 +44,7 @@ impl KokoroVoice {
         let mut map = pth::load_pth(pth_bytes).map_err(|e| TtsError::Model(e.to_string()))?;
         pth::fold_weight_norm(&mut map);
         let model = KokoroModel::load(map).map_err(|e| TtsError::Model(e.to_string()))?;
-        let voice_map =
-            pth::load_pth(voice_bytes).map_err(|e| TtsError::Model(e.to_string()))?;
+        let voice_map = pth::load_pth(voice_bytes).map_err(|e| TtsError::Model(e.to_string()))?;
         let style_tensor: &PthTensor = voice_map
             .values()
             .next()

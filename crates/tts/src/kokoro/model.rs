@@ -9,7 +9,6 @@ use std::collections::HashMap;
 
 use super::pth::PthTensor;
 
-
 const HIDDEN: usize = 512;
 const STYLE: usize = 128;
 const BERT_DIM: usize = 768;
@@ -53,11 +52,7 @@ impl Weights {
             .cloned()
             .ok_or_else(|| ModelError::Weights(format!("missing tensor {name}")))
     }
-    pub fn linear(
-        &self,
-        x: &Tensor,
-        prefix: &str,
-    ) -> std::result::Result<Tensor, ModelError> {
+    pub fn linear(&self, x: &Tensor, prefix: &str) -> std::result::Result<Tensor, ModelError> {
         let w = self.get(&format!("{prefix}.weight"))?;
         let b = self.get(&format!("{prefix}.bias"))?;
         linear(x, &w, &b)
@@ -202,8 +197,16 @@ fn ada_layer_norm(
     let normed = layer_norm_last(x, None, None, 1e-5)?;
     let h = wts.linear(style, &format!("{prefix}.fc"))?;
     let c = x.dims()[2];
-    let gamma = h.narrow(1, 0, c).map_err(cerr)?.reshape((1, 1, c)).map_err(cerr)?;
-    let beta = h.narrow(1, c, c).map_err(cerr)?.reshape((1, 1, c)).map_err(cerr)?;
+    let gamma = h
+        .narrow(1, 0, c)
+        .map_err(cerr)?
+        .reshape((1, 1, c))
+        .map_err(cerr)?;
+    let beta = h
+        .narrow(1, c, c)
+        .map_err(cerr)?
+        .reshape((1, 1, c))
+        .map_err(cerr)?;
     normed
         .broadcast_mul(&(&gamma + 1.0).map_err(cerr)?)
         .and_then(|y| y.broadcast_add(&beta))
@@ -264,9 +267,7 @@ fn lstm_dir(
         .map_err(cerr)?;
     let inp: Vec<&[f32]> = flat.chunks_exact(d_in0).collect();
     let t_len = inp.len();
-    let ih = w_ih
-        .to_vec2::<f32>()
-        .map_err(cerr)?;
+    let ih = w_ih.to_vec2::<f32>().map_err(cerr)?;
     let hh = w_hh.to_vec2::<f32>().map_err(cerr)?;
     let bih = b_ih.to_vec1::<f32>().map_err(cerr)?;
     let bhh = b_hh.to_vec1::<f32>().map_err(cerr)?;
@@ -310,12 +311,11 @@ fn lstm_dir(
 }
 
 /// Bidirectional LSTM over a (1, T, D) tensor -> (1, T, 2H).
-fn bilstm(
-    x: &Tensor,
-    w: &LstmWeights,
-) -> std::result::Result<Tensor, ModelError> {
+fn bilstm(x: &Tensor, w: &LstmWeights) -> std::result::Result<Tensor, ModelError> {
     let fwd = lstm_dir(x, &w.w_ih, &w.w_hh, &w.b_ih, &w.b_hh, w.hidden, false)?;
-    let bwd = lstm_dir(x, &w.w_ih_r, &w.w_hh_r, &w.b_ih_r, &w.b_hh_r, w.hidden, true)?;
+    let bwd = lstm_dir(
+        x, &w.w_ih_r, &w.w_hh_r, &w.b_ih_r, &w.b_hh_r, w.hidden, true,
+    )?;
     Tensor::cat(&[&fwd, &bwd], 2).map_err(cerr)
 }
 
@@ -347,7 +347,10 @@ impl KokoroModel {
         ids.push(0);
         let t_len = ids.len();
         let dev = &self.device;
-        let input_ids = Tensor::new(ids.clone(), dev).map_err(cerr)?.reshape((1, t_len)).map_err(cerr)?;
+        let input_ids = Tensor::new(ids.clone(), dev)
+            .map_err(cerr)?
+            .reshape((1, t_len))
+            .map_err(cerr)?;
         let style_t = Tensor::from_vec(style.to_vec(), (1, 256), dev).map_err(cerr)?;
         let s_prosody = style_t.narrow(1, 128, 128).map_err(cerr)?; // ref_s[:, 128:]
         let s_dec = style_t.narrow(1, 0, 128).map_err(cerr)?; // ref_s[:, :128]
@@ -363,7 +366,9 @@ impl KokoroModel {
             let xl = bilstm(&d, &self.predictor_lstm()?)?;
             xl
         };
-        let dur_logits = self.wts.linear(&x, "predictor.duration_proj.linear_layer")?;
+        let dur_logits = self
+            .wts
+            .linear(&x, "predictor.duration_proj.linear_layer")?;
         let dur_sig = candle_nn::ops::sigmoid(&dur_logits).map_err(cerr)?;
         let dur_sum = dur_sig.sum_keepdim(2).map_err(cerr)?;
         let dur_scaled = (dur_sum / speed as f64).map_err(cerr)?;
@@ -380,9 +385,8 @@ impl KokoroModel {
         let total_frames: usize = pred_dur.iter().map(|d| *d as usize).sum();
 
         // Length regulation by gathering rows.
-        let expand = |t: &Tensor| -> std::result::Result<Tensor, ModelError> {
-            expand_time(t, &pred_dur)
-        };
+        let expand =
+            |t: &Tensor| -> std::result::Result<Tensor, ModelError> { expand_time(t, &pred_dur) };
         let en = expand(&d)?; // (1,Tn,640)
         let (f0_curve, n_curve) = self.f0_n_train(&en, &s_prosody)?;
         let t_en = self.text_encoder(&input_ids, t_len)?; // (1,512,T)
@@ -478,9 +482,7 @@ impl KokoroModel {
                 .map_err(cerr)?
                 .transpose(1, 2)
                 .map_err(cerr)?;
-            let scores = q
-                .matmul(&k.transpose(2, 3).map_err(cerr)?)
-                .map_err(cerr)?;
+            let scores = q.matmul(&k.transpose(2, 3).map_err(cerr)?).map_err(cerr)?;
             let scores = (scores / (head_dim as f64).sqrt()).map_err(cerr)?;
             let attn = candle_nn::ops::softmax(&scores, 3).map_err(cerr)?;
             let ctx = attn.matmul(&v).map_err(cerr)?;
@@ -525,7 +527,12 @@ impl KokoroModel {
         for (li, ai) in [(0, 1), (2, 3), (4, 5)] {
             let lstm = load_lstm(&self.wts, &format!("predictor.text_encoder.lstms.{li}"))?;
             x = bilstm(&x, &lstm)?;
-            x = ada_layer_norm(&x, style, &self.wts, &format!("predictor.text_encoder.lstms.{ai}"))?;
+            x = ada_layer_norm(
+                &x,
+                style,
+                &self.wts,
+                &format!("predictor.text_encoder.lstms.{ai}"),
+            )?;
             let style_exp = style
                 .reshape((1, 1, STYLE))
                 .map_err(cerr)?
@@ -641,7 +648,8 @@ impl KokoroModel {
     ) -> std::result::Result<Tensor, ModelError> {
         let wts = &self.wts;
         let emb = wts.get("text_encoder.embedding.weight")?;
-        let mut x = emb.index_select(&input_ids.reshape((t_len,)).map_err(cerr)?, 0)
+        let mut x = emb
+            .index_select(&input_ids.reshape((t_len,)).map_err(cerr)?, 0)
             .map_err(cerr)?
             .reshape((1, t_len, HIDDEN))
             .map_err(cerr)?
@@ -723,8 +731,8 @@ impl KokoroModel {
         let har = sine_source(&f0_samples, &lin_w, lin_b); // sample-rate sine merge
         let har_spec = stft(&har); // (22, Tspec) mag+phase
         let t_spec = har_spec[0].len();
-        let har_t = Tensor::from_vec(har_spec.concat(), (1, 22, t_spec), &self.device)
-            .map_err(cerr)?;
+        let har_t =
+            Tensor::from_vec(har_spec.concat(), (1, 22, t_spec), &self.device).map_err(cerr)?;
         let mut x = x.clone();
         let ups_rates = [10usize, 6];
         let ups_kernels = [20usize, 12];
@@ -740,7 +748,8 @@ impl KokoroModel {
                 1,
                 1,
             )?;
-            let xs = self.adain_res_block1(&xs, style, &format!("decoder.generator.noise_res.{i}"))?;
+            let xs =
+                self.adain_res_block1(&xs, style, &format!("decoder.generator.noise_res.{i}"))?;
             x = conv_transpose1d(
                 &x,
                 &wts.get(&format!("decoder.generator.ups.{i}.weight"))?,
@@ -779,16 +788,8 @@ impl KokoroModel {
             1,
         )?;
         let t_out = x.dims()[2];
-        let spec = x
-            .narrow(1, 0, 11)
-            .map_err(cerr)?
-            .exp()
-            .map_err(cerr)?;
-        let phase = x
-            .narrow(1, 11, 11)
-            .map_err(cerr)?
-            .sin()
-            .map_err(cerr)?;
+        let spec = x.narrow(1, 0, 11).map_err(cerr)?.exp().map_err(cerr)?;
+        let phase = x.narrow(1, 11, 11).map_err(cerr)?.sin().map_err(cerr)?;
         let spec_v: Vec<Vec<f32>> = spec
             .contiguous()
             .map_err(cerr)?
@@ -851,10 +852,7 @@ impl KokoroModel {
     }
 }
 
-fn expand_time(
-    x: &Tensor,
-    pred_dur: &[i64],
-) -> std::result::Result<Tensor, ModelError> {
+fn expand_time(x: &Tensor, pred_dur: &[i64]) -> std::result::Result<Tensor, ModelError> {
     // x: (1, T, C) -> (1, sum(dur), C) via index_select on dim 1.
     let mut idx: Vec<u32> = Vec::new();
     for (t, d) in pred_dur.iter().enumerate() {
@@ -975,7 +973,11 @@ fn sine_source(f0_frames: &[f32], lin_w: &[f32], lin_b: f32) -> Vec<f32> {
 /// (PyTorch `F.interpolate(scale_factor, mode="linear")` semantics,
 /// align_corners=False). Input is frames x channels row-major.
 fn resample_series(src: &[f32], channels: usize, scale: f64) -> Vec<f32> {
-    let in_frames = if channels > 0 { src.len() / channels } else { 0 };
+    let in_frames = if channels > 0 {
+        src.len() / channels
+    } else {
+        0
+    };
     if in_frames == 0 {
         return Vec::new();
     }
@@ -988,8 +990,8 @@ fn resample_series(src: &[f32], channels: usize, scale: f64) -> Vec<f32> {
         let l = lo.clamp(0.0, in_frames as f64 - 1.0) as usize;
         let r = (l + 1).min(in_frames - 1);
         for c in 0..channels {
-            out[i * channels + c] = src[l * channels + c] * (1.0 - frac)
-                + src[r * channels + c] * frac;
+            out[i * channels + c] =
+                src[l * channels + c] * (1.0 - frac) + src[r * channels + c] * frac;
         }
     }
     out

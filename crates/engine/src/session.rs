@@ -128,10 +128,8 @@ impl Session {
                 match snapshort_infra_audio::realtime::AudioEngine::new(&project) {
                     Ok(engine) => {
                         let engine = Arc::new(engine);
-                        *self
-                            .audio_engine
-                            .lock()
-                            .unwrap_or_else(|e| e.into_inner()) = Some(engine.clone());
+                        *self.audio_engine.lock().unwrap_or_else(|e| e.into_inner()) =
+                            Some(engine.clone());
                         engine
                     }
                     Err(e) => {
@@ -185,7 +183,8 @@ impl Session {
     }
 
     pub fn emit_templates_changed(&self, names: Vec<String>, message: String) {
-        self.event_bus.emit(AppEvent::TemplatesChanged { names, message });
+        self.event_bus
+            .emit(AppEvent::TemplatesChanged { names, message });
     }
 
     pub fn data_dir(&self) -> &std::path::Path {
@@ -354,9 +353,7 @@ impl Session {
                     // An emptied timeline clears the old end: a stale maximum
                     // lets playback run past a timeline that no longer has
                     // anything there.
-                    playback
-                        .set_max_timestamp((end.0 > 0).then_some(end))
-                        .await;
+                    playback.set_max_timestamp((end.0 > 0).then_some(end)).await;
                 }
                 if let AppEvent::ProjectClosed = &ev {
                     preview.update_timeline(None).await;

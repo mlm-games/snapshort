@@ -11,7 +11,7 @@
 use std::collections::HashMap;
 
 use miniter_domain::{
-    AudioClip, Clip, ClipId, ClipKind, MediaDuration, Timestamp, Timeline, Track, TrackKind,
+    AudioClip, Clip, ClipId, ClipKind, MediaDuration, Timeline, Timestamp, Track, TrackKind,
     Transition, TransitionKind,
 };
 
@@ -38,7 +38,11 @@ pub fn export_omf(timeline: &Timeline, rate: Rate) -> Vec<u8> {
     let mut seqn: Vec<u8> = Vec::new();
     let mut trak_count = 0u32;
     let mut clip_count = 0u32;
-    for track in timeline.tracks.iter().filter(|t| t.kind == TrackKind::Audio) {
+    for track in timeline
+        .tracks
+        .iter()
+        .filter(|t| t.kind == TrackKind::Audio)
+    {
         chunk(&mut seqn, b"TRAC", &{
             let mut body = Vec::new();
             body.extend_from_slice(&(track.name.len() as u32).to_le_bytes());
@@ -106,8 +110,12 @@ pub fn import_omf(bytes: &[u8]) -> Result<Timeline, InterchangeError> {
 
     while pos + 8 <= bytes.len() {
         let tag = &bytes[pos..pos + 4];
-        let len = u32::from_le_bytes([bytes[pos + 4], bytes[pos + 5], bytes[pos + 6], bytes[pos + 7]])
-            as usize;
+        let len = u32::from_le_bytes([
+            bytes[pos + 4],
+            bytes[pos + 5],
+            bytes[pos + 6],
+            bytes[pos + 7],
+        ]) as usize;
         let body_start = pos + 8;
         let body_end = (body_start + len).min(bytes.len());
         let body = &bytes[body_start..body_end];
@@ -120,14 +128,23 @@ pub fn import_omf(bytes: &[u8]) -> Result<Timeline, InterchangeError> {
                 p = name_end;
                 let locked = body.get(p).copied().unwrap_or(0) != 0;
                 let muted = body.get(p + 1).copied().unwrap_or(0) != 0;
-                let mut track = Track::new(TrackKind::Audio, if name.is_empty() { "Audio".into() } else { name });
+                let mut track = Track::new(
+                    TrackKind::Audio,
+                    if name.is_empty() {
+                        "Audio".into()
+                    } else {
+                        name
+                    },
+                );
                 track.locked = locked;
                 track.muted = muted;
                 timeline.add_track(track);
                 current_track = Some(timeline.tracks.len() - 1);
             }
             b"CLIP" => {
-                let Some(track_idx) = current_track else { continue };
+                let Some(track_idx) = current_track else {
+                    continue;
+                };
                 let mut p = 0usize;
                 let path_len = read_u32(body, &mut p).unwrap_or(0) as usize;
                 let path_end = (p + path_len).min(body.len());
@@ -138,8 +155,13 @@ pub fn import_omf(bytes: &[u8]) -> Result<Timeline, InterchangeError> {
                 let start = read_i64(body, &mut p).unwrap_or(0);
                 let dur = read_i64(body, &mut p).unwrap_or(0).max(1);
                 let src_in = read_i64(body, &mut p).unwrap_or(0).max(0);
-                let src_out = read_i64(body, &mut p).unwrap_or(src_in + dur).max(src_in + dur);
-                let src_total = read_i64(body, &mut p).unwrap_or(src_out).max(src_out).max(1);
+                let src_out = read_i64(body, &mut p)
+                    .unwrap_or(src_in + dur)
+                    .max(src_in + dur);
+                let src_total = read_i64(body, &mut p)
+                    .unwrap_or(src_out)
+                    .max(src_out)
+                    .max(1);
                 let volume = read_f32(body, &mut p).unwrap_or(1.0);
                 let muted = body.get(p).copied().unwrap_or(0) != 0;
                 p += 1;
@@ -221,7 +243,9 @@ fn read_u16(body: &[u8], p: &mut usize) -> Option<u16> {
 fn read_i64(body: &[u8], p: &mut usize) -> Option<i64> {
     let v = body.get(*p..*p + 8)?;
     *p += 8;
-    Some(i64::from_le_bytes([v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]]))
+    Some(i64::from_le_bytes([
+        v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7],
+    ]))
 }
 
 fn read_f32(body: &[u8], p: &mut usize) -> Option<f32> {

@@ -101,9 +101,11 @@ mod tests {
     #[test]
     fn stepper_exact_for_integer_rates() {
         let mut stepper = FrameStepper::new(25);
-        assert!(std::iter::repeat_with(|| stepper.next_step_us())
-            .take(100)
-            .all(|s| s == 40_000));
+        assert!(
+            std::iter::repeat_with(|| stepper.next_step_us())
+                .take(100)
+                .all(|s| s == 40_000)
+        );
     }
 
     #[test]

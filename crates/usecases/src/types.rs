@@ -435,7 +435,6 @@ mod tests {
         asset
     }
 
-
     #[test]
     fn sequence_store_switch_stashes_and_restores() {
         let mut store = SequenceStore::new();
@@ -447,7 +446,10 @@ mod tests {
         assert!(store.create("  ").is_err());
 
         let active_tl = miniter_domain::Timeline {
-            tracks: vec![miniter_domain::Track::new(miniter_domain::TrackKind::Video, "V")],
+            tracks: vec![miniter_domain::Track::new(
+                miniter_domain::TrackKind::Video,
+                "V",
+            )],
         };
         let blank = store.switch("B-roll", &active_tl).unwrap();
         assert_eq!(blank.tracks.len(), 3);

@@ -511,11 +511,10 @@ impl Export {
         self.writer.text("out", out_f);
         self.writer.text("pproTicksIn", src_in * TICKS_PER_US);
         self.writer.text("pproTicksOut", src_out * TICKS_PER_US);
-        self.writer
-            .text(
-                "pproTicksDuration",
-                clip.timeline_duration.as_micros() * TICKS_PER_US,
-            );
+        self.writer.text(
+            "pproTicksDuration",
+            clip.timeline_duration.as_micros() * TICKS_PER_US,
+        );
         match &path {
             Some(path) => self.write_file(path, clip, kind, rate),
             None => {

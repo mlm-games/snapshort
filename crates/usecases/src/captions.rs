@@ -87,7 +87,6 @@ pub fn cues_to_srt(cues: &[CaptionCue]) -> String {
     out
 }
 
-
 /// Group transcript words into caption cues: a new cue starts after a long
 /// pause, when the cue runs long, or when the next word would overflow the
 /// line. Cue ends are extended to a readable minimum duration.

@@ -43,10 +43,7 @@ pub fn specs() -> Vec<crate::commands::CommandSpec> {
     ]
 }
 
-fn load_voice(
-    s: &Session,
-    p: &Value,
-) -> std::result::Result<Box<dyn tts::Voice>, EngineError> {
+fn load_voice(s: &Session, p: &Value) -> std::result::Result<Box<dyn tts::Voice>, EngineError> {
     let id = params::str_p(p, "voice").unwrap_or(tts::default_voice_id());
     let models_dir = s.data_dir().join("models");
     match tts::voice_in(id, Some(&models_dir)) {
@@ -67,7 +64,10 @@ fn download_neural_package(s: &Session) -> std::result::Result<(), EngineError> 
     let agent = super::sounds::download_agent();
     for f in tts::catalog::FILES {
         let dest = dir.join(f.name);
-        if std::fs::metadata(&dest).map(|m| m.len() == f.size).unwrap_or(false) {
+        if std::fs::metadata(&dest)
+            .map(|m| m.len() == f.size)
+            .unwrap_or(false)
+        {
             continue;
         }
         tracing::info!(file = f.name, "downloading natural voice package");

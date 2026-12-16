@@ -1,7 +1,5 @@
 use super::chrome::{HRule, HSpace, StatusChip, ToolIcon, VSpace};
-use super::panels::{
-    create_default_layout, create_default_layout_for_width, create_panels,
-};
+use super::panels::{create_default_layout, create_default_layout_for_width, create_panels};
 use crate::state::{DiscardPending, Store, TimelineTool};
 use miniter_domain::{ClipId, Timestamp};
 use miniter_usecases::EditCommand;
@@ -66,7 +64,13 @@ pub(crate) fn start_save_as_picker(store: &Store) {
                 .meta
                 .name
                 .chars()
-                .map(|c| if matches!(c, '/' | '\\' | ':') { '-' } else { c })
+                .map(|c| {
+                    if matches!(c, '/' | '\\' | ':') {
+                        '-'
+                    } else {
+                        c
+                    }
+                })
                 .collect();
             format!("{safe}.snap")
         })
@@ -226,7 +230,10 @@ fn app_top_bar(store: Rc<Store>) -> View {
             super::timeline::menus::help_menu_items(&store),
         ),
         Box(Modifier::new().flex_grow(1.0)),
-        unless(narrow, StatusChip(if dirty { format!("{name} •") } else { name }, dirty)),
+        unless(
+            narrow,
+            StatusChip(if dirty { format!("{name} •") } else { name }, dirty),
+        ),
         HSpace(8.0),
         FilledTonalButton(
             Modifier::new().height(Dp(36.0)),
@@ -251,17 +258,20 @@ fn app_top_bar(store: Rc<Store>) -> View {
                 ))
             },
         ),
-        unless(narrow, TextButton(
-            Modifier::new().height(Dp(36.0)),
-            move || {
-                start_save_as_picker(&store_for_save_as);
-            },
-            ButtonConfig {
-                height: Dp(36.0),
-                ..Default::default()
-            },
-            || Text("Save as").size(theme().typography.label_large),
-        )),
+        unless(
+            narrow,
+            TextButton(
+                Modifier::new().height(Dp(36.0)),
+                move || {
+                    start_save_as_picker(&store_for_save_as);
+                },
+                ButtonConfig {
+                    height: Dp(36.0),
+                    ..Default::default()
+                },
+                || Text("Save as").size(theme().typography.label_large),
+            ),
+        ),
         ToolIcon(
             "reset_layout",
             Icons::view_quilt,
@@ -478,45 +488,51 @@ fn tools_row(store: Rc<Store>) -> View {
             None,
             Default::default(),
         ),
-        unless(narrow, material3::FilterChip(
-            store.state.preview_axis.get(),
-            {
-                let store = store.clone();
-                move || {
-                    let on = store.state.preview_axis.get();
-                    store.state.preview_axis.set(!on);
-                    if on {
-                        store.state.preview_axis_us.set(None);
-                    }
-                    store.state.status_msg.set(
+        unless(
+            narrow,
+            material3::FilterChip(
+                store.state.preview_axis.get(),
+                {
+                    let store = store.clone();
+                    move || {
+                        let on = store.state.preview_axis.get();
+                        store.state.preview_axis.set(!on);
                         if on {
-                            "Preview Axis off"
-                        } else {
-                            "Preview Axis on — hover the ruler/lanes to scrub the monitor"
+                            store.state.preview_axis_us.set(None);
                         }
-                        .into(),
-                    );
-                }
-            },
-            Text("Preview Axis").size(theme().typography.label_large),
-            Some(Icon(Icons::visibility).size(Sp(16.0))),
-            None,
-            Default::default(),
-        )),
-        unless(narrow, material3::FilterChip(
-            store.state.timeline_meters.get(),
-            {
-                let store = store.clone();
-                move || {
-                    let on = store.state.timeline_meters.get();
-                    store.state.timeline_meters.set(!on);
-                }
-            },
-            Text("Meters").size(theme().typography.label_large),
-            Some(Icon(Icons::equalizer).size(Sp(16.0))),
-            None,
-            Default::default(),
-        )),
+                        store.state.status_msg.set(
+                            if on {
+                                "Preview Axis off"
+                            } else {
+                                "Preview Axis on — hover the ruler/lanes to scrub the monitor"
+                            }
+                            .into(),
+                        );
+                    }
+                },
+                Text("Preview Axis").size(theme().typography.label_large),
+                Some(Icon(Icons::visibility).size(Sp(16.0))),
+                None,
+                Default::default(),
+            ),
+        ),
+        unless(
+            narrow,
+            material3::FilterChip(
+                store.state.timeline_meters.get(),
+                {
+                    let store = store.clone();
+                    move || {
+                        let on = store.state.timeline_meters.get();
+                        store.state.timeline_meters.set(!on);
+                    }
+                },
+                Text("Meters").size(theme().typography.label_large),
+                Some(Icon(Icons::equalizer).size(Sp(16.0))),
+                None,
+                Default::default(),
+            ),
+        ),
         ToolIcon(
             "add-text",
             Icons::text_fields,
@@ -604,94 +620,95 @@ fn transport_and_status(store: Rc<Store>) -> View {
             .height(Dp(48.0))
             .background(th.surface_container),
     )
-    .child((
-        Row(Modifier::new()
-            .fill_max_width()
-            .height(Dp(48.0))
-            .padding_values(PaddingValues {
-                left: Dp(16.0),
-                right: Dp(16.0),
-                top: Dp(0.0),
-                bottom: Dp(0.0),
-            })
-            .align_items(AlignItems::CENTER)
-            .gap(Dp(8.0)))
-        .child(vec![
-            ToolIcon("undo", Icons::undo, undo_tip, false, can_undo, move || {
-                s_undo.dispatch_undo()
-            }),
-            ToolIcon("redo", Icons::redo, redo_tip, false, can_redo, move || {
-                s_redo.dispatch_redo()
-            }),
-            Text(format!(
-                "{}{}",
-                project_name,
-                if store.state.project_dirty.get() {
-                    " •"
-                } else {
-                    ""
-                }
-            ))
-            .size(theme().typography.label_small)
-            .color(th.on_surface_variant)
-            .single_line()
-                .overflow_ellipsize(),
-            unless(narrow, Text(timeline_info)
+    .child((Row(Modifier::new()
+        .fill_max_width()
+        .height(Dp(48.0))
+        .padding_values(PaddingValues {
+            left: Dp(16.0),
+            right: Dp(16.0),
+            top: Dp(0.0),
+            bottom: Dp(0.0),
+        })
+        .align_items(AlignItems::CENTER)
+        .gap(Dp(8.0)))
+    .child(vec![
+        ToolIcon("undo", Icons::undo, undo_tip, false, can_undo, move || {
+            s_undo.dispatch_undo()
+        }),
+        ToolIcon("redo", Icons::redo, redo_tip, false, can_redo, move || {
+            s_redo.dispatch_redo()
+        }),
+        Text(format!(
+            "{}{}",
+            project_name,
+            if store.state.project_dirty.get() {
+                " •"
+            } else {
+                ""
+            }
+        ))
+        .size(theme().typography.label_small)
+        .color(th.on_surface_variant)
+        .single_line()
+        .overflow_ellipsize(),
+        unless(
+            narrow,
+            Text(timeline_info)
                 .size(theme().typography.label_small)
                 .color(th.on_surface_variant)
-                .single_line()),
-            Box(Modifier::new().flex_grow(1.0)),
-            Text(msg)
+                .single_line(),
+        ),
+        Box(Modifier::new().flex_grow(1.0)),
+        Text(msg)
+            .size(theme().typography.label_small)
+            .color(th.primary)
+            .single_line()
+            .overflow_ellipsize()
+            .modifier(Modifier::new().flex_grow(1.0).flex_shrink(1.0)),
+        if bg_jobs > 0 {
+            Text(format!("{} background job(s)", bg_jobs))
                 .size(theme().typography.label_small)
                 .color(th.primary)
                 .single_line()
-                .overflow_ellipsize()
-                .modifier(Modifier::new().flex_grow(1.0).flex_shrink(1.0)),
-            if bg_jobs > 0 {
-                Text(format!("{} background job(s)", bg_jobs))
-                    .size(theme().typography.label_small)
+        } else {
+            empty_overlay()
+        },
+        if offline_count > 0 {
+            Text(format!("{offline_count} media offline"))
+                .size(theme().typography.label_small)
+                .color(th.error)
+                .single_line()
+        } else {
+            empty_overlay()
+        },
+        Box(Modifier::new()
+            .height(Dp(36.0))
+            .padding_values(PaddingValues {
+                left: Dp(12.0),
+                right: Dp(12.0),
+                top: Dp(0.0),
+                bottom: Dp(0.0),
+            })
+            .background(th.surface_container_highest)
+            .clip_rounded(Dp(10.0))
+            .align_items(AlignItems::CENTER)
+            .justify_content(repose_core::AlignContent::CENTER))
+        .child(
+            Row(Modifier::new().gap(Dp(6.0)).align_items(AlignItems::CENTER)).child((
+                Text(playhead_tc)
+                    .size(theme().typography.title_small)
                     .color(th.primary)
-                    .single_line()
-            } else {
-                empty_overlay()
-            },
-            if offline_count > 0 {
-                Text(format!("{offline_count} media offline"))
-                    .size(theme().typography.label_small)
-                    .color(th.error)
-                    .single_line()
-            } else {
-                empty_overlay()
-            },
-            Box(Modifier::new()
-                .height(Dp(36.0))
-                .padding_values(PaddingValues {
-                    left: Dp(12.0),
-                    right: Dp(12.0),
-                    top: Dp(0.0),
-                    bottom: Dp(0.0),
-                })
-                .background(th.surface_container_highest)
-                .clip_rounded(Dp(10.0))
-                .align_items(AlignItems::CENTER)
-                .justify_content(repose_core::AlignContent::CENTER))
-            .child(
-                Row(Modifier::new().gap(Dp(6.0)).align_items(AlignItems::CENTER)).child((
-                    Text(playhead_tc)
-                        .size(theme().typography.title_small)
-                        .color(th.primary)
-                        .single_line(),
-                    Text("/")
-                        .size(theme().typography.body_medium)
-                        .color(th.on_surface_variant),
-                    Text(total_tc)
-                        .size(theme().typography.title_small)
-                        .color(th.on_surface)
-                        .single_line(),
-                )),
-            ),
-        ]),
-    ))
+                    .single_line(),
+                Text("/")
+                    .size(theme().typography.body_medium)
+                    .color(th.on_surface_variant),
+                Text(total_tc)
+                    .size(theme().typography.title_small)
+                    .color(th.on_surface)
+                    .single_line(),
+            )),
+        ),
+    ]),))
 }
 
 /// In-app unsaved-changes dialog (M3), driven by staged [`DiscardPending`].
@@ -894,6 +911,7 @@ fn show_error_snackbar(store: &Store) {
         controller.show(SnackbarRequest {
             message,
             action: None,
+            on_finished: None,
             duration_ms: 4000,
             builder: Rc::new(move |dismissing| {
                 Snackbar(
@@ -921,11 +939,7 @@ fn timecode_from_us(us: i64) -> String {
 }
 
 fn unless(cond: bool, view: View) -> View {
-    if cond {
-        empty_overlay()
-    } else {
-        view
-    }
+    if cond { empty_overlay() } else { view }
 }
 
 fn empty_overlay() -> View {
@@ -972,7 +986,8 @@ fn loading_overlay(store: Rc<Store>) -> View {
     Box(Modifier::new()
         .fill_max_size()
         .absolute()
-        .offset(Some(Dp(0.0)), Some(Dp(0.0)), None, None)
+        .offset_left(Dp(0.0))
+        .offset_top(Dp(0.0))
         .background(Color(0, 0, 0, 140))
         .z_index(200.0))
     .child(

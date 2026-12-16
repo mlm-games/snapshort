@@ -98,10 +98,9 @@ fn run_save<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
             .ok_or(EngineError::NoProject)?;
         let assets = s.services().project.list_assets().await;
         let markers = s.markers().clone();
-        let snapshot =
-            snapshort_usecases::ProjectSnapshot::new(project, assets, markers);
-        let bytes = serde_json::to_vec_pretty(&snapshot)
-            .map_err(|e| EngineError::Other(e.to_string()))?;
+        let snapshot = snapshort_usecases::ProjectSnapshot::new(project, assets, markers);
+        let bytes =
+            serde_json::to_vec_pretty(&snapshot).map_err(|e| EngineError::Other(e.to_string()))?;
         let dir = s.templates_dir();
         std::fs::create_dir_all(&dir).map_err(|e| EngineError::Other(e.to_string()))?;
         std::fs::write(template_path(s, &name), bytes)

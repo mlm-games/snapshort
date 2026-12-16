@@ -280,11 +280,8 @@ fn elements(store: &Store, prefix: Option<&str>) -> Value {
     if let Some(timeline) = store.state.timeline.get() {
         // Rects are in window points, the same space `ui.click`/`ui.drag`
         // take, so a client can click a rect's corner directly.
-        let origin = (*store
-            .state
-            .panel_origin
-            .borrow())
-        .unwrap_or(repose_core::Vec2 { x: 0.0, y: 0.0 });
+        let origin =
+            (*store.state.panel_origin.borrow()).unwrap_or(repose_core::Vec2 { x: 0.0, y: 0.0 });
         let (scroll_x, scroll_y) = *store.state.timeline_scroll.borrow();
         let scale = geometry::TimelineScale::new(store.state.timeline_zoom.get());
         let content_left = origin.x + geometry::TRACK_HEADER_WIDTH - scroll_x;
@@ -336,11 +333,8 @@ fn elements(store: &Store, prefix: Option<&str>) -> Value {
 /// track).
 fn timeline_hit(store: &Store, x: f64, y: f64) -> Option<(usize, Timestamp)> {
     let scale = geometry::TimelineScale::new(store.state.timeline_zoom.get());
-    let origin = (*store
-        .state
-        .panel_origin
-        .borrow())
-    .unwrap_or(repose_core::Vec2 { x: 0.0, y: 0.0 });
+    let origin =
+        (*store.state.panel_origin.borrow()).unwrap_or(repose_core::Vec2 { x: 0.0, y: 0.0 });
     let (scroll_x, scroll_y) = *store.state.timeline_scroll.borrow();
     let x = x as f32;
     let y = y as f32;
@@ -352,8 +346,7 @@ fn timeline_hit(store: &Store, x: f64, y: f64) -> Option<(usize, Timestamp)> {
     if body_y < geometry::RULER_HEIGHT {
         return Some((usize::MAX, Timestamp::from_micros(us)));
     }
-    let index = ((body_y - geometry::RULER_HEIGHT + scroll_y).max(0.0)
-        / geometry::TRACK_HEIGHT)
+    let index = ((body_y - geometry::RULER_HEIGHT + scroll_y).max(0.0) / geometry::TRACK_HEIGHT)
         .floor() as usize;
     Some((index, Timestamp::from_micros(us)))
 }
@@ -390,9 +383,7 @@ fn resolve_target(store: &Store, value: Option<&Value>) -> Option<Value> {
     let track = timeline
         .as_ref()
         .and_then(|timeline| timeline.tracks.get(index));
-    let clip = track
-        .and_then(|track| track.clip_at(at))
-        .map(|c| c.id);
+    let clip = track.and_then(|track| track.clip_at(at)).map(|c| c.id);
     Some(json!({
         "kind": "point",
         "x": x,

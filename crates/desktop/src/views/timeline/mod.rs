@@ -14,16 +14,16 @@ use geometry::{
     timeline_width,
 };
 use menus::{add_track_menu_items, clip_menu_items, popover_view, track_menu_items};
-use miniter_domain::{Clip, ClipId, ClipKind, Timestamp, Track, TrackKind, TrackId};
+use miniter_domain::{Clip, ClipId, ClipKind, Timestamp, Track, TrackId, TrackKind};
 use repose_core::prelude::theme;
-use repose_core::{Modifier, Vec2, View};
 use repose_core::{Dp, Px, Sp};
+use repose_core::{Modifier, Vec2, View};
 use repose_material::Icon;
 use repose_ui::scroll::{
-    remember_scroll_state, remember_scroll_state_xy, ScrollArea, ScrollAreaXY,
+    ScrollArea, ScrollAreaXY, remember_scroll_state, remember_scroll_state_xy,
 };
 use repose_ui::{Box, Column, Row, Text, TextStyle, ViewExt, ZStack};
-use snapshort_ui_core::{colors, Icons};
+use snapshort_ui_core::{Icons, colors};
 use std::rc::Rc;
 
 /// Single source of truth for whether a clip can be split at the playhead.
@@ -68,12 +68,7 @@ pub fn next_track_name(timeline: &miniter_domain::Timeline, kind: TrackKind) -> 
         TrackKind::Subtitle => "S",
         _ => "V",
     };
-    let count = timeline
-        .tracks
-        .iter()
-        .filter(|t| t.kind == kind)
-        .count()
-        + 1;
+    let count = timeline.tracks.iter().filter(|t| t.kind == kind).count() + 1;
     format!("{prefix}{count}")
 }
 
@@ -127,7 +122,8 @@ pub fn timeline_panel(store: Rc<Store>) -> View {
     let store_for_origin = store.clone();
     let origin_box = Box(Modifier::new()
         .absolute()
-        .offset(Some(Dp(0.0)), Some(Dp(0.0)), None, None)
+        .offset_left(Dp(0.0))
+        .offset_top(Dp(0.0))
         .width(Dp(1.0))
         .height(Dp(1.0))
         .on_globally_positioned(move |rect| {
@@ -196,7 +192,9 @@ pub fn timeline_panel(store: Rc<Store>) -> View {
         .border(Dp(1.0), colors::BORDER, Dp(0.0))));
 
     let header_pane = ScrollArea(
-        Modifier::new().width(Dp(TRACK_HEADER_WIDTH)).fill_max_height(),
+        Modifier::new()
+            .width(Dp(TRACK_HEADER_WIDTH))
+            .fill_max_height(),
         header_scroll,
         Column(Modifier::new().width(Dp(TRACK_HEADER_WIDTH))).child(header_views),
     );
@@ -211,12 +209,14 @@ pub fn timeline_panel(store: Rc<Store>) -> View {
     let ruler = ruler::ruler_row(store.clone(), body_scroll.clone(), scale, panel_origin);
 
     let store_for_vp = store.clone();
-    let body_stack = ZStack(Modifier::new()
-        .fill_max_size()
-        .flex_grow(1.0)
-        .on_globally_positioned(move |rect| {
-            *store_for_vp.state.timeline_viewport_dp.borrow_mut() = rect.w;
-        }))
+    let body_stack = ZStack(
+        Modifier::new()
+            .fill_max_size()
+            .flex_grow(1.0)
+            .on_globally_positioned(move |rect| {
+                *store_for_vp.state.timeline_viewport_dp.borrow_mut() = rect.w;
+            }),
+    )
     .child((
         body_pane,
         playhead_overlay(store.clone(), scale, scroll_x),
@@ -265,19 +265,20 @@ pub fn timeline_panel(store: Rc<Store>) -> View {
         }
     }
 
-    Column(Modifier::new().fill_max_size()).child((
-        ZStack(Modifier::new().fill_max_size()).child((
+    Column(Modifier::new().fill_max_size()).child((ZStack(Modifier::new().fill_max_size()).child(
+        (
             main,
             origin_box,
             // Menus float above content; empty menus are 1×1 anchors.
             Box(Modifier::new()
                 .fill_max_size()
                 .absolute()
-                .offset(Some(Dp(0.0)), Some(Dp(0.0)), None, None)
+                .offset_left(Dp(0.0))
+                .offset_top(Dp(0.0))
                 .hit_passthrough())
             .child(Column(Modifier::new().fill_max_size()).child(overlays)),
-        )),
-    ))
+        ),
+    ),))
 }
 
 /// Full-height playhead line drawn over the body pane (lanes only), in the
@@ -291,7 +292,8 @@ fn playhead_overlay(store: Rc<Store>, scale: TimelineScale, scroll_dp: f32) -> V
             .width(Dp(2.0))
             .fill_max_height()
             .absolute()
-            .offset(Some(Dp(playhead_x - 1.0)), Some(Dp(0.0)), None, None)
+            .offset_left(Dp(playhead_x - 1.0))
+            .offset_top(Dp(0.0))
             .z_index(90.0)
             .hit_passthrough(),
         move |scope: &mut repose_canvas::DrawScope| {
@@ -319,7 +321,10 @@ fn axis_overlay(store: Rc<Store>, scale: TimelineScale, scroll_dp: f32) -> View 
         .get()
         .filter(|_| store.state.preview_axis.get());
     let Some(axis_us) = axis_us else {
-        return Box(Modifier::new().width(Dp(1.0)).height(Dp(1.0)).hit_passthrough());
+        return Box(Modifier::new()
+            .width(Dp(1.0))
+            .height(Dp(1.0))
+            .hit_passthrough());
     };
     let x = scale.us_to_x(axis_us) - scroll_dp;
     Box(Modifier::new()
@@ -327,7 +332,8 @@ fn axis_overlay(store: Rc<Store>, scale: TimelineScale, scroll_dp: f32) -> View 
         .fill_max_height()
         .background(colors::ACCENT_CYAN)
         .absolute()
-        .offset(Some(Dp(x - 1.0)), Some(Dp(0.0)), None, None)
+        .offset_left(Dp(x - 1.0))
+        .offset_top(Dp(0.0))
         .z_index(88.0)
         .hit_passthrough())
 }
@@ -336,7 +342,10 @@ fn axis_overlay(store: Rc<Store>, scale: TimelineScale, scroll_dp: f32) -> View 
 /// the same points space as the playhead overlay.
 fn snap_guide_overlay(store: Rc<Store>, scale: TimelineScale, scroll_dp: f32) -> View {
     let Some(guide_us) = store.state.timeline_snap_indicator.get() else {
-        return Box(Modifier::new().width(Dp(1.0)).height(Dp(1.0)).hit_passthrough());
+        return Box(Modifier::new()
+            .width(Dp(1.0))
+            .height(Dp(1.0))
+            .hit_passthrough());
     };
 
     let x = scale.us_to_x(guide_us.0) - scroll_dp;
@@ -346,7 +355,8 @@ fn snap_guide_overlay(store: Rc<Store>, scale: TimelineScale, scroll_dp: f32) ->
             .width(Dp(1.0))
             .fill_max_height()
             .absolute()
-            .offset(Some(Dp(x)), Some(Dp(0.0)), None, None)
+            .offset_left(Dp(x))
+            .offset_top(Dp(0.0))
             .z_index(85.0)
             .hit_passthrough(),
         move |scope: &mut repose_canvas::DrawScope| {
@@ -390,11 +400,13 @@ fn meter_pane(store: Rc<Store>) -> View {
     } else {
         format!("{:.0} dB", peak_db(left.max(right)))
     };
-    Column(Modifier::new()
-        .width(Dp(64.0))
-        .fill_max_height()
-        .background(colors::BG_PANEL)
-        .border(Dp(1.0), colors::BORDER, Dp(0.0)))
+    Column(
+        Modifier::new()
+            .width(Dp(64.0))
+            .fill_max_height()
+            .background(colors::BG_PANEL)
+            .border(Dp(1.0), colors::BORDER, Dp(0.0)),
+    )
     .child((
         repose_canvas::Canvas(
             Modifier::new().fill_max_width().flex_grow(1.0),
@@ -483,12 +495,16 @@ fn empty_state(message: &str) -> View {
         .align_items(repose_core::AlignItems::CENTER)
         .justify_content(repose_core::AlignContent::CENTER))
     .child(
-        Column(Modifier::new()
-            .align_items(repose_core::AlignItems::CENTER)
-            .gap(Dp(8.0))
-            .padding(Dp(24.0)))
+        Column(
+            Modifier::new()
+                .align_items(repose_core::AlignItems::CENTER)
+                .gap(Dp(8.0))
+                .padding(Dp(24.0)),
+        )
         .child((
-            Icon(Icons::movie).size(Sp(28.0)).color(th.on_surface_variant),
+            Icon(Icons::movie)
+                .size(Sp(28.0))
+                .color(th.on_surface_variant),
             Text(message).size(Sp(13.0)).color(th.on_surface),
             Text("Create or open a project to edit.")
                 .size(Sp(11.0))

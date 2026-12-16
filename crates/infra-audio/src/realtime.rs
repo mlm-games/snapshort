@@ -9,12 +9,12 @@
 //! `AudioContext.currentTime`, which is the same master-clock contract.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 
 use miniter_audio::mix::{MixConfig, RealtimeMixer};
-use miniter_domain::time::Timestamp;
 use miniter_domain::Project;
+use miniter_domain::time::Timestamp;
 
 fn micros_to_frames(micros: i64, sample_rate: u32) -> i64 {
     if sample_rate == 0 || micros <= 0 {
@@ -196,9 +196,7 @@ mod desktop {
         if n < data.len() {
             data[n..].fill(0.0);
         }
-        shared
-            .consumed
-            .fetch_add(frames as u64, Ordering::Relaxed);
+        shared.consumed.fetch_add(frames as u64, Ordering::Relaxed);
     }
 }
 
@@ -209,8 +207,8 @@ pub use desktop::AudioEngine;
 mod wasm_engine {
     use super::*;
     use std::sync::Mutex;
-    use wasm_bindgen::closure::Closure;
     use wasm_bindgen::JsCast;
+    use wasm_bindgen::closure::Closure;
     use web_sys::{AudioBufferSourceNode, AudioContext};
 
     const SCHEDULE_AHEAD_SECS: f64 = 0.35;
@@ -289,8 +287,7 @@ mod wasm_engine {
                 next_time = now + 0.05;
                 let anchor = shared.anchor_frame.load(Ordering::Relaxed);
                 let anchor_time = bits_f64(shared.anchor_time.load(Ordering::Relaxed));
-                let frame_next = anchor
-                    + ((next_time - anchor_time) * shared.rate as f64) as i64;
+                let frame_next = anchor + ((next_time - anchor_time) * shared.rate as f64) as i64;
                 shared.anchor_frame.store(frame_next, Ordering::Relaxed);
                 shared
                     .anchor_time
@@ -322,17 +319,17 @@ mod wasm_engine {
             };
             src.set_buffer(Some(&buffer));
             let node: &web_sys::AudioNode = src.unchecked_ref();
-            if node.connect_with_audio_node(&shared.ctx.destination()).is_err() {
+            if node
+                .connect_with_audio_node(&shared.ctx.destination())
+                .is_err()
+            {
                 break;
             }
             if src.start_with_when(next_time).is_err() {
                 break;
             }
             if let Ok(mut sources) = shared.sources.lock() {
-                sources.push((
-                    next_time + CHUNK_FRAMES as f64 / shared.rate as f64,
-                    src,
-                ));
+                sources.push((next_time + CHUNK_FRAMES as f64 / shared.rate as f64, src));
             }
             shared
                 .next_frame
@@ -389,8 +386,7 @@ mod wasm_engine {
                     schedule_ahead(&shared);
                 }
             }) as Box<dyn FnMut()>);
-            let window =
-                web_sys::window().ok_or_else(|| "no window".to_string())?;
+            let window = web_sys::window().ok_or_else(|| "no window".to_string())?;
             let interval_id = window
                 .set_interval_with_callback_and_timeout_and_arguments_0(
                     closure.as_ref().unchecked_ref(),
@@ -417,10 +413,7 @@ mod wasm_engine {
         }
 
         pub fn position(&self) -> Timestamp {
-            Timestamp::from_micros(frames_to_micros(
-                self.position_frame(),
-                self.shared.rate,
-            ))
+            Timestamp::from_micros(frames_to_micros(self.position_frame(), self.shared.rate))
         }
 
         /// Stereo peaks rendered since the last call (resets trackers).
@@ -437,7 +430,9 @@ mod wasm_engine {
             self.shared
                 .anchor_time
                 .store(f64_bits(now + 0.05), Ordering::Relaxed);
-            self.shared.next_frame.store(frame.max(0) as u64, Ordering::Relaxed);
+            self.shared
+                .next_frame
+                .store(frame.max(0) as u64, Ordering::Relaxed);
             self.shared
                 .next_time
                 .store(f64_bits(now + 0.05), Ordering::Relaxed);
@@ -457,7 +452,9 @@ mod wasm_engine {
             self.shared
                 .anchor_time
                 .store(f64_bits(now + 0.05), Ordering::Relaxed);
-            self.shared.next_frame.store(frame.max(0) as u64, Ordering::Relaxed);
+            self.shared
+                .next_frame
+                .store(frame.max(0) as u64, Ordering::Relaxed);
             self.shared
                 .next_time
                 .store(f64_bits(now + 0.05), Ordering::Relaxed);

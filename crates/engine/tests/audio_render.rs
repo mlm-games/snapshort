@@ -30,9 +30,9 @@ fn write_tone(path: &std::path::Path) {
     let frames = sample_rate * 4;
     let mut bytes = Vec::new();
     for i in 0..frames {
-        let value =
-            (6000.0 * (2.0 * std::f64::consts::PI * 440.0 * i as f64 / sample_rate as f64).sin())
-                as i16;
+        let value = (6000.0
+            * (2.0 * std::f64::consts::PI * 440.0 * i as f64 / sample_rate as f64).sin())
+            as i16;
         bytes.extend_from_slice(&value.to_le_bytes());
     }
     let mut wav = Vec::new();
@@ -98,7 +98,8 @@ async fn an_mp3_path_writes_the_mp3_the_extension_promised() {
         bytes.len()
     );
     assert!(
-        bytes.starts_with(b"ID3") || bytes.len() >= 4 && bytes[0] == 0xFF && bytes[1] & 0xE0 == 0xE0,
+        bytes.starts_with(b"ID3")
+            || bytes.len() >= 4 && bytes[0] == 0xFF && bytes[1] & 0xE0 == 0xE0,
         "the file is an MP3, not something else"
     );
 }

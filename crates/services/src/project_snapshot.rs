@@ -1,7 +1,9 @@
-use snapshort_usecases::{AppError, AppResult, ProjectSnapshot, StrippedSummary, parse_snapshot_bytes};
 use game_utils::save_store::SaveStore;
 use game_utils::storage::{FsStorage, Storage};
 use serde::{Deserialize, Serialize};
+use snapshort_usecases::{
+    AppError, AppResult, ProjectSnapshot, StrippedSummary, parse_snapshot_bytes,
+};
 use std::path::{Path, PathBuf};
 
 /// Crash-recovery autosave: a single shadow copy of the open project under
@@ -166,7 +168,9 @@ pub fn read_snapshot_report(path: &Path) -> AppResult<(ProjectSnapshot, Stripped
                 miniter_domain::ClipKind::Audio(audio) => &mut audio.source_path,
                 _ => continue,
             };
-            *source = restore_asset_path(path, Path::new(source.as_str())).display().to_string();
+            *source = restore_asset_path(path, Path::new(source.as_str()))
+                .display()
+                .to_string();
         }
     }
 
@@ -189,7 +193,9 @@ pub fn write_snapshot(path: &Path, snapshot: &ProjectSnapshot) -> AppResult<()> 
                 miniter_domain::ClipKind::Audio(audio) => &mut audio.source_path,
                 _ => continue,
             };
-            *source = relativize_path(path, Path::new(source.as_str())).display().to_string();
+            *source = relativize_path(path, Path::new(source.as_str()))
+                .display()
+                .to_string();
         }
     }
 

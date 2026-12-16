@@ -147,7 +147,10 @@ pub enum CompletedPicker {
     },
     ExportPath(std::path::PathBuf),
     /// Run `command` with the picked output path.
-    ExportCommandPath { command: String, path: std::path::PathBuf },
+    ExportCommandPath {
+        command: String,
+        path: std::path::PathBuf,
+    },
     /// Import the timeline document at this path.
     ImportTimelinePath(std::path::PathBuf),
     /// A caption file to add as a subtitle track clip.
@@ -447,9 +450,9 @@ pub fn poll_active(picker: &mut ActivePicker) -> Option<CompletedPicker> {
                     {
                         match list.first().and_then(file_path) {
                             Some(path) => CompletedPicker::ImportTimelinePath(path),
-                            None => CompletedPicker::Failed(
-                                "Could not read that file's path".into(),
-                            ),
+                            None => {
+                                CompletedPicker::Failed("Could not read that file's path".into())
+                            }
                         }
                     }
                 }
@@ -464,23 +467,19 @@ pub fn poll_active(picker: &mut ActivePicker) -> Option<CompletedPicker> {
                     #[cfg(target_arch = "wasm32")]
                     {
                         match file_bytes(&f) {
-                            Some(data) => CompletedPicker::ImportBytes(vec![(
-                                f.name().to_string(),
-                                data,
-                            )]),
-                            None => CompletedPicker::Failed(format!(
-                                "Could not read {}",
-                                f.name()
-                            )),
+                            Some(data) => {
+                                CompletedPicker::ImportBytes(vec![(f.name().to_string(), data)])
+                            }
+                            None => CompletedPicker::Failed(format!("Could not read {}", f.name())),
                         }
                     }
                     #[cfg(not(target_arch = "wasm32"))]
                     {
                         match file_path(&f) {
                             Some(path) => CompletedPicker::SubtitleFilePath(path),
-                            None => CompletedPicker::Failed(
-                                "Could not read that file's path".into(),
-                            ),
+                            None => {
+                                CompletedPicker::Failed("Could not read that file's path".into())
+                            }
                         }
                     }
                 }

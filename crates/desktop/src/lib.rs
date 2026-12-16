@@ -12,10 +12,10 @@ pub mod views;
 
 #[cfg(not(target_arch = "wasm32"))]
 mod backend;
-#[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
-mod voice_model;
 #[cfg(target_arch = "wasm32")]
 mod backend_wasm;
+#[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
+mod voice_model;
 #[cfg(target_arch = "wasm32")]
 mod wasm_persist;
 

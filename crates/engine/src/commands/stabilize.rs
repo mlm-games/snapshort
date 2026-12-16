@@ -39,9 +39,7 @@ fn run_stabilize<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
         let (source_path, existing_smoothness, existing_idx) = match &clip.kind {
             miniter_domain::ClipKind::Video(v) => {
                 let smoothness = v.filters.iter().find_map(|e| match &e.filter {
-                    miniter_domain::VideoFilter::Stabilize { smoothness, .. } => {
-                        Some(*smoothness)
-                    }
+                    miniter_domain::VideoFilter::Stabilize { smoothness, .. } => Some(*smoothness),
                     _ => None,
                 });
                 let idx = v.filters.iter().position(|e| {
@@ -270,7 +268,11 @@ fn estimate_shift(a: &[f32], b: &[f32], w: usize, h: usize) -> (f64, f64) {
         let (ar, ai) = fa[i];
         let (re, im) = (br * ar + bi * ai, bi * ar - br * ai);
         let mag = (re * re + im * im).sqrt();
-        cross[i] = if mag > 1e-12 { (re / mag, im / mag) } else { (0.0, 0.0) };
+        cross[i] = if mag > 1e-12 {
+            (re / mag, im / mag)
+        } else {
+            (0.0, 0.0)
+        };
     }
     fft2(&mut cross, fw, fh, true);
     // Restrict the peak to plausible inter-frame motion (+-1/6 frame):

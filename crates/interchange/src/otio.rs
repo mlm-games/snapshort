@@ -744,6 +744,9 @@ mod tests {
         let back = import_otio(&doc).expect("import");
         assert_eq!(back.tracks.len(), 1);
         assert_eq!(back.tracks[0].clips.len(), 1);
-        assert_eq!(back.tracks[0].clips[0].timeline_duration.as_micros(), 2_000_000);
+        assert_eq!(
+            back.tracks[0].clips[0].timeline_duration.as_micros(),
+            2_000_000
+        );
     }
 }

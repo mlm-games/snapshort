@@ -1,6 +1,12 @@
 //! Panel definitions for the docking system
 
 use crate::state::Store;
+use miniter_domain::filter::{AudioFilter, EqPreset, ReverbPreset, VideoEffect, VideoFilter};
+use miniter_domain::{
+    AudioClip, BlurKind, Clip, ClipId, ClipKind, MediaDuration, ShapeKind, ShapeStyle,
+    TextAlignment, TextStyle as DomainTextStyle, Timestamp, Transition, TransitionKind, VideoClip,
+};
+use miniter_usecases::EditCommand;
 use repose_core::prelude::theme;
 use repose_core::{Color, Modifier, View, remember_with_key};
 use repose_core::{Dp, Sp};
@@ -13,15 +19,8 @@ use repose_ui::{
     BasicTextField, Box, Column, FlowRow, Image, ImageExt, Row, Text, TextFieldConfig,
     TextFieldState, TextStyle, ViewExt, ZStack,
 };
-use miniter_domain::filter::{AudioFilter, EqPreset, ReverbPreset, VideoEffect, VideoFilter};
-use miniter_domain::{
-    AudioClip, BlurKind, Clip, ClipId, ClipKind, MediaDuration, TextAlignment,
-    ShapeKind, ShapeStyle, TextStyle as DomainTextStyle, Timestamp, Transition, TransitionKind,
-    VideoClip,
-};
-use miniter_usecases::EditCommand;
+use snapshort_ui_core::{Icons, colors};
 use snapshort_usecases::{OutputFormat, QualityPreset};
-use snapshort_ui_core::{colors, Icons};
 
 use super::chrome::{EmptyState, PanelSurface};
 use snapshort_usecases::{PlaybackCommand, PreviewCommand, RenderCommand};
@@ -426,7 +425,10 @@ fn program_monitor_content(store: Rc<Store>) -> View {
     // Only re-request a frame when the displayed position actually moved,
     // instead of spamming the decoder on every render.
     if store.state.last_requested_preview_us.get() != Some(effective_us) {
-        store.state.last_requested_preview_us.set(Some(effective_us));
+        store
+            .state
+            .last_requested_preview_us
+            .set(Some(effective_us));
         store.dispatch_preview(PreviewCommand::RequestFrame {
             timestamp: Timestamp(effective_us),
         });
@@ -485,14 +487,13 @@ fn program_monitor_content(store: Rc<Store>) -> View {
         _ => None,
     });
     let pill = |text: String, left_side: bool| {
-        Box(Modifier::new()
-            .absolute()
-            .offset(
-                if left_side { Some(Dp(10.0)) } else { None },
-                Some(Dp(10.0)),
-                if left_side { None } else { Some(Dp(10.0)) },
-                None,
-            )
+        let mut m = Modifier::new().absolute().offset_top(Dp(10.0));
+        m = if left_side {
+            m.offset_left(Dp(10.0))
+        } else {
+            m.offset_right(Dp(10.0))
+        };
+        Box(m
             .background(th.surface_container_highest.with_alpha(210))
             .clip_rounded(Dp(999.0))
             .padding_values(repose_core::PaddingValues {
@@ -602,52 +603,50 @@ fn program_monitor_content(store: Rc<Store>) -> View {
                 .clip_rounded(Dp(12.0))
                 .align_items(repose_core::AlignItems::CENTER)
                 .justify_content(repose_core::AlignContent::CENTER))
-            .child(ZStack(Modifier::new().fill_max_size()).child((if preview_has_frame {
-                Image(
-                    Modifier::new().fill_max_size(),
-                    preview_handle,
-                )
-                .image_fit(repose_core::ImageFit::Contain)
-            } else {
-                Column(
-                    Modifier::new()
-                        .fill_max_size()
-                        .padding(Dp(10.0))
-                        .align_items(repose_core::AlignItems::CENTER)
-                        .justify_content(repose_core::AlignContent::CENTER)
-                        .gap(Dp(4.0)),
-                )
-                .child((
-                    Icon(Icons::visibility_off)
-                        .size(Sp(22.0))
-                        .color(th.on_surface_variant.with_alpha(140)),
-                    Text("No preview yet")
-                        .size(th.typography.title_small)
-                        .color(th.on_surface_variant),
-                    Text(if has_clips {
-                        "Import this project's media in this browser, then move the playhead."
-                    } else {
-                        "Add a clip to the timeline to see it here."
-                    })
-                    .size(th.typography.body_small)
-                    .color(th.on_surface_variant.with_alpha(160))
-                    .single_line()
-                    .overflow_ellipsize()
-                    .text_align(repose_core::text::TextAlign::Center),
-                ))
-            },
-            speed_pill.map(|t| pill(t, true)).unwrap_or_else(|| {
-                Box(Modifier::new()
-                    .width(Dp(0.0))
-                    .height(Dp(0.0))
-                    .hit_passthrough())
-            }),
-            filters_pill.map(|t| pill(t, false)).unwrap_or_else(|| {
-                Box(Modifier::new()
-                    .width(Dp(0.0))
-                    .height(Dp(0.0))
-                    .hit_passthrough())
-            }),
+            .child(ZStack(Modifier::new().fill_max_size()).child((
+                if preview_has_frame {
+                    Image(Modifier::new().fill_max_size(), preview_handle)
+                        .image_fit(repose_core::ImageFit::Contain)
+                } else {
+                    Column(
+                        Modifier::new()
+                            .fill_max_size()
+                            .padding(Dp(10.0))
+                            .align_items(repose_core::AlignItems::CENTER)
+                            .justify_content(repose_core::AlignContent::CENTER)
+                            .gap(Dp(4.0)),
+                    )
+                    .child((
+                        Icon(Icons::visibility_off)
+                            .size(Sp(22.0))
+                            .color(th.on_surface_variant.with_alpha(140)),
+                        Text("No preview yet")
+                            .size(th.typography.title_small)
+                            .color(th.on_surface_variant),
+                        Text(if has_clips {
+                            "Import this project's media in this browser, then move the playhead."
+                        } else {
+                            "Add a clip to the timeline to see it here."
+                        })
+                        .size(th.typography.body_small)
+                        .color(th.on_surface_variant.with_alpha(160))
+                        .single_line()
+                        .overflow_ellipsize()
+                        .text_align(repose_core::text::TextAlign::Center),
+                    ))
+                },
+                speed_pill.map(|t| pill(t, true)).unwrap_or_else(|| {
+                    Box(Modifier::new()
+                        .width(Dp(0.0))
+                        .height(Dp(0.0))
+                        .hit_passthrough())
+                }),
+                filters_pill.map(|t| pill(t, false)).unwrap_or_else(|| {
+                    Box(Modifier::new()
+                        .width(Dp(0.0))
+                        .height(Dp(0.0))
+                        .hit_passthrough())
+                }),
             ))),
             scrub_row,
             v_spacer(8.0),
@@ -697,7 +696,11 @@ fn program_monitor_content(store: Rc<Store>) -> View {
                 timestamp: Timestamp(0),
             },
         )),
-        hide_if_narrow(playback_seek_rel(store.clone(), Icons::fast_rewind, -1_000_000)),
+        hide_if_narrow(playback_seek_rel(
+            store.clone(),
+            Icons::fast_rewind,
+            -1_000_000,
+        )),
         // Primary transport: Play when stopped/paused, Pause when playing
         if is_playing {
             material3::FilledIconButton(
@@ -737,7 +740,11 @@ fn program_monitor_content(store: Rc<Store>) -> View {
             )
         },
         playback_button(store.clone(), Icons::stop, PlaybackCommand::Stop),
-        hide_if_narrow(playback_seek_rel(store.clone(), Icons::fast_forward, 1_000_000)),
+        hide_if_narrow(playback_seek_rel(
+            store.clone(),
+            Icons::fast_forward,
+            1_000_000,
+        )),
     ]);
 
     PanelSurface(Column(Modifier::new().fill_max_size()).child((toolbar, preview, controls)))
@@ -831,16 +838,14 @@ fn trim_monitor_content(store: Rc<Store>) -> View {
             }
             if store.state.timeline_linkage.get() {
                 let twin_of = |clip_id: ClipId| {
-                    super::timeline::geometry::linked_twin(&timeline, clip_id)
-                        .and_then(|id| {
-                            timeline
-                                .tracks
-                                .iter()
-                                .find_map(|t| t.clip_by_id(id).map(|c| c.id))
-                        })
+                    super::timeline::geometry::linked_twin(&timeline, clip_id).and_then(|id| {
+                        timeline
+                            .tracks
+                            .iter()
+                            .find_map(|t| t.clip_by_id(id).map(|c| c.id))
+                    })
                 };
-                if let (Some(twin_left), Some(twin_right)) =
-                    (twin_of(left.id), twin_of(right.id))
+                if let (Some(twin_left), Some(twin_right)) = (twin_of(left.id), twin_of(right.id))
                     && let Some(mut pair) = super::timeline::geometry::roll_commands(
                         &timeline,
                         twin_left,
@@ -861,14 +866,13 @@ fn trim_monitor_content(store: Rc<Store>) -> View {
                 side(left_handle, left_label),
                 side(right_handle, right_label),
             )),
-            Text(format!(
-                "Edit at {} on {}",
-                format_us(boundary),
-                track_name
-            ))
-            .size(th.typography.label_medium)
-            .color(th.on_surface),
-            Row(Modifier::new().fill_max_width().justify_content(repose_core::AlignContent::END)).child((
+            Text(format!("Edit at {} on {}", format_us(boundary), track_name))
+                .size(th.typography.label_medium)
+                .color(th.on_surface),
+            Row(Modifier::new()
+                .fill_max_width()
+                .justify_content(repose_core::AlignContent::END))
+            .child((
                 material3::TextButton(
                     Modifier::new(),
                     move || store_prev.seek_trim_edit(false),
@@ -894,7 +898,10 @@ fn trim_monitor_content(store: Rc<Store>) -> View {
                     || Text("Roll +1f").size(th.typography.label_large),
                 ),
             )),
-            Row(Modifier::new().fill_max_width().justify_content(repose_core::AlignContent::END)).child((
+            Row(Modifier::new()
+                .fill_max_width()
+                .justify_content(repose_core::AlignContent::END))
+            .child((
                 material3::TextButton(
                     Modifier::new(),
                     move || store_ext_prev.extend_edit_to_playhead(false),
@@ -997,10 +1004,7 @@ pub fn insert_source_range(store: &Store, overwrite: bool) {
     let playhead = store.state.playhead.get().0;
     match clip_from_asset_range(&asset, playhead, in_us, out_us) {
         Some(clip) => store.insert_overwrite_clip(clip, overwrite),
-        None => store
-            .state
-            .status_msg
-            .set("Source range is empty".into()),
+        None => store.state.status_msg.set("Source range is empty".into()),
     }
 }
 
@@ -1099,11 +1103,8 @@ fn source_monitor_content(store: Rc<Store>) -> View {
                     .align_items(repose_core::AlignItems::CENTER)
                     .justify_content(repose_core::AlignContent::CENTER))
                 .child(
-                    Image(
-                        Modifier::new().fill_max_size(),
-                        handle,
-                    )
-                    .image_fit(repose_core::ImageFit::Contain),
+                    Image(Modifier::new().fill_max_size(), handle)
+                        .image_fit(repose_core::ImageFit::Contain),
                 ),
             ),
             v_spacer(8.0),
@@ -1115,9 +1116,13 @@ fn source_monitor_content(store: Rc<Store>) -> View {
                 .fill_max_width()
                 .align_items(repose_core::AlignItems::CENTER))
             .child((
-                Text(format!("{} / {}", format_us(pos_us), format_us(duration_us)))
-                    .size(th.typography.label_small)
-                    .color(th.on_surface_variant),
+                Text(format!(
+                    "{} / {}",
+                    format_us(pos_us),
+                    format_us(duration_us)
+                ))
+                .size(th.typography.label_small)
+                .color(th.on_surface_variant),
                 material3::Slider(
                     pos_sec,
                     (0.0, dur_sec.max(0.01)),
@@ -1137,7 +1142,10 @@ fn source_monitor_content(store: Rc<Store>) -> View {
             Text(format!("Source In {src_in_label} · Out {src_out_label}"))
                 .size(th.typography.label_small)
                 .color(th.on_surface_variant),
-            Row(Modifier::new().fill_max_width().justify_content(repose_core::AlignContent::END)).child((
+            Row(Modifier::new()
+                .fill_max_width()
+                .justify_content(repose_core::AlignContent::END))
+            .child((
                 material3::TextButton(
                     Modifier::new(),
                     move || store_for_marks.set_source_point(true),
@@ -1172,7 +1180,10 @@ fn source_monitor_content(store: Rc<Store>) -> View {
                     || Text("Add to timeline").size(th.typography.label_large),
                 ),
             )),
-            Row(Modifier::new().fill_max_width().justify_content(repose_core::AlignContent::END)).child((
+            Row(Modifier::new()
+                .fill_max_width()
+                .justify_content(repose_core::AlignContent::END))
+            .child((
                 material3::TextButton(
                     Modifier::new(),
                     move || insert_source_range(&store_for_insert, false),
@@ -1287,54 +1298,164 @@ fn apply_animation(store: &Store, clip: &Clip, preset: AnimPreset) {
     match preset {
         AnimPreset::FadeIn => {
             cmds.push(key("opacity", 0, 0.0, miniter_domain::Easing::EaseOut));
-            cmds.push(key("opacity", fade, base_opacity, miniter_domain::Easing::Linear));
+            cmds.push(key(
+                "opacity",
+                fade,
+                base_opacity,
+                miniter_domain::Easing::Linear,
+            ));
         }
         AnimPreset::FadeOut => {
-            cmds.push(key("opacity", dur - fade, base_opacity, miniter_domain::Easing::EaseIn));
+            cmds.push(key(
+                "opacity",
+                dur - fade,
+                base_opacity,
+                miniter_domain::Easing::EaseIn,
+            ));
             cmds.push(key("opacity", last, 0.0, miniter_domain::Easing::Linear));
         }
         AnimPreset::Crossfade => {
             cmds.push(key("opacity", 0, 0.0, miniter_domain::Easing::EaseOut));
-            cmds.push(key("opacity", fade, base_opacity, miniter_domain::Easing::Linear));
-            cmds.push(key("opacity", dur - fade, base_opacity, miniter_domain::Easing::EaseIn));
+            cmds.push(key(
+                "opacity",
+                fade,
+                base_opacity,
+                miniter_domain::Easing::Linear,
+            ));
+            cmds.push(key(
+                "opacity",
+                dur - fade,
+                base_opacity,
+                miniter_domain::Easing::EaseIn,
+            ));
             cmds.push(key("opacity", last, 0.0, miniter_domain::Easing::Linear));
         }
         AnimPreset::SlideIn => {
-            cmds.push(key("transform.translate_x", 0, base_tx - 400.0, miniter_domain::Easing::EaseOut));
-            cmds.push(key("transform.translate_x", fade, base_tx, miniter_domain::Easing::Linear));
+            cmds.push(key(
+                "transform.translate_x",
+                0,
+                base_tx - 400.0,
+                miniter_domain::Easing::EaseOut,
+            ));
+            cmds.push(key(
+                "transform.translate_x",
+                fade,
+                base_tx,
+                miniter_domain::Easing::Linear,
+            ));
             cmds.push(key("opacity", 0, 0.0, miniter_domain::Easing::EaseOut));
-            cmds.push(key("opacity", fade, base_opacity, miniter_domain::Easing::Linear));
+            cmds.push(key(
+                "opacity",
+                fade,
+                base_opacity,
+                miniter_domain::Easing::Linear,
+            ));
         }
         AnimPreset::SlideOut => {
-            cmds.push(key("transform.translate_x", dur - fade, base_tx, miniter_domain::Easing::EaseIn));
-            cmds.push(key("transform.translate_x", last, base_tx + 400.0, miniter_domain::Easing::Linear));
-            cmds.push(key("opacity", dur - fade, base_opacity, miniter_domain::Easing::EaseIn));
+            cmds.push(key(
+                "transform.translate_x",
+                dur - fade,
+                base_tx,
+                miniter_domain::Easing::EaseIn,
+            ));
+            cmds.push(key(
+                "transform.translate_x",
+                last,
+                base_tx + 400.0,
+                miniter_domain::Easing::Linear,
+            ));
+            cmds.push(key(
+                "opacity",
+                dur - fade,
+                base_opacity,
+                miniter_domain::Easing::EaseIn,
+            ));
             cmds.push(key("opacity", last, 0.0, miniter_domain::Easing::Linear));
         }
         AnimPreset::ZoomIn => {
-            cmds.push(key("transform.scale", 0, base_scale * 0.6, miniter_domain::Easing::EaseOut));
-            cmds.push(key("transform.scale", fade, base_scale, miniter_domain::Easing::Linear));
+            cmds.push(key(
+                "transform.scale",
+                0,
+                base_scale * 0.6,
+                miniter_domain::Easing::EaseOut,
+            ));
+            cmds.push(key(
+                "transform.scale",
+                fade,
+                base_scale,
+                miniter_domain::Easing::Linear,
+            ));
             cmds.push(key("opacity", 0, 0.0, miniter_domain::Easing::EaseOut));
-            cmds.push(key("opacity", fade, base_opacity, miniter_domain::Easing::Linear));
+            cmds.push(key(
+                "opacity",
+                fade,
+                base_opacity,
+                miniter_domain::Easing::Linear,
+            ));
         }
         AnimPreset::ZoomOut => {
-            cmds.push(key("transform.scale", 0, base_scale * 1.4, miniter_domain::Easing::EaseOut));
-            cmds.push(key("transform.scale", fade, base_scale, miniter_domain::Easing::Linear));
+            cmds.push(key(
+                "transform.scale",
+                0,
+                base_scale * 1.4,
+                miniter_domain::Easing::EaseOut,
+            ));
+            cmds.push(key(
+                "transform.scale",
+                fade,
+                base_scale,
+                miniter_domain::Easing::Linear,
+            ));
             cmds.push(key("opacity", 0, 0.0, miniter_domain::Easing::EaseOut));
-            cmds.push(key("opacity", fade, base_opacity, miniter_domain::Easing::Linear));
+            cmds.push(key(
+                "opacity",
+                fade,
+                base_opacity,
+                miniter_domain::Easing::Linear,
+            ));
         }
         AnimPreset::RiseUp => {
-            cmds.push(key("transform.translate_y", 0, base_ty + 160.0, miniter_domain::Easing::EaseOut));
-            cmds.push(key("transform.translate_y", fade, base_ty, miniter_domain::Easing::Linear));
+            cmds.push(key(
+                "transform.translate_y",
+                0,
+                base_ty + 160.0,
+                miniter_domain::Easing::EaseOut,
+            ));
+            cmds.push(key(
+                "transform.translate_y",
+                fade,
+                base_ty,
+                miniter_domain::Easing::Linear,
+            ));
             cmds.push(key("opacity", 0, 0.0, miniter_domain::Easing::EaseOut));
-            cmds.push(key("opacity", fade, base_opacity, miniter_domain::Easing::Linear));
+            cmds.push(key(
+                "opacity",
+                fade,
+                base_opacity,
+                miniter_domain::Easing::Linear,
+            ));
         }
         AnimPreset::DropIn => {
             let drop_dur = 600_000i64.min(dur / 2).max(1);
-            cmds.push(key("transform.translate_y", 0, base_ty - 320.0, miniter_domain::Easing::EaseIn));
-            cmds.push(key("transform.translate_y", drop_dur, base_ty, miniter_domain::Easing::Linear));
+            cmds.push(key(
+                "transform.translate_y",
+                0,
+                base_ty - 320.0,
+                miniter_domain::Easing::EaseIn,
+            ));
+            cmds.push(key(
+                "transform.translate_y",
+                drop_dur,
+                base_ty,
+                miniter_domain::Easing::Linear,
+            ));
             cmds.push(key("opacity", 0, 0.0, miniter_domain::Easing::EaseOut));
-            cmds.push(key("opacity", drop_dur, base_opacity, miniter_domain::Easing::Linear));
+            cmds.push(key(
+                "opacity",
+                drop_dur,
+                base_opacity,
+                miniter_domain::Easing::Linear,
+            ));
         }
         AnimPreset::LoopPulse => {
             let mut step = 500_000i64;
@@ -1345,11 +1466,21 @@ fn apply_animation(store: &Store, clip: &Clip, preset: AnimPreset) {
             let mut t = 0i64;
             while t < last {
                 let v = base_scale * if i % 2 == 0 { 1.0 } else { 1.08 };
-                cmds.push(key("transform.scale", t, v, miniter_domain::Easing::EaseInOut));
+                cmds.push(key(
+                    "transform.scale",
+                    t,
+                    v,
+                    miniter_domain::Easing::EaseInOut,
+                ));
                 i += 1;
                 t = i * step;
             }
-            cmds.push(key("transform.scale", last, base_scale, miniter_domain::Easing::Linear));
+            cmds.push(key(
+                "transform.scale",
+                last,
+                base_scale,
+                miniter_domain::Easing::Linear,
+            ));
         }
         AnimPreset::LoopBounce => {
             let mut step = 125_000i64;
@@ -1360,10 +1491,20 @@ fn apply_animation(store: &Store, clip: &Clip, preset: AnimPreset) {
             while t < last {
                 let phase = 2.0 * std::f32::consts::PI * (t as f32 / 1_000_000.0);
                 let v = base_ty - 24.0 * phase.sin();
-                cmds.push(key("transform.translate_y", t, v, miniter_domain::Easing::EaseInOut));
+                cmds.push(key(
+                    "transform.translate_y",
+                    t,
+                    v,
+                    miniter_domain::Easing::EaseInOut,
+                ));
                 t += step;
             }
-            cmds.push(key("transform.translate_y", last, base_ty, miniter_domain::Easing::Linear));
+            cmds.push(key(
+                "transform.translate_y",
+                last,
+                base_ty,
+                miniter_domain::Easing::Linear,
+            ));
         }
         AnimPreset::LoopSpin => {
             let mut step = 250_000i64;
@@ -1373,10 +1514,20 @@ fn apply_animation(store: &Store, clip: &Clip, preset: AnimPreset) {
             let mut t = 0i64;
             while t < last {
                 let v = base_rot + 360.0 * (t as f32 / 1_000_000.0);
-                cmds.push(key("transform.rotate", t, v, miniter_domain::Easing::Linear));
+                cmds.push(key(
+                    "transform.rotate",
+                    t,
+                    v,
+                    miniter_domain::Easing::Linear,
+                ));
                 t += step;
             }
-            cmds.push(key("transform.rotate", last, base_rot + 360.0 * (dur as f32 / 1_000_000.0), miniter_domain::Easing::Linear));
+            cmds.push(key(
+                "transform.rotate",
+                last,
+                base_rot + 360.0 * (dur as f32 / 1_000_000.0),
+                miniter_domain::Easing::Linear,
+            ));
         }
         AnimPreset::LoopWiggle => {
             let mut step = 125_000i64;
@@ -1387,10 +1538,20 @@ fn apply_animation(store: &Store, clip: &Clip, preset: AnimPreset) {
             while t < last {
                 let phase = 2.0 * std::f32::consts::PI * (t as f32 / 500_000.0);
                 let v = base_rot + 6.0 * phase.sin();
-                cmds.push(key("transform.rotate", t, v, miniter_domain::Easing::EaseInOut));
+                cmds.push(key(
+                    "transform.rotate",
+                    t,
+                    v,
+                    miniter_domain::Easing::EaseInOut,
+                ));
                 t += step;
             }
-            cmds.push(key("transform.rotate", last, base_rot, miniter_domain::Easing::Linear));
+            cmds.push(key(
+                "transform.rotate",
+                last,
+                base_rot,
+                miniter_domain::Easing::Linear,
+            ));
         }
         AnimPreset::ClearAll => {}
     }
@@ -1428,20 +1589,90 @@ fn animations_panel_content(store: Rc<Store>) -> View {
         );
     };
     let presets: &[(&str, &str, repose_material::Symbol, AnimPreset)] = &[
-        ("Fade In", "Opacity 0 to full over the first half second", Icons::visibility, AnimPreset::FadeIn),
-        ("Fade Out", "Opacity full to 0 over the last half second", Icons::visibility_off, AnimPreset::FadeOut),
-        ("Crossfade", "Fade in and out at both ends", Icons::transition, AnimPreset::Crossfade),
-        ("Slide In", "Slides in from the left over the first half second", Icons::arrow_forward, AnimPreset::SlideIn),
-        ("Slide Out", "Slides out to the right over the last half second", Icons::arrow_forward, AnimPreset::SlideOut),
-        ("Zoom In", "Scales up from 60% over the first half second", Icons::search, AnimPreset::ZoomIn),
-        ("Zoom Out", "Scales down from 140% over the first half second", Icons::visibility, AnimPreset::ZoomOut),
-        ("Rise Up", "Rises from below over the first half second", Icons::arrow_upward, AnimPreset::RiseUp),
-        ("Drop In", "Drops in from above over the first 0.6 seconds", Icons::arrow_downward, AnimPreset::DropIn),
-        ("Loop Pulse", "Scale pulses 1.00x to 1.08x every half second", Icons::burst_mode, AnimPreset::LoopPulse),
-        ("Loop Bounce", "Position bounces up and down every second", Icons::arrow_upward, AnimPreset::LoopBounce),
-        ("Loop Spin", "Rotation spins a full turn every second", Icons::sync, AnimPreset::LoopSpin),
-        ("Loop Wiggle", "Rotation wiggles ±6 degrees twice a second", Icons::transition, AnimPreset::LoopWiggle),
-        ("Clear Keyframes", "Remove all keyframes from this clip", Icons::close, AnimPreset::ClearAll),
+        (
+            "Fade In",
+            "Opacity 0 to full over the first half second",
+            Icons::visibility,
+            AnimPreset::FadeIn,
+        ),
+        (
+            "Fade Out",
+            "Opacity full to 0 over the last half second",
+            Icons::visibility_off,
+            AnimPreset::FadeOut,
+        ),
+        (
+            "Crossfade",
+            "Fade in and out at both ends",
+            Icons::transition,
+            AnimPreset::Crossfade,
+        ),
+        (
+            "Slide In",
+            "Slides in from the left over the first half second",
+            Icons::arrow_forward,
+            AnimPreset::SlideIn,
+        ),
+        (
+            "Slide Out",
+            "Slides out to the right over the last half second",
+            Icons::arrow_forward,
+            AnimPreset::SlideOut,
+        ),
+        (
+            "Zoom In",
+            "Scales up from 60% over the first half second",
+            Icons::search,
+            AnimPreset::ZoomIn,
+        ),
+        (
+            "Zoom Out",
+            "Scales down from 140% over the first half second",
+            Icons::visibility,
+            AnimPreset::ZoomOut,
+        ),
+        (
+            "Rise Up",
+            "Rises from below over the first half second",
+            Icons::arrow_upward,
+            AnimPreset::RiseUp,
+        ),
+        (
+            "Drop In",
+            "Drops in from above over the first 0.6 seconds",
+            Icons::arrow_downward,
+            AnimPreset::DropIn,
+        ),
+        (
+            "Loop Pulse",
+            "Scale pulses 1.00x to 1.08x every half second",
+            Icons::burst_mode,
+            AnimPreset::LoopPulse,
+        ),
+        (
+            "Loop Bounce",
+            "Position bounces up and down every second",
+            Icons::arrow_upward,
+            AnimPreset::LoopBounce,
+        ),
+        (
+            "Loop Spin",
+            "Rotation spins a full turn every second",
+            Icons::sync,
+            AnimPreset::LoopSpin,
+        ),
+        (
+            "Loop Wiggle",
+            "Rotation wiggles ±6 degrees twice a second",
+            Icons::transition,
+            AnimPreset::LoopWiggle,
+        ),
+        (
+            "Clear Keyframes",
+            "Remove all keyframes from this clip",
+            Icons::close,
+            AnimPreset::ClearAll,
+        ),
     ];
     let mut rows: Vec<View> = Vec::new();
     rows.push(
@@ -1481,20 +1712,24 @@ fn animations_panel_content(store: Rc<Store>) -> View {
                 Icon(*icon).size(Sp(18.0)).color(th.primary),
                 h_spacer(8.0),
                 Column(Modifier::new().flex_grow(1.0)).child((
-                    Text(*name).size(th.typography.body_medium).color(th.on_surface),
-                    Text(*desc).size(Sp(10.0)).color(th.on_surface_variant).single_line().overflow_ellipsize(),
+                    Text(*name)
+                        .size(th.typography.body_medium)
+                        .color(th.on_surface),
+                    Text(*desc)
+                        .size(Sp(10.0))
+                        .color(th.on_surface_variant)
+                        .single_line()
+                        .overflow_ellipsize(),
                 )),
             ]),
         );
         rows.push(v_spacer(6.0));
     }
-    PanelSurface(
-        ScrollArea(
-            Modifier::new().fill_max_size(),
-            remember_scroll_state("animations_scroll"),
-            Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
-        ),
-    )
+    PanelSurface(ScrollArea(
+        Modifier::new().fill_max_size(),
+        remember_scroll_state("animations_scroll"),
+        Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
+    ))
 }
 
 fn keyframes_panel_content(store: Rc<Store>) -> View {
@@ -1601,7 +1836,9 @@ fn keyframes_panel_content(store: Rc<Store>) -> View {
                             .state
                             .timeline
                             .get()
-                            .and_then(|tl| tl.tracks.iter().find_map(|t| t.clip_by_id(cid_g).cloned()))
+                            .and_then(|tl| {
+                                tl.tracks.iter().find_map(|t| t.clip_by_id(cid_g).cloned())
+                            })
                             .map(|now| {
                                 now.keyframes
                                     .keyframes
@@ -1619,7 +1856,9 @@ fn keyframes_panel_content(store: Rc<Store>) -> View {
                             .filter(|(p, _)| *p == param_down)
                             .map(|(_, off)| off);
                         if let Some(sel_off) = selected_now {
-                            if let Some(pos_in_group) = group_keys.iter().position(|(o, _, _)| *o == sel_off) {
+                            if let Some(pos_in_group) =
+                                group_keys.iter().position(|(o, _, _)| *o == sel_off)
+                            {
                                 let mut handle_hit: Option<(i64, bool)> = None;
                                 if pos_in_group + 1 < group_keys.len() {
                                     let (ao, av, ae) = group_keys[pos_in_group];
@@ -1729,7 +1968,8 @@ fn keyframes_panel_content(store: Rc<Store>) -> View {
                                         .filter(|(_, k)| k.param == param_move)
                                         .map(|(i, k)| (i, k.offset.as_micros(), k.value, k.easing))
                                         .collect();
-                                let seg_idx = keys_now.iter().position(|(_, o, _, _)| *o == seg_off);
+                                let seg_idx =
+                                    keys_now.iter().position(|(_, o, _, _)| *o == seg_off);
                                 let Some(seg_idx) = seg_idx else {
                                     return;
                                 };
@@ -1738,10 +1978,16 @@ fn keyframes_panel_content(store: Rc<Store>) -> View {
                                     return;
                                 };
                                 let (mut cx1, mut cy1, mut cx2, mut cy2) = easing_bezier(ae);
-                                let dx_px = ((bo - ao) as f32 / duration_us.max(1) as f32) * (x1 - x0);
+                                let dx_px =
+                                    ((bo - ao) as f32 / duration_us.max(1) as f32) * (x1 - x0);
                                 let dv = bv - av;
                                 let sel_cx = if dx_px.abs() > 1.0 {
-                                    Some((((pos.x - x0) - (ao as f32 / duration_us.max(1) as f32) * (x1 - x0)) / dx_px).clamp(0.0, 1.0))
+                                    Some(
+                                        (((pos.x - x0)
+                                            - (ao as f32 / duration_us.max(1) as f32) * (x1 - x0))
+                                            / dx_px)
+                                            .clamp(0.0, 1.0),
+                                    )
                                 } else {
                                     None
                                 };
@@ -1775,7 +2021,12 @@ fn keyframes_panel_content(store: Rc<Store>) -> View {
                                             param: param_move.clone(),
                                             offset: MediaDuration::from_micros(ao),
                                             value: av,
-                                            easing: miniter_domain::Easing::Bezier { x1: cx1, y1: cy1, x2: cx2, y2: cy2 },
+                                            easing: miniter_domain::Easing::Bezier {
+                                                x1: cx1,
+                                                y1: cy1,
+                                                x2: cx2,
+                                                y2: cy2,
+                                            },
                                         },
                                     },
                                 );
@@ -1802,10 +2053,8 @@ fn keyframes_panel_content(store: Rc<Store>) -> View {
                         let Some(timeline_now) = move_store.state.timeline.get() else {
                             return;
                         };
-                        let Some(clip_now) = timeline_now
-                            .tracks
-                            .iter()
-                            .find_map(|t| t.clip_by_id(cid_g))
+                        let Some(clip_now) =
+                            timeline_now.tracks.iter().find_map(|t| t.clip_by_id(cid_g))
                         else {
                             return;
                         };
@@ -1851,7 +2100,16 @@ fn keyframes_panel_content(store: Rc<Store>) -> View {
                             .clone()
                             .filter(|(p, _)| *p == param_g)
                             .map(|(_, o)| o);
-                        draw_curve_graph(scope, &draw_clip_g, &param_g, duration_us, lo_p, hi_p, playhead_local, sel_off);
+                        draw_curve_graph(
+                            scope,
+                            &draw_clip_g,
+                            &param_g,
+                            duration_us,
+                            lo_p,
+                            hi_p,
+                            playhead_local,
+                            sel_off,
+                        );
                     },
                 )),
             );
@@ -1872,14 +2130,12 @@ fn keyframes_panel_content(store: Rc<Store>) -> View {
                     .height(Dp(28.0))
                     .align_items(repose_core::AlignItems::CENTER))
                 .child(vec![
-                    Box(Modifier::new()
-                        .clickable()
-                        .on_pointer_down(move |_| {
-                            store_seek.state.playhead.set(Timestamp(at_us));
-                            store_seek.dispatch_playback(PlaybackCommand::Seek {
-                                timestamp: Timestamp(at_us),
-                            });
-                        }))
+                    Box(Modifier::new().clickable().on_pointer_down(move |_| {
+                        store_seek.state.playhead.set(Timestamp(at_us));
+                        store_seek.dispatch_playback(PlaybackCommand::Seek {
+                            timestamp: Timestamp(at_us),
+                        });
+                    }))
                     .child(
                         Text(super::timeline::geometry::format_ruler_time(at_us))
                             .size(th.typography.body_small)
@@ -1934,23 +2190,21 @@ fn keyframes_panel_content(store: Rc<Store>) -> View {
         let store_btn = store.clone();
         let cid = clip.id;
         let param_owned = param.to_string();
-        add_row.push(
-            material3::TextButton(
-                Modifier::new(),
-                move || super::inspector::toggle_param_keyframe(&store_btn, cid, &param_owned),
-                Default::default(),
-                {
-                    let label = super::inspector::param_label(param);
-                    move || {
-                        Row(Modifier::new().align_items(repose_core::AlignItems::CENTER)).child((
-                            Icon(Icons::diamond).size(Sp(12.0)),
-                            h_spacer(4.0),
-                            Text(format!("Key {label}")).size(th.typography.label_small),
-                        ))
-                    }
-                },
-            ),
-        );
+        add_row.push(material3::TextButton(
+            Modifier::new(),
+            move || super::inspector::toggle_param_keyframe(&store_btn, cid, &param_owned),
+            Default::default(),
+            {
+                let label = super::inspector::param_label(param);
+                move || {
+                    Row(Modifier::new().align_items(repose_core::AlignItems::CENTER)).child((
+                        Icon(Icons::diamond).size(Sp(12.0)),
+                        h_spacer(4.0),
+                        Text(format!("Key {label}")).size(th.typography.label_small),
+                    ))
+                }
+            },
+        ));
     }
     rows.push(
         FlowRow(
@@ -1966,13 +2220,11 @@ fn keyframes_panel_content(store: Rc<Store>) -> View {
             .color(th.on_surface_variant),
     );
 
-    PanelSurface(
-        ScrollArea(
-            Modifier::new().fill_max_size(),
-            remember_scroll_state("keyframes_scroll"),
-            Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
-        ),
-    )
+    PanelSurface(ScrollArea(
+        Modifier::new().fill_max_size(),
+        remember_scroll_state("keyframes_scroll"),
+        Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
+    ))
 }
 
 fn collect_caption_cues(
@@ -2041,10 +2293,7 @@ fn captions_panel_content(store: Rc<Store>) -> View {
                         };
                         let cues = collect_caption_cues(&timeline);
                         if cues.is_empty() {
-                            store
-                                .state
-                                .status_msg
-                                .set("No captions to export".into());
+                            store.state.status_msg.set("No captions to export".into());
                             return;
                         }
                         let text = snapshort_usecases::cues_to_srt(&cues);
@@ -2261,9 +2510,13 @@ fn captions_panel_content(store: Rc<Store>) -> View {
                     });
                 }))
             .child(vec![
-                Icon(if *is_subtitle { Icons::subtitle } else { Icons::text_fields })
-                    .size(Sp(14.0))
-                    .color(th.on_surface_variant),
+                Icon(if *is_subtitle {
+                    Icons::subtitle
+                } else {
+                    Icons::text_fields
+                })
+                .size(Sp(14.0))
+                .color(th.on_surface_variant),
                 h_spacer(6.0),
                 Text(super::timeline::geometry::format_ruler_time(at_us))
                     .size(th.typography.body_small)
@@ -2293,12 +2546,9 @@ fn captions_panel_content(store: Rc<Store>) -> View {
                     .color(th.on_surface),
             );
             rows.push(v_spacer(4.0));
-            let field_key = clip
-                .id
-                .0
-                .as_bytes()
-                .iter()
-                .fold(0x43415054u64, |acc, b| acc.wrapping_mul(31).wrapping_add(*b as u64));
+            let field_key = clip.id.0.as_bytes().iter().fold(0x43415054u64, |acc, b| {
+                acc.wrapping_mul(31).wrapping_add(*b as u64)
+            });
             let text_state = get_textfield_state(field_key).unwrap_or_else(|| {
                 let st = Rc::new(RefCell::new(TextFieldState::new()));
                 st.borrow_mut().text = t.text.clone();
@@ -2336,13 +2586,11 @@ fn captions_panel_content(store: Rc<Store>) -> View {
         }
     }
 
-    PanelSurface(
-        ScrollArea(
-            Modifier::new().fill_max_size(),
-            remember_scroll_state("captions_scroll"),
-            Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
-        ),
-    )
+    PanelSurface(ScrollArea(
+        Modifier::new().fill_max_size(),
+        remember_scroll_state("captions_scroll"),
+        Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
+    ))
 }
 
 fn markers_panel_content(store: Rc<Store>) -> View {
@@ -2351,70 +2599,66 @@ fn markers_panel_content(store: Rc<Store>) -> View {
     markers.sort_by_key(|m| m.timestamp_us);
 
     let mut rows: Vec<View> = Vec::new();
-    rows.push(
-        material3::TextButton(
-            Modifier::new(),
-            {
-                let store = store.clone();
-                move || {
-                    let at = store.state.playhead.get().0;
-                    let mut list = store.state.timeline_markers.get();
-                    if !list.iter().any(|m| m.timestamp_us == at) {
-                        list.push(crate::state::TimelineMarker {
-                            timestamp_us: at,
-                            label: format!("M{}", list.len() + 1),
-                            color: String::new(),
-                        });
-                        store.state.timeline_markers.set(list);
-                    }
+    rows.push(material3::TextButton(
+        Modifier::new(),
+        {
+            let store = store.clone();
+            move || {
+                let at = store.state.playhead.get().0;
+                let mut list = store.state.timeline_markers.get();
+                if !list.iter().any(|m| m.timestamp_us == at) {
+                    list.push(crate::state::TimelineMarker {
+                        timestamp_us: at,
+                        label: format!("M{}", list.len() + 1),
+                        color: String::new(),
+                    });
+                    store.state.timeline_markers.set(list);
                 }
-            },
-            Default::default(),
-            || {
-                Row(Modifier::new().align_items(repose_core::AlignItems::CENTER)).child((
-                    Icon(Icons::add).size(Sp(14.0)),
-                    h_spacer(4.0),
-                    Text("Add marker at playhead")
-                        .size(th.typography.label_small)
-                        .color(th.on_surface),
-                ))
-            },
-        ),
-    );
+            }
+        },
+        Default::default(),
+        || {
+            Row(Modifier::new().align_items(repose_core::AlignItems::CENTER)).child((
+                Icon(Icons::add).size(Sp(14.0)),
+                h_spacer(4.0),
+                Text("Add marker at playhead")
+                    .size(th.typography.label_small)
+                    .color(th.on_surface),
+            ))
+        },
+    ));
     rows.push(v_spacer(8.0));
     if !markers.is_empty() {
         let store_csv = store.clone();
-        rows.push(
-            material3::TextButton(
-                Modifier::new(),
-                move || {
-                    let mut list = store_csv.state.timeline_markers.get();
-                    list.sort_by_key(|m| m.timestamp_us);
-                    let mut csv = String::from("index,start_seconds,label,color\n");
-                    for (i, m) in list.iter().enumerate() {
-                        let label = m.label.replace('"', "\"\"");
-                        csv.push_str(&format!(
-                            "{},{:.3},\"{}\",{}\n",
-                            i + 1,
-                            m.timestamp_us as f64 / 1_000_000.0,
-                            label,
-                            m.color
-                        ));
-                    }
-                    repose_core::clipboard::copy_to_clipboard(&csv);
-                    store_csv.state.status_msg.set(format!(
-                        "Copied {} markers as CSV to the clipboard",
-                        list.len()
+        rows.push(material3::TextButton(
+            Modifier::new(),
+            move || {
+                let mut list = store_csv.state.timeline_markers.get();
+                list.sort_by_key(|m| m.timestamp_us);
+                let mut csv = String::from("index,start_seconds,label,color\n");
+                for (i, m) in list.iter().enumerate() {
+                    let label = m.label.replace('"', "\"\"");
+                    csv.push_str(&format!(
+                        "{},{:.3},\"{}\",{}\n",
+                        i + 1,
+                        m.timestamp_us as f64 / 1_000_000.0,
+                        label,
+                        m.color
                     ));
-                },
-                Default::default(),
-                || {
-                    Text("Copy markers as CSV")
-                        .size(th.typography.label_small)
-                        .color(th.on_surface)
-                },
-            ),
-        );
+                }
+                repose_core::clipboard::copy_to_clipboard(&csv);
+                store_csv.state.status_msg.set(format!(
+                    "Copied {} markers as CSV to the clipboard",
+                    list.len()
+                ));
+            },
+            Default::default(),
+            || {
+                Text("Copy markers as CSV")
+                    .size(th.typography.label_small)
+                    .color(th.on_surface)
+            },
+        ));
         rows.push(v_spacer(8.0));
     }
 
@@ -2436,14 +2680,12 @@ fn markers_panel_content(store: Rc<Store>) -> View {
                 .height(Dp(28.0))
                 .align_items(repose_core::AlignItems::CENTER))
             .child(vec![
-                Box(Modifier::new()
-                    .clickable()
-                    .on_pointer_down(move |_| {
-                        store_row.state.playhead.set(Timestamp(ts));
-                        store_row.dispatch_playback(PlaybackCommand::Seek {
-                            timestamp: Timestamp(ts),
-                        });
-                    }))
+                Box(Modifier::new().clickable().on_pointer_down(move |_| {
+                    store_row.state.playhead.set(Timestamp(ts));
+                    store_row.dispatch_playback(PlaybackCommand::Seek {
+                        timestamp: Timestamp(ts),
+                    });
+                }))
                 .child(
                     Row(Modifier::new().align_items(repose_core::AlignItems::CENTER)).child((
                         Icon(Icons::flag).size(Sp(14.0)).color(colors::MARKER),
@@ -2483,13 +2725,11 @@ fn markers_panel_content(store: Rc<Store>) -> View {
             .color(th.on_surface_variant),
     );
 
-    PanelSurface(
-        ScrollArea(
-            Modifier::new().fill_max_size(),
-            remember_scroll_state("markers_scroll"),
-            Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
-        ),
-    )
+    PanelSurface(ScrollArea(
+        Modifier::new().fill_max_size(),
+        remember_scroll_state("markers_scroll"),
+        Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
+    ))
 }
 
 fn apply_transition_at_nearest_cut(store: &Store, kind: TransitionKind) {
@@ -2519,9 +2759,7 @@ fn apply_transition_at_nearest_cut(store: &Store, kind: TransitionKind) {
             );
             let better = match &best {
                 None => true,
-                Some(b) => {
-                    candidate.0 < b.0 || (candidate.0 == b.0 && candidate.1 && !b.1)
-                }
+                Some(b) => candidate.0 < b.0 || (candidate.0 == b.0 && candidate.1 && !b.1),
             };
             if better {
                 best = Some(candidate);
@@ -2529,9 +2767,10 @@ fn apply_transition_at_nearest_cut(store: &Store, kind: TransitionKind) {
         }
     }
     let Some((_, _, left_id, right_id, left_dur, right_dur)) = best else {
-        store.state.status_msg.set(
-            "No cut near the playhead — place it between two touching clips".into(),
-        );
+        store
+            .state
+            .status_msg
+            .set("No cut near the playhead — place it between two touching clips".into());
         return;
     };
     let duration_us = 500_000.min(left_dur).min(right_dur).max(1);
@@ -2617,15 +2856,15 @@ fn transitions_panel_content(store: Rc<Store>) -> View {
                         apply_transition_at_nearest_cut(&store_card, kind);
                     }))
                 .child(
-                    Column(Modifier::new()
-                        .fill_max_size()
-                        .align_items(repose_core::AlignItems::CENTER)
-                        .justify_content(repose_core::AlignContent::CENTER)
-                        .gap(Dp(4.0)))
+                    Column(
+                        Modifier::new()
+                            .fill_max_size()
+                            .align_items(repose_core::AlignItems::CENTER)
+                            .justify_content(repose_core::AlignContent::CENTER)
+                            .gap(Dp(4.0)),
+                    )
                     .child((
-                        Icon(Icons::sync)
-                            .size(Sp(20.0))
-                            .color(th.primary),
+                        Icon(Icons::sync).size(Sp(20.0)).color(th.primary),
                         Text(*label)
                             .size(th.typography.label_small)
                             .color(th.on_surface)
@@ -2644,13 +2883,11 @@ fn transitions_panel_content(store: Rc<Store>) -> View {
         rows.push(v_spacer(12.0));
     }
 
-    PanelSurface(
-        ScrollArea(
-            Modifier::new().fill_max_size(),
-            remember_scroll_state("transitions_scroll"),
-            Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
-        ),
-    )
+    PanelSurface(ScrollArea(
+        Modifier::new().fill_max_size(),
+        remember_scroll_state("transitions_scroll"),
+        Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
+    ))
 }
 
 fn text_style_presets() -> Vec<(&'static str, &'static str, DomainTextStyle)> {
@@ -3069,7 +3306,7 @@ fn text_style_presets() -> Vec<(&'static str, &'static str, DomainTextStyle)> {
         ),
         (
             "Terminal",
-            ">_" ,
+            ">_",
             DomainTextStyle {
                 font_family: "monospace".to_string(),
                 font_size: 22.0,
@@ -3226,12 +3463,14 @@ fn text_styles_panel_content(store: Rc<Store>) -> View {
                     store_card.add_text_clip_with_style(style.clone(), sample);
                 }))
             .child(
-                Column(Modifier::new()
-                    .fill_max_size()
-                    .padding(Dp(8.0))
-                    .align_items(repose_core::AlignItems::CENTER)
-                    .justify_content(repose_core::AlignContent::CENTER)
-                    .gap(Dp(4.0)))
+                Column(
+                    Modifier::new()
+                        .fill_max_size()
+                        .padding(Dp(8.0))
+                        .align_items(repose_core::AlignItems::CENTER)
+                        .justify_content(repose_core::AlignContent::CENTER)
+                        .gap(Dp(4.0)),
+                )
                 .child((
                     Text(sample)
                         .size(Sp(preview_size))
@@ -3253,13 +3492,11 @@ fn text_styles_panel_content(store: Rc<Store>) -> View {
         .child(cards),
     );
 
-    PanelSurface(
-        ScrollArea(
-            Modifier::new().fill_max_size(),
-            remember_scroll_state("text_styles_scroll"),
-            Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
-        ),
-    )
+    PanelSurface(ScrollArea(
+        Modifier::new().fill_max_size(),
+        remember_scroll_state("text_styles_scroll"),
+        Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
+    ))
 }
 
 const SPEED_LOG_MIN: f32 = -4.0;
@@ -3368,7 +3605,10 @@ fn speed_panel_content(store: Rc<Store>) -> View {
                         .speed_drag
                         .borrow_mut()
                         .replace((clip_id, key_offset));
-                    graph_down_store.state.speed_selected_offset.set(Some(key_offset));
+                    graph_down_store
+                        .state
+                        .speed_selected_offset
+                        .set(Some(key_offset));
                 }
                 None => {
                     let value = speed_value_at_y(frac_y);
@@ -3386,7 +3626,10 @@ fn speed_panel_content(store: Rc<Store>) -> View {
                         .speed_drag
                         .borrow_mut()
                         .replace((clip_id, offset_us));
-                    graph_down_store.state.speed_selected_offset.set(Some(offset_us));
+                    graph_down_store
+                        .state
+                        .speed_selected_offset
+                        .set(Some(offset_us));
                 }
             }
         })
@@ -3436,7 +3679,10 @@ fn speed_panel_content(store: Rc<Store>) -> View {
                 },
             );
             *graph_move_store.state.speed_drag.borrow_mut() = Some((clip_id, new_offset));
-            graph_move_store.state.speed_selected_offset.set(Some(new_offset));
+            graph_move_store
+                .state
+                .speed_selected_offset
+                .set(Some(new_offset));
         })
         .on_pointer_up(move |_| {
             *graph_up_store.state.speed_drag.borrow_mut() = None;
@@ -3525,18 +3771,11 @@ fn speed_panel_content(store: Rc<Store>) -> View {
                         let Some(tl) = store.state.timeline.get() else {
                             return;
                         };
-                        let Some(c) = tl
-                            .tracks
-                            .iter()
-                            .find_map(|t| t.clip_by_id(clip_id))
-                        else {
+                        let Some(c) = tl.tracks.iter().find_map(|t| t.clip_by_id(clip_id)) else {
                             return;
                         };
                         if let Some(index) = speed_key_index(c, off) {
-                            store.dispatch_edit(EditCommand::RemoveKeyframe {
-                                clip_id,
-                                index,
-                            });
+                            store.dispatch_edit(EditCommand::RemoveKeyframe { clip_id, index });
                             store.state.speed_selected_offset.set(None);
                         }
                     }
@@ -3680,13 +3919,11 @@ fn speed_panel_content(store: Rc<Store>) -> View {
         }
     }
 
-    PanelSurface(
-        ScrollArea(
-            Modifier::new().fill_max_size(),
-            remember_scroll_state("speed_scroll"),
-            Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
-        ),
-    )
+    PanelSurface(ScrollArea(
+        Modifier::new().fill_max_size(),
+        remember_scroll_state("speed_scroll"),
+        Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
+    ))
 }
 
 fn speed_keys_nearest(
@@ -3764,7 +4001,11 @@ fn draw_curve_graph(
         );
     }
     let to_px = |offset_us: i64, value: f32| -> repose_core::Vec2 {
-        let frac_v = if hi > lo { ((value - lo) / (hi - lo)).clamp(0.0, 1.0) } else { 0.5 };
+        let frac_v = if hi > lo {
+            ((value - lo) / (hi - lo)).clamp(0.0, 1.0)
+        } else {
+            0.5
+        };
         repose_core::Vec2 {
             x: x0 + (offset_us as f32 / duration_us.max(1) as f32) * (x1 - x0),
             y: y1 - frac_v * (y1 - y0),
@@ -3781,7 +4022,13 @@ fn draw_curve_graph(
     for i in 1..=steps {
         let t = (duration_us as f32 * i as f32 / steps as f32).round() as i64;
         let p = to_px(t, value_at(t));
-        scope.draw_line(prev, p, th.primary, repose_core::Px(3.0), repose_core::StrokeCap::Round);
+        scope.draw_line(
+            prev,
+            p,
+            th.primary,
+            repose_core::Px(3.0),
+            repose_core::StrokeCap::Round,
+        );
         prev = p;
     }
     for key in clip.keyframes.keyframes.iter().filter(|k| k.param == param) {
@@ -3797,16 +4044,26 @@ fn draw_curve_graph(
             .filter(|k| k.param == param)
             .collect();
         if let Some(pos) = keys.iter().position(|k| k.offset.as_micros() == sel) {
-            let handle = |a: &miniter_domain::Keyframe, b: &miniter_domain::Keyframe, cx: f32, cy: f32| {
-                let pa = to_px(a.offset.as_micros(), a.value);
-                let pb = to_px(b.offset.as_micros(), b.value);
-                repose_core::Vec2 { x: pa.x + (pb.x - pa.x) * cx, y: pa.y + (pb.y - pa.y) * cy }
-            };
+            let handle =
+                |a: &miniter_domain::Keyframe, b: &miniter_domain::Keyframe, cx: f32, cy: f32| {
+                    let pa = to_px(a.offset.as_micros(), a.value);
+                    let pb = to_px(b.offset.as_micros(), b.value);
+                    repose_core::Vec2 {
+                        x: pa.x + (pb.x - pa.x) * cx,
+                        y: pa.y + (pb.y - pa.y) * cy,
+                    }
+                };
             if pos + 1 < keys.len() {
                 let (cx1, cy1, _, _) = easing_bezier(keys[pos].easing);
                 let h = handle(keys[pos], keys[pos + 1], cx1, cy1);
                 let a = to_px(keys[pos].offset.as_micros(), keys[pos].value);
-                scope.draw_line(a, h, th.on_surface_variant, repose_core::Px(2.0), repose_core::StrokeCap::Round);
+                scope.draw_line(
+                    a,
+                    h,
+                    th.on_surface_variant,
+                    repose_core::Px(2.0),
+                    repose_core::StrokeCap::Round,
+                );
                 scope.draw_circle(h, 5.0, th.primary);
                 scope.draw_circle_stroke(h, 5.0, th.on_primary, repose_core::Px(2.0));
             }
@@ -3815,7 +4072,13 @@ fn draw_curve_graph(
                 let (_, _, cx2, cy2) = easing_bezier(a.easing);
                 let h = handle(a, b, cx2, cy2);
                 let bp = to_px(b.offset.as_micros(), b.value);
-                scope.draw_line(bp, h, th.on_surface_variant, repose_core::Px(2.0), repose_core::StrokeCap::Round);
+                scope.draw_line(
+                    bp,
+                    h,
+                    th.on_surface_variant,
+                    repose_core::Px(2.0),
+                    repose_core::StrokeCap::Round,
+                );
                 scope.draw_circle(h, 5.0, th.primary);
                 scope.draw_circle_stroke(h, 5.0, th.on_primary, repose_core::Px(2.0));
             }
@@ -3887,7 +4150,13 @@ fn draw_speed_graph(
     for i in 1..=steps {
         let t = (duration_us as f32 * i as f32 / steps as f32).round() as i64;
         let p = to_px(t, speed_at(t));
-        scope.draw_line(prev, p, th.primary, repose_core::Px(3.0), repose_core::StrokeCap::Round);
+        scope.draw_line(
+            prev,
+            p,
+            th.primary,
+            repose_core::Px(3.0),
+            repose_core::StrokeCap::Round,
+        );
         prev = p;
     }
 
@@ -3916,7 +4185,6 @@ fn draw_speed_graph(
         );
     }
 }
-
 
 fn sounds_panel_content(store: Rc<Store>) -> View {
     let th = theme();
@@ -3957,10 +4225,7 @@ fn sounds_panel_content(store: Rc<Store>) -> View {
             .as_ref()
             .map(|m| super::timeline::geometry::format_ruler_time((m.duration_ms * 1000) as i64))
             .unwrap_or_else(|| "unknown".to_string());
-        let waveform = asset
-            .media_info
-            .as_ref()
-            .and_then(|m| m.waveform.clone());
+        let waveform = asset.media_info.as_ref().and_then(|m| m.waveform.clone());
         let asset_id = asset.id;
         let store_row = store.clone();
         let store_add = store.clone();
@@ -4022,11 +4287,12 @@ fn sounds_panel_content(store: Rc<Store>) -> View {
                     Default::default(),
                 ),
                 material3::IconButton(
-                    Icon(Icons::close).size(Sp(16.0)).color(th.on_surface_variant),
+                    Icon(Icons::close)
+                        .size(Sp(16.0))
+                        .color(th.on_surface_variant),
                     move || {
-                        store_del.dispatch_asset(snapshort_usecases::AssetCommand::Delete {
-                            asset_id,
-                        });
+                        store_del
+                            .dispatch_asset(snapshort_usecases::AssetCommand::Delete { asset_id });
                     },
                     Default::default(),
                 ),
@@ -4120,13 +4386,11 @@ fn sounds_panel_content(store: Rc<Store>) -> View {
         rows.push(v_spacer(4.0));
     }
 
-    PanelSurface(
-        ScrollArea(
-            Modifier::new().fill_max_size(),
-            remember_scroll_state("sounds_scroll"),
-            Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
-        ),
-    )
+    PanelSurface(ScrollArea(
+        Modifier::new().fill_max_size(),
+        remember_scroll_state("sounds_scroll"),
+        Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
+    ))
 }
 
 fn shape_presets() -> Vec<(&'static str, ShapeStyle)> {
@@ -4194,10 +4458,18 @@ fn draw_shape_mini(scope: &mut repose_canvas::DrawScope, kind: ShapeKind, fill_h
     let cx = w / 2.0;
     let cy = h / 2.0;
     let r = (w.min(h) / 2.0 - 3.0).max(4.0);
-    let v = |x: f32, y: f32| repose_core::Vec2 { x: cx + x, y: cy + y };
+    let v = |x: f32, y: f32| repose_core::Vec2 {
+        x: cx + x,
+        y: cy + y,
+    };
     match kind {
         ShapeKind::Square => scope.draw_rect(
-            repose_core::Rect { x: cx - r, y: cy - r, w: r * 2.0, h: r * 2.0 },
+            repose_core::Rect {
+                x: cx - r,
+                y: cy - r,
+                w: r * 2.0,
+                h: r * 2.0,
+            },
             color,
             repose_core::Px(2.0),
         ),
@@ -4211,7 +4483,13 @@ fn draw_shape_mini(scope: &mut repose_canvas::DrawScope, kind: ShapeKind, fill_h
         ),
         ShapeKind::Triangle => {
             let pts = vec![v(0.0, -r), v(-r, r), v(r, r), v(0.0, -r)];
-            scope.draw_line_path(pts, repose_core::Brush::Solid(color), repose_core::Px(3.0), repose_core::StrokeCap::Round, repose_core::StrokeJoin::Round);
+            scope.draw_line_path(
+                pts,
+                repose_core::Brush::Solid(color),
+                repose_core::Px(3.0),
+                repose_core::StrokeCap::Round,
+                repose_core::StrokeJoin::Round,
+            );
         }
         ShapeKind::Parallelogram => {
             let lean = r * 0.5;
@@ -4222,18 +4500,24 @@ fn draw_shape_mini(scope: &mut repose_canvas::DrawScope, kind: ShapeKind, fill_h
                 v(-r, r),
                 v(-r + lean, -r),
             ];
-            scope.draw_line_path(pts, repose_core::Brush::Solid(color), repose_core::Px(3.0), repose_core::StrokeCap::Round, repose_core::StrokeJoin::Round);
+            scope.draw_line_path(
+                pts,
+                repose_core::Brush::Solid(color),
+                repose_core::Px(3.0),
+                repose_core::StrokeCap::Round,
+                repose_core::StrokeJoin::Round,
+            );
         }
         ShapeKind::Trapezoid => {
             let tw = r * 0.55;
-            let pts = vec![
-                v(-tw, -r),
-                v(tw, -r),
-                v(r, r),
-                v(-r, r),
-                v(-tw, -r),
-            ];
-            scope.draw_line_path(pts, repose_core::Brush::Solid(color), repose_core::Px(3.0), repose_core::StrokeCap::Round, repose_core::StrokeJoin::Round);
+            let pts = vec![v(-tw, -r), v(tw, -r), v(r, r), v(-r, r), v(-tw, -r)];
+            scope.draw_line_path(
+                pts,
+                repose_core::Brush::Solid(color),
+                repose_core::Px(3.0),
+                repose_core::StrokeCap::Round,
+                repose_core::StrokeJoin::Round,
+            );
         }
         ShapeKind::Arrow => {
             let pts = vec![
@@ -4246,18 +4530,30 @@ fn draw_shape_mini(scope: &mut repose_canvas::DrawScope, kind: ShapeKind, fill_h
                 v(-r, r * 0.25),
                 v(-r, -r * 0.25),
             ];
-            scope.draw_line_path(pts, repose_core::Brush::Solid(color), repose_core::Px(3.0), repose_core::StrokeCap::Round, repose_core::StrokeJoin::Round);
+            scope.draw_line_path(
+                pts,
+                repose_core::Brush::Solid(color),
+                repose_core::Px(3.0),
+                repose_core::StrokeCap::Round,
+                repose_core::StrokeJoin::Round,
+            );
         }
         ShapeKind::Polygon => {
             let mut pts: Vec<repose_core::Vec2> = (0..=6)
                 .map(|i| {
-                    let a = -std::f32::consts::FRAC_PI_2
-                        + std::f32::consts::TAU * (i % 6) as f32 / 6.0;
+                    let a =
+                        -std::f32::consts::FRAC_PI_2 + std::f32::consts::TAU * (i % 6) as f32 / 6.0;
                     v(a.cos() * r, a.sin() * r)
                 })
                 .collect();
             pts.push(pts[0]);
-            scope.draw_line_path(pts, repose_core::Brush::Solid(color), repose_core::Px(3.0), repose_core::StrokeCap::Round, repose_core::StrokeJoin::Round);
+            scope.draw_line_path(
+                pts,
+                repose_core::Brush::Solid(color),
+                repose_core::Px(3.0),
+                repose_core::StrokeCap::Round,
+                repose_core::StrokeJoin::Round,
+            );
         }
         ShapeKind::Star => {
             let mut pts: Vec<repose_core::Vec2> = Vec::new();
@@ -4265,22 +4561,40 @@ fn draw_shape_mini(scope: &mut repose_canvas::DrawScope, kind: ShapeKind, fill_h
                 let rad = if i % 2 == 0 { r } else { r * 0.5 };
                 let a = -std::f32::consts::FRAC_PI_2
                     + std::f32::consts::TAU * (i / 2) as f32 / 5.0
-                    + if i % 2 == 0 { 0.0 } else { std::f32::consts::PI / 5.0 };
+                    + if i % 2 == 0 {
+                        0.0
+                    } else {
+                        std::f32::consts::PI / 5.0
+                    };
                 pts.push(v(a.cos() * rad, a.sin() * rad));
             }
             pts.push(pts[0]);
-            scope.draw_line_path(pts, repose_core::Brush::Solid(color), repose_core::Px(3.0), repose_core::StrokeCap::Round, repose_core::StrokeJoin::Round);
+            scope.draw_line_path(
+                pts,
+                repose_core::Brush::Solid(color),
+                repose_core::Px(3.0),
+                repose_core::StrokeCap::Round,
+                repose_core::StrokeJoin::Round,
+            );
         }
         ShapeKind::Heart => {
             let mut pts: Vec<repose_core::Vec2> = Vec::new();
             for i in 0..=32 {
                 let t = std::f32::consts::TAU * i as f32 / 32.0;
                 let x = 16.0 * t.sin().powi(3);
-                let y = 13.0 * t.cos() - 5.0 * (2.0 * t).cos() - 2.0 * (3.0 * t).cos()
+                let y = 13.0 * t.cos()
+                    - 5.0 * (2.0 * t).cos()
+                    - 2.0 * (3.0 * t).cos()
                     - (4.0 * t).cos();
                 pts.push(v(x / 32.0 * r * 2.0, -y / 29.0 * r * 2.0));
             }
-            scope.draw_line_path(pts, repose_core::Brush::Solid(color), repose_core::Px(3.0), repose_core::StrokeCap::Round, repose_core::StrokeJoin::Round);
+            scope.draw_line_path(
+                pts,
+                repose_core::Brush::Solid(color),
+                repose_core::Px(3.0),
+                repose_core::StrokeCap::Round,
+                repose_core::StrokeJoin::Round,
+            );
         }
         _ => {}
     }
@@ -4302,15 +4616,31 @@ fn sticker_presets() -> Vec<(&'static str, &'static str, DomainTextStyle)> {
     vec![
         ("Star", "\u{2605}", styled("FFFFD75E", 56.0, None)),
         ("Heart", "\u{2665}", styled("FFFF5A76", 52.0, None)),
-        ("Bolt", "\u{26A1}", styled("FFFFFF00", 52.0, Some("99000000"))),
+        (
+            "Bolt",
+            "\u{26A1}",
+            styled("FFFFFF00", 52.0, Some("99000000")),
+        ),
         ("Sun", "\u{2600}", styled("FFFFB020", 52.0, None)),
-        ("Check", "\u{2713}", styled("FF7BD88F", 52.0, Some("99000000"))),
-        ("Cross", "\u{2717}", styled("FFFF6B6B", 52.0, Some("99000000"))),
+        (
+            "Check",
+            "\u{2713}",
+            styled("FF7BD88F", 52.0, Some("99000000")),
+        ),
+        (
+            "Cross",
+            "\u{2717}",
+            styled("FFFF6B6B", 52.0, Some("99000000")),
+        ),
         ("Circle", "\u{25CF}", styled("FF4C9AFF", 48.0, None)),
         ("Diamond", "\u{25C6}", styled("FFB28DFF", 48.0, None)),
         ("Square", "\u{25A0}", styled("FF6FE3B4", 48.0, None)),
         ("Triangle", "\u{25B2}", styled("FFFFB020", 48.0, None)),
-        ("Plus", "\u{271A}", styled("FFFFFFFF", 52.0, Some("99000000"))),
+        (
+            "Plus",
+            "\u{271A}",
+            styled("FFFFFFFF", 52.0, Some("99000000")),
+        ),
         ("Half Moon", "\u{25D0}", styled("FF9AD1FF", 48.0, None)),
         ("Fire", "\u{1F525}", styled("FFFFFFFF", 52.0, None)),
         ("Rocket", "\u{1F680}", styled("FFFFFFFF", 52.0, None)),
@@ -4342,15 +4672,15 @@ fn stickers_panel_content(store: Rc<Store>) -> View {
                     store_card.add_text_clip_with_style(style.clone(), glyph);
                 }))
             .child(
-                Column(Modifier::new()
-                    .fill_max_size()
-                    .align_items(repose_core::AlignItems::CENTER)
-                    .justify_content(repose_core::AlignContent::CENTER)
-                    .gap(Dp(4.0)))
+                Column(
+                    Modifier::new()
+                        .fill_max_size()
+                        .align_items(repose_core::AlignItems::CENTER)
+                        .justify_content(repose_core::AlignContent::CENTER)
+                        .gap(Dp(4.0)),
+                )
                 .child((
-                    Text(glyph)
-                        .size(Sp(28.0))
-                        .color(th.on_surface),
+                    Text(glyph).size(Sp(28.0)).color(th.on_surface),
                     Text(name)
                         .size(th.typography.label_small)
                         .color(th.on_surface_variant),
@@ -4390,11 +4720,13 @@ fn stickers_panel_content(store: Rc<Store>) -> View {
                     store_card.add_shape_clip_with_style(style.clone());
                 }))
             .child(
-                Column(Modifier::new()
-                    .fill_max_size()
-                    .align_items(repose_core::AlignItems::CENTER)
-                    .justify_content(repose_core::AlignContent::CENTER)
-                    .gap(Dp(4.0)))
+                Column(
+                    Modifier::new()
+                        .fill_max_size()
+                        .align_items(repose_core::AlignItems::CENTER)
+                        .justify_content(repose_core::AlignContent::CENTER)
+                        .gap(Dp(4.0)),
+                )
                 .child((
                     repose_canvas::Canvas(
                         Modifier::new().width(Dp(56.0)).height(Dp(40.0)),
@@ -4417,13 +4749,11 @@ fn stickers_panel_content(store: Rc<Store>) -> View {
         .child(shape_cards),
     );
 
-    PanelSurface(
-        ScrollArea(
-            Modifier::new().fill_max_size(),
-            remember_scroll_state("stickers_scroll"),
-            Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
-        ),
-    )
+    PanelSurface(ScrollArea(
+        Modifier::new().fill_max_size(),
+        remember_scroll_state("stickers_scroll"),
+        Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
+    ))
 }
 
 fn templates_panel_content(store: Rc<Store>) -> View {
@@ -4451,19 +4781,17 @@ fn templates_panel_content(store: Rc<Store>) -> View {
     });
     let store_save = store.clone();
     let name_for_save = name_state.clone();
-    rows.push(
-        BasicTextField(
-            name_state,
-            Modifier::new()
-                .fill_max_width()
-                .height(Dp(32.0))
-                .background(th.surface_variant.with_alpha(80))
-                .border(Dp(1.0), th.outline, Dp(6.0))
-                .padding(Dp(6.0)),
-            "Template name…",
-            TextFieldConfig::default(),
-        ),
-    );
+    rows.push(BasicTextField(
+        name_state,
+        Modifier::new()
+            .fill_max_width()
+            .height(Dp(32.0))
+            .background(th.surface_variant.with_alpha(80))
+            .border(Dp(1.0), th.outline, Dp(6.0))
+            .padding(Dp(6.0)),
+        "Template name…",
+        TextFieldConfig::default(),
+    ));
     rows.push(v_spacer(6.0));
     rows.push(
         Row(Modifier::new()
@@ -4478,10 +4806,7 @@ fn templates_panel_content(store: Rc<Store>) -> View {
                     move || {
                         let name = name_for_save.borrow().text.trim().to_string();
                         if name.is_empty() {
-                            store
-                                .state
-                                .status_msg
-                                .set("Name the template first".into());
+                            store.state.status_msg.set("Name the template first".into());
                             return;
                         }
                         store.run_engine_command(
@@ -4580,31 +4905,27 @@ fn templates_panel_content(store: Rc<Store>) -> View {
     }
 
     rows.push(v_spacer(6.0));
-    rows.push(
-        material3::TextButton(
-            Modifier::new(),
-            {
-                let store = store.clone();
-                move || store.run_engine_command("template.list", serde_json::json!({}))
-            },
-            Default::default(),
-            || {
-                Row(Modifier::new().align_items(repose_core::AlignItems::CENTER)).child((
-                    Icon(Icons::sync).size(Sp(14.0)),
-                    h_spacer(4.0),
-                    Text("Refresh list").size(th.typography.label_small),
-                ))
-            },
-        ),
-    );
+    rows.push(material3::TextButton(
+        Modifier::new(),
+        {
+            let store = store.clone();
+            move || store.run_engine_command("template.list", serde_json::json!({}))
+        },
+        Default::default(),
+        || {
+            Row(Modifier::new().align_items(repose_core::AlignItems::CENTER)).child((
+                Icon(Icons::sync).size(Sp(14.0)),
+                h_spacer(4.0),
+                Text("Refresh list").size(th.typography.label_small),
+            ))
+        },
+    ));
 
-    PanelSurface(
-        ScrollArea(
-            Modifier::new().fill_max_size(),
-            remember_scroll_state("templates_scroll"),
-            Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
-        ),
-    )
+    PanelSurface(ScrollArea(
+        Modifier::new().fill_max_size(),
+        remember_scroll_state("templates_scroll"),
+        Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
+    ))
 }
 
 fn voiceover_panel_content(store: Rc<Store>) -> View {
@@ -4662,9 +4983,14 @@ fn voiceover_panel_content(store: Rc<Store>) -> View {
                         "Voice cleanup",
                         vec![
                             mk(AudioFilter::Denoise { amount: 0.5 }),
-                            mk(AudioFilter::Equalizer { preset: EqPreset::Voice }),
+                            mk(AudioFilter::Equalizer {
+                                preset: EqPreset::Voice,
+                            }),
                             mk(AudioFilter::Normalize),
-                            mk(AudioFilter::Compressor { threshold: 0.5, ratio: 4.0 }),
+                            mk(AudioFilter::Compressor {
+                                threshold: 0.5,
+                                ratio: 4.0,
+                            }),
                             mk(AudioFilter::Limiter { ceiling: 0.95 }),
                         ],
                     );
@@ -4735,7 +5061,12 @@ fn voiceover_panel_content(store: Rc<Store>) -> View {
     );
     rows.push(v_spacer(4.0));
     let mut pace_chips: Vec<View> = Vec::new();
-    for (value, label) in [(0.75f32, "0.75x"), (1.0, "1x"), (1.25, "1.25x"), (1.5, "1.5x")] {
+    for (value, label) in [
+        (0.75f32, "0.75x"),
+        (1.0, "1x"),
+        (1.25, "1.25x"),
+        (1.5, "1.5x"),
+    ] {
         let store_chip = store.clone();
         let active = (pace - value).abs() < 0.01;
         pace_chips.push(material3::TextButton(
@@ -4769,19 +5100,17 @@ fn voiceover_panel_content(store: Rc<Store>) -> View {
         set_textfield_state(SCRIPT_FIELD_KEY, st.clone());
         st
     });
-    rows.push(
-        BasicTextField(
-            script_state.clone(),
-            Modifier::new()
-                .fill_max_width()
-                .height(Dp(32.0))
-                .background(th.surface_variant.with_alpha(80))
-                .border(Dp(1.0), th.outline, Dp(6.0))
-                .padding(Dp(6.0)),
-            "Narration script...",
-            TextFieldConfig::default(),
-        ),
-    );
+    rows.push(BasicTextField(
+        script_state.clone(),
+        Modifier::new()
+            .fill_max_width()
+            .height(Dp(32.0))
+            .background(th.surface_variant.with_alpha(80))
+            .border(Dp(1.0), th.outline, Dp(6.0))
+            .padding(Dp(6.0)),
+        "Narration script...",
+        TextFieldConfig::default(),
+    ));
     rows.push(v_spacer(8.0));
 
     let store_preview = store.clone();
@@ -4857,13 +5186,11 @@ fn voiceover_panel_content(store: Rc<Store>) -> View {
         ]),
     );
 
-    PanelSurface(
-        ScrollArea(
-            Modifier::new().fill_max_size(),
-            remember_scroll_state("voiceover_scroll"),
-            Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
-        ),
-    )
+    PanelSurface(ScrollArea(
+        Modifier::new().fill_max_size(),
+        remember_scroll_state("voiceover_scroll"),
+        Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
+    ))
 }
 
 fn sequences_panel_content(store: Rc<Store>) -> View {
@@ -4897,9 +5224,7 @@ fn sequences_panel_content(store: Rc<Store>) -> View {
         let store_delete = store.clone();
         let name_delete = name.clone();
         let mut row_children: Vec<View> = vec![
-            Icon(Icons::layers)
-                .size(Sp(16.0))
-                .color(th.primary),
+            Icon(Icons::layers).size(Sp(16.0)).color(th.primary),
             h_spacer(8.0),
             Box(Modifier::new()
                 .flex_grow(1.0)
@@ -4928,7 +5253,9 @@ fn sequences_panel_content(store: Rc<Store>) -> View {
             );
         } else {
             row_children.push(material3::IconButton(
-                Icon(Icons::close).size(Sp(16.0)).color(th.on_surface_variant),
+                Icon(Icons::close)
+                    .size(Sp(16.0))
+                    .color(th.on_surface_variant),
                 move || {
                     store_delete.run_engine_command(
                         "sequence.delete",
@@ -4967,19 +5294,17 @@ fn sequences_panel_content(store: Rc<Store>) -> View {
         set_textfield_state(SEQ_NAME_FIELD_KEY, st.clone());
         st
     });
-    rows.push(
-        BasicTextField(
-            name_state.clone(),
-            Modifier::new()
-                .fill_max_width()
-                .height(Dp(32.0))
-                .background(th.surface_variant.with_alpha(80))
-                .border(Dp(1.0), th.outline, Dp(6.0))
-                .padding(Dp(6.0)),
-            "New sequence name...",
-            TextFieldConfig::default(),
-        ),
-    );
+    rows.push(BasicTextField(
+        name_state.clone(),
+        Modifier::new()
+            .fill_max_width()
+            .height(Dp(32.0))
+            .background(th.surface_variant.with_alpha(80))
+            .border(Dp(1.0), th.outline, Dp(6.0))
+            .padding(Dp(6.0)),
+        "New sequence name...",
+        TextFieldConfig::default(),
+    ));
     rows.push(v_spacer(6.0));
 
     let store_create = store.clone();
@@ -5003,10 +5328,8 @@ fn sequences_panel_content(store: Rc<Store>) -> View {
                             .set("Name the sequence first".into());
                         return;
                     }
-                    store_create.run_engine_command(
-                        "sequence.create",
-                        serde_json::json!({ "name": name }),
-                    );
+                    store_create
+                        .run_engine_command("sequence.create", serde_json::json!({ "name": name }));
                 },
                 Default::default(),
                 || {
@@ -5045,13 +5368,11 @@ fn sequences_panel_content(store: Rc<Store>) -> View {
         ]),
     );
 
-    PanelSurface(
-        ScrollArea(
-            Modifier::new().fill_max_size(),
-            remember_scroll_state("sequences_scroll"),
-            Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
-        ),
-    )
+    PanelSurface(ScrollArea(
+        Modifier::new().fill_max_size(),
+        remember_scroll_state("sequences_scroll"),
+        Column(Modifier::new().fill_max_width().padding(Dp(12.0))).child(rows),
+    ))
 }
 
 fn inspector_panel_content(store: Rc<Store>) -> View {
@@ -5184,11 +5505,8 @@ fn media_browser_content(store: Rc<Store>) -> View {
                     .clip_rounded(Dp(6.0))
                     .background(th.surface_container_high))
                 .child(
-                    Image(
-                        Modifier::new().fill_max_width().fill_max_height(),
-                        handle,
-                    )
-                    .image_fit(repose_core::ImageFit::Cover),
+                    Image(Modifier::new().fill_max_width().fill_max_height(), handle)
+                        .image_fit(repose_core::ImageFit::Cover),
                 ),
                 h_spacer(10.0),
                 Column(Modifier::new().flex_grow(1.0)).child((
@@ -5221,13 +5539,11 @@ fn media_browser_content(store: Rc<Store>) -> View {
             )),
         );
     }
-    PanelSurface(
-        ScrollArea(
-            Modifier::new().fill_max_size(),
-            remember_scroll_state("media-browser"),
-            Column(Modifier::new().fill_max_width().padding(Dp(8.0))).child(rows),
-        ),
-    )
+    PanelSurface(ScrollArea(
+        Modifier::new().fill_max_size(),
+        remember_scroll_state("media-browser"),
+        Column(Modifier::new().fill_max_width().padding(Dp(8.0))).child(rows),
+    ))
 }
 
 struct EffectEntry {
@@ -5248,7 +5564,11 @@ enum EffectKind {
     AudioChain(Vec<AudioFilter>),
 }
 
-const fn e(name: &'static str, icon: repose_material::Symbol, make: fn() -> EffectKind) -> EffectEntry {
+const fn e(
+    name: &'static str,
+    icon: repose_material::Symbol,
+    make: fn() -> EffectKind,
+) -> EffectEntry {
     EffectEntry { name, icon, make }
 }
 
@@ -5265,65 +5585,686 @@ static EFFECTS: &[EffectCategory] = &[
         name: "Color",
         icon: Icons::tune,
         effects: &[
-            e("Brightness", Icons::tune, || v(VideoFilter::Brightness { value: 0.0 })),
-            e("Contrast", Icons::tune, || v(VideoFilter::Contrast { value: 1.0 })),
-            e("Saturation", Icons::tune, || v(VideoFilter::Saturation { value: 1.0 })),
-            e("Color Grade", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.0, saturation: 1.0, vibrance: 0.0, temperature: 0.0, tint: 0.0, exposure: 0.0, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
+            e("Brightness", Icons::tune, || {
+                v(VideoFilter::Brightness { value: 0.0 })
+            }),
+            e("Contrast", Icons::tune, || {
+                v(VideoFilter::Contrast { value: 1.0 })
+            }),
+            e("Saturation", Icons::tune, || {
+                v(VideoFilter::Saturation { value: 1.0 })
+            }),
+            e("Color Grade", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.0,
+                    contrast: 1.0,
+                    saturation: 1.0,
+                    vibrance: 0.0,
+                    temperature: 0.0,
+                    tint: 0.0,
+                    exposure: 0.0,
+                    gamma: 1.0,
+                    lift: 0.0,
+                    gain: 1.0,
+                    highlights: 0.0,
+                    shadows: 0.0,
+                })
+            }),
             e("Grayscale", Icons::palette, || v(VideoFilter::Grayscale)),
             e("Sepia", Icons::palette, || v(VideoFilter::Sepia)),
-            e("Hue", Icons::palette, || v(VideoFilter::Hue { degrees: 0.0 })),
-            e("Posterize", Icons::filter, || v(VideoFilter::Posterize { levels: 8.0 })),
-            e("Duotone", Icons::palette, || v(VideoFilter::Duotone { dark: "FF1A1A3E".to_string(), light: "FFF2C14E".to_string() })),
-            e("Cyanotype Duotone", Icons::palette, || v(VideoFilter::Duotone { dark: "FF0B2C4A".to_string(), light: "FFE8F4FF".to_string() })),
-            e("Crimson Duotone", Icons::palette, || v(VideoFilter::Duotone { dark: "FF2B0A12".to_string(), light: "FFFFC46B".to_string() })),
-            e("Film Grain", Icons::filter, || v(VideoFilter::Grain { amount: 0.15, size: 2.0 })),
-            e("Heavy Grain", Icons::filter, || v(VideoFilter::Grain { amount: 0.4, size: 2.5 })),
-            e("Vignette", Icons::filter, || v(VideoFilter::Vignette { amount: 0.5, radius: 0.6, softness: 0.4 })),
-            e("Pixelate", Icons::filter, || v(VideoFilter::Mosaic { kind: Default::default(), size: 16.0 })),
-            e("LUT", Icons::auto_fix, || v(VideoFilter::Lut { path: String::new(), strength: 1.0 })),
-            e("Enhance", Icons::auto_fix, || v(VideoFilter::Enhance { brightness: 0.05, contrast: 1.08, saturation: 1.12, sharpness: 0.35 })),
-            e("Cinematic Teal & Orange", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.15, saturation: 1.1, vibrance: 0.2, temperature: -0.15, tint: 0.0, exposure: -0.05, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: -0.2, shadows: 0.1 })),
-            e("Vintage Fade", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.08, contrast: 0.85, saturation: 0.8, vibrance: 0.0, temperature: 0.1, tint: 0.0, exposure: 0.0, gamma: 1.1, lift: 0.12, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
-            e("Warm Sunset", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.0, saturation: 1.15, vibrance: 0.25, temperature: 0.35, tint: 0.05, exposure: 0.05, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
-            e("Cool Arctic", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.05, saturation: 0.85, vibrance: 0.0, temperature: -0.35, tint: -0.05, exposure: 0.1, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: -0.1, shadows: 0.05 })),
-            e("High Contrast Punch", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.3, saturation: 1.2, vibrance: 0.3, temperature: 0.0, tint: 0.0, exposure: 0.0, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.15, shadows: -0.15 })),
-            e("Muted Film", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 0.95, saturation: 0.65, vibrance: -0.1, temperature: 0.05, tint: 0.0, exposure: 0.0, gamma: 1.05, lift: 0.06, gain: 1.0, highlights: 0.0, shadows: 0.05 })),
-            e("Bleach Bypass", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.25, saturation: 0.55, vibrance: 0.0, temperature: 0.0, tint: 0.0, exposure: 0.1, gamma: 0.95, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
-            e("Cyberpunk", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.2, saturation: 1.5, vibrance: 0.5, temperature: -0.25, tint: 0.2, exposure: 0.05, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.2, shadows: 0.0 })),
-            e("Noir", Icons::palette, || v(VideoFilter::ColorGrade { brightness: -0.03, contrast: 1.35, saturation: 0.0, vibrance: 0.0, temperature: 0.0, tint: 0.0, exposure: 0.0, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.1, shadows: -0.2 })),
-            e("Golden Hour", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.05, saturation: 1.2, vibrance: 0.3, temperature: 0.45, tint: 0.05, exposure: 0.1, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
-            e("Underwater", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.0, saturation: 0.9, vibrance: 0.1, temperature: -0.3, tint: 0.15, exposure: 0.05, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
-            e("Vaporwave", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.1, saturation: 1.4, vibrance: 0.3, temperature: -0.1, tint: 0.25, exposure: 0.05, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
-            e("Neon Night", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.3, saturation: 1.45, vibrance: 0.4, temperature: 0.0, tint: 0.05, exposure: 0.0, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.25, shadows: 0.1 })),
-            e("Soft Dreamy", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.02, contrast: 0.9, saturation: 0.9, vibrance: 0.1, temperature: 0.05, tint: 0.0, exposure: 0.08, gamma: 1.05, lift: 0.08, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
-            e("Classic Chrome", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.15, saturation: 0.7, vibrance: 0.0, temperature: -0.1, tint: 0.0, exposure: 0.0, gamma: 1.05, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
-            e("Warm Walnut", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.05, saturation: 0.85, vibrance: 0.1, temperature: 0.25, tint: 0.02, exposure: 0.0, gamma: 1.05, lift: 0.04, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
-            e("Aquamarine", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.05, saturation: 1.25, vibrance: 0.2, temperature: -0.3, tint: -0.18, exposure: 0.05, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
-            e("Autumn Leaves", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.1, saturation: 1.3, vibrance: 0.25, temperature: 0.3, tint: -0.08, exposure: 0.05, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
-            e("Mono", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.1, saturation: 0.0, vibrance: 0.0, temperature: 0.0, tint: 0.0, exposure: 0.0, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
-            e("High Key", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.03, contrast: 0.85, saturation: 0.9, vibrance: 0.05, temperature: 0.05, tint: 0.0, exposure: 0.35, gamma: 1.0, lift: 0.1, gain: 1.0, highlights: 0.1, shadows: 0.05 })),
-            e("Low Key", Icons::palette, || v(VideoFilter::ColorGrade { brightness: -0.02, contrast: 1.25, saturation: 1.0, vibrance: 0.0, temperature: 0.0, tint: 0.0, exposure: -0.25, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: -0.2 })),
-            e("Desert Sand", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.05, saturation: 0.95, vibrance: 0.1, temperature: 0.3, tint: 0.05, exposure: 0.12, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
-            e("After Hours", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.25, saturation: 0.7, vibrance: 0.1, temperature: -0.2, tint: 0.05, exposure: -0.15, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: -0.1 })),
-            e("Blush", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.02, contrast: 1.0, saturation: 1.15, vibrance: 0.2, temperature: 0.1, tint: 0.15, exposure: 0.05, gamma: 1.0, lift: 0.05, gain: 1.0, highlights: 0.05, shadows: 0.0 })),
-            e("City Lights", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.3, saturation: 1.35, vibrance: 0.3, temperature: -0.05, tint: 0.05, exposure: -0.05, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.3, shadows: -0.1 })),
-            e("Cloudless Sky", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.05, saturation: 1.3, vibrance: 0.3, temperature: -0.15, tint: 0.0, exposure: 0.1, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
-            e("Corona Glow", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.0, saturation: 1.2, vibrance: 0.2, temperature: 0.2, tint: 0.0, exposure: 0.15, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.15, shadows: 0.0 })),
-            e("Deep Blue", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.15, saturation: 1.1, vibrance: 0.15, temperature: -0.35, tint: -0.05, exposure: 0.0, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: -0.05 })),
-            e("Dreamy", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.02, contrast: 0.85, saturation: 0.8, vibrance: 0.1, temperature: 0.08, tint: 0.05, exposure: 0.12, gamma: 1.08, lift: 0.1, gain: 1.0, highlights: 0.05, shadows: 0.0 })),
-            e("Fresh", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.05, saturation: 1.25, vibrance: 0.35, temperature: -0.1, tint: -0.05, exposure: 0.12, gamma: 1.0, lift: 0.02, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
-            e("Indie Film", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.02, contrast: 0.95, saturation: 0.75, vibrance: 0.0, temperature: 0.15, tint: 0.0, exposure: 0.03, gamma: 1.1, lift: 0.05, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
-            e("Moody", Icons::palette, || v(VideoFilter::ColorGrade { brightness: -0.02, contrast: 1.2, saturation: 0.8, vibrance: 0.0, temperature: -0.05, tint: 0.0, exposure: -0.15, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: -0.15 })),
-            e("Night Drive", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.3, saturation: 1.1, vibrance: 0.2, temperature: -0.2, tint: 0.1, exposure: -0.2, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.1, shadows: -0.1 })),
-            e("Rosy", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.02, contrast: 1.0, saturation: 1.2, vibrance: 0.2, temperature: 0.1, tint: 0.2, exposure: 0.08, gamma: 1.0, lift: 0.04, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
-            e("Super 8", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.03, contrast: 0.9, saturation: 0.85, vibrance: 0.0, temperature: 0.2, tint: 0.02, exposure: 0.05, gamma: 1.12, lift: 0.08, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
-            e("Tropical", Icons::palette, || v(VideoFilter::ColorGrade { brightness: 0.0, contrast: 1.1, saturation: 1.4, vibrance: 0.4, temperature: 0.1, tint: -0.05, exposure: 0.08, gamma: 1.0, lift: 0.0, gain: 1.0, highlights: 0.0, shadows: 0.0 })),
+            e("Hue", Icons::palette, || {
+                v(VideoFilter::Hue { degrees: 0.0 })
+            }),
+            e("Posterize", Icons::filter, || {
+                v(VideoFilter::Posterize { levels: 8.0 })
+            }),
+            e("Duotone", Icons::palette, || {
+                v(VideoFilter::Duotone {
+                    dark: "FF1A1A3E".to_string(),
+                    light: "FFF2C14E".to_string(),
+                })
+            }),
+            e("Cyanotype Duotone", Icons::palette, || {
+                v(VideoFilter::Duotone {
+                    dark: "FF0B2C4A".to_string(),
+                    light: "FFE8F4FF".to_string(),
+                })
+            }),
+            e("Crimson Duotone", Icons::palette, || {
+                v(VideoFilter::Duotone {
+                    dark: "FF2B0A12".to_string(),
+                    light: "FFFFC46B".to_string(),
+                })
+            }),
+            e("Film Grain", Icons::filter, || {
+                v(VideoFilter::Grain {
+                    amount: 0.15,
+                    size: 2.0,
+                })
+            }),
+            e("Heavy Grain", Icons::filter, || {
+                v(VideoFilter::Grain {
+                    amount: 0.4,
+                    size: 2.5,
+                })
+            }),
+            e("Vignette", Icons::filter, || {
+                v(VideoFilter::Vignette {
+                    amount: 0.5,
+                    radius: 0.6,
+                    softness: 0.4,
+                })
+            }),
+            e("Pixelate", Icons::filter, || {
+                v(VideoFilter::Mosaic {
+                    kind: Default::default(),
+                    size: 16.0,
+                })
+            }),
+            e("LUT", Icons::auto_fix, || {
+                v(VideoFilter::Lut {
+                    path: String::new(),
+                    strength: 1.0,
+                })
+            }),
+            e("Enhance", Icons::auto_fix, || {
+                v(VideoFilter::Enhance {
+                    brightness: 0.05,
+                    contrast: 1.08,
+                    saturation: 1.12,
+                    sharpness: 0.35,
+                })
+            }),
+            e("Cinematic Teal & Orange", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.0,
+                    contrast: 1.15,
+                    saturation: 1.1,
+                    vibrance: 0.2,
+                    temperature: -0.15,
+                    tint: 0.0,
+                    exposure: -0.05,
+                    gamma: 1.0,
+                    lift: 0.0,
+                    gain: 1.0,
+                    highlights: -0.2,
+                    shadows: 0.1,
+                })
+            }),
+            e("Vintage Fade", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.08,
+                    contrast: 0.85,
+                    saturation: 0.8,
+                    vibrance: 0.0,
+                    temperature: 0.1,
+                    tint: 0.0,
+                    exposure: 0.0,
+                    gamma: 1.1,
+                    lift: 0.12,
+                    gain: 1.0,
+                    highlights: 0.0,
+                    shadows: 0.0,
+                })
+            }),
+            e("Warm Sunset", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.0,
+                    contrast: 1.0,
+                    saturation: 1.15,
+                    vibrance: 0.25,
+                    temperature: 0.35,
+                    tint: 0.05,
+                    exposure: 0.05,
+                    gamma: 1.0,
+                    lift: 0.0,
+                    gain: 1.0,
+                    highlights: 0.0,
+                    shadows: 0.0,
+                })
+            }),
+            e("Cool Arctic", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.0,
+                    contrast: 1.05,
+                    saturation: 0.85,
+                    vibrance: 0.0,
+                    temperature: -0.35,
+                    tint: -0.05,
+                    exposure: 0.1,
+                    gamma: 1.0,
+                    lift: 0.0,
+                    gain: 1.0,
+                    highlights: -0.1,
+                    shadows: 0.05,
+                })
+            }),
+            e("High Contrast Punch", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.0,
+                    contrast: 1.3,
+                    saturation: 1.2,
+                    vibrance: 0.3,
+                    temperature: 0.0,
+                    tint: 0.0,
+                    exposure: 0.0,
+                    gamma: 1.0,
+                    lift: 0.0,
+                    gain: 1.0,
+                    highlights: 0.15,
+                    shadows: -0.15,
+                })
+            }),
+            e("Muted Film", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.0,
+                    contrast: 0.95,
+                    saturation: 0.65,
+                    vibrance: -0.1,
+                    temperature: 0.05,
+                    tint: 0.0,
+                    exposure: 0.0,
+                    gamma: 1.05,
+                    lift: 0.06,
+                    gain: 1.0,
+                    highlights: 0.0,
+                    shadows: 0.05,
+                })
+            }),
+            e("Bleach Bypass", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.0,
+                    contrast: 1.25,
+                    saturation: 0.55,
+                    vibrance: 0.0,
+                    temperature: 0.0,
+                    tint: 0.0,
+                    exposure: 0.1,
+                    gamma: 0.95,
+                    lift: 0.0,
+                    gain: 1.0,
+                    highlights: 0.0,
+                    shadows: 0.0,
+                })
+            }),
+            e("Cyberpunk", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.0,
+                    contrast: 1.2,
+                    saturation: 1.5,
+                    vibrance: 0.5,
+                    temperature: -0.25,
+                    tint: 0.2,
+                    exposure: 0.05,
+                    gamma: 1.0,
+                    lift: 0.0,
+                    gain: 1.0,
+                    highlights: 0.2,
+                    shadows: 0.0,
+                })
+            }),
+            e("Noir", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: -0.03,
+                    contrast: 1.35,
+                    saturation: 0.0,
+                    vibrance: 0.0,
+                    temperature: 0.0,
+                    tint: 0.0,
+                    exposure: 0.0,
+                    gamma: 1.0,
+                    lift: 0.0,
+                    gain: 1.0,
+                    highlights: 0.1,
+                    shadows: -0.2,
+                })
+            }),
+            e("Golden Hour", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.0,
+                    contrast: 1.05,
+                    saturation: 1.2,
+                    vibrance: 0.3,
+                    temperature: 0.45,
+                    tint: 0.05,
+                    exposure: 0.1,
+                    gamma: 1.0,
+                    lift: 0.0,
+                    gain: 1.0,
+                    highlights: 0.0,
+                    shadows: 0.0,
+                })
+            }),
+            e("Underwater", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.0,
+                    contrast: 1.0,
+                    saturation: 0.9,
+                    vibrance: 0.1,
+                    temperature: -0.3,
+                    tint: 0.15,
+                    exposure: 0.05,
+                    gamma: 1.0,
+                    lift: 0.0,
+                    gain: 1.0,
+                    highlights: 0.0,
+                    shadows: 0.0,
+                })
+            }),
+            e("Vaporwave", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.0,
+                    contrast: 1.1,
+                    saturation: 1.4,
+                    vibrance: 0.3,
+                    temperature: -0.1,
+                    tint: 0.25,
+                    exposure: 0.05,
+                    gamma: 1.0,
+                    lift: 0.0,
+                    gain: 1.0,
+                    highlights: 0.0,
+                    shadows: 0.0,
+                })
+            }),
+            e("Neon Night", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.0,
+                    contrast: 1.3,
+                    saturation: 1.45,
+                    vibrance: 0.4,
+                    temperature: 0.0,
+                    tint: 0.05,
+                    exposure: 0.0,
+                    gamma: 1.0,
+                    lift: 0.0,
+                    gain: 1.0,
+                    highlights: 0.25,
+                    shadows: 0.1,
+                })
+            }),
+            e("Soft Dreamy", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.02,
+                    contrast: 0.9,
+                    saturation: 0.9,
+                    vibrance: 0.1,
+                    temperature: 0.05,
+                    tint: 0.0,
+                    exposure: 0.08,
+                    gamma: 1.05,
+                    lift: 0.08,
+                    gain: 1.0,
+                    highlights: 0.0,
+                    shadows: 0.0,
+                })
+            }),
+            e("Classic Chrome", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.0,
+                    contrast: 1.15,
+                    saturation: 0.7,
+                    vibrance: 0.0,
+                    temperature: -0.1,
+                    tint: 0.0,
+                    exposure: 0.0,
+                    gamma: 1.05,
+                    lift: 0.0,
+                    gain: 1.0,
+                    highlights: 0.0,
+                    shadows: 0.0,
+                })
+            }),
+            e("Warm Walnut", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.0,
+                    contrast: 1.05,
+                    saturation: 0.85,
+                    vibrance: 0.1,
+                    temperature: 0.25,
+                    tint: 0.02,
+                    exposure: 0.0,
+                    gamma: 1.05,
+                    lift: 0.04,
+                    gain: 1.0,
+                    highlights: 0.0,
+                    shadows: 0.0,
+                })
+            }),
+            e("Aquamarine", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.0,
+                    contrast: 1.05,
+                    saturation: 1.25,
+                    vibrance: 0.2,
+                    temperature: -0.3,
+                    tint: -0.18,
+                    exposure: 0.05,
+                    gamma: 1.0,
+                    lift: 0.0,
+                    gain: 1.0,
+                    highlights: 0.0,
+                    shadows: 0.0,
+                })
+            }),
+            e("Autumn Leaves", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.0,
+                    contrast: 1.1,
+                    saturation: 1.3,
+                    vibrance: 0.25,
+                    temperature: 0.3,
+                    tint: -0.08,
+                    exposure: 0.05,
+                    gamma: 1.0,
+                    lift: 0.0,
+                    gain: 1.0,
+                    highlights: 0.0,
+                    shadows: 0.0,
+                })
+            }),
+            e("Mono", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.0,
+                    contrast: 1.1,
+                    saturation: 0.0,
+                    vibrance: 0.0,
+                    temperature: 0.0,
+                    tint: 0.0,
+                    exposure: 0.0,
+                    gamma: 1.0,
+                    lift: 0.0,
+                    gain: 1.0,
+                    highlights: 0.0,
+                    shadows: 0.0,
+                })
+            }),
+            e("High Key", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.03,
+                    contrast: 0.85,
+                    saturation: 0.9,
+                    vibrance: 0.05,
+                    temperature: 0.05,
+                    tint: 0.0,
+                    exposure: 0.35,
+                    gamma: 1.0,
+                    lift: 0.1,
+                    gain: 1.0,
+                    highlights: 0.1,
+                    shadows: 0.05,
+                })
+            }),
+            e("Low Key", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: -0.02,
+                    contrast: 1.25,
+                    saturation: 1.0,
+                    vibrance: 0.0,
+                    temperature: 0.0,
+                    tint: 0.0,
+                    exposure: -0.25,
+                    gamma: 1.0,
+                    lift: 0.0,
+                    gain: 1.0,
+                    highlights: 0.0,
+                    shadows: -0.2,
+                })
+            }),
+            e("Desert Sand", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.0,
+                    contrast: 1.05,
+                    saturation: 0.95,
+                    vibrance: 0.1,
+                    temperature: 0.3,
+                    tint: 0.05,
+                    exposure: 0.12,
+                    gamma: 1.0,
+                    lift: 0.0,
+                    gain: 1.0,
+                    highlights: 0.0,
+                    shadows: 0.0,
+                })
+            }),
+            e("After Hours", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.0,
+                    contrast: 1.25,
+                    saturation: 0.7,
+                    vibrance: 0.1,
+                    temperature: -0.2,
+                    tint: 0.05,
+                    exposure: -0.15,
+                    gamma: 1.0,
+                    lift: 0.0,
+                    gain: 1.0,
+                    highlights: 0.0,
+                    shadows: -0.1,
+                })
+            }),
+            e("Blush", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.02,
+                    contrast: 1.0,
+                    saturation: 1.15,
+                    vibrance: 0.2,
+                    temperature: 0.1,
+                    tint: 0.15,
+                    exposure: 0.05,
+                    gamma: 1.0,
+                    lift: 0.05,
+                    gain: 1.0,
+                    highlights: 0.05,
+                    shadows: 0.0,
+                })
+            }),
+            e("City Lights", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.0,
+                    contrast: 1.3,
+                    saturation: 1.35,
+                    vibrance: 0.3,
+                    temperature: -0.05,
+                    tint: 0.05,
+                    exposure: -0.05,
+                    gamma: 1.0,
+                    lift: 0.0,
+                    gain: 1.0,
+                    highlights: 0.3,
+                    shadows: -0.1,
+                })
+            }),
+            e("Cloudless Sky", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.0,
+                    contrast: 1.05,
+                    saturation: 1.3,
+                    vibrance: 0.3,
+                    temperature: -0.15,
+                    tint: 0.0,
+                    exposure: 0.1,
+                    gamma: 1.0,
+                    lift: 0.0,
+                    gain: 1.0,
+                    highlights: 0.0,
+                    shadows: 0.0,
+                })
+            }),
+            e("Corona Glow", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.0,
+                    contrast: 1.0,
+                    saturation: 1.2,
+                    vibrance: 0.2,
+                    temperature: 0.2,
+                    tint: 0.0,
+                    exposure: 0.15,
+                    gamma: 1.0,
+                    lift: 0.0,
+                    gain: 1.0,
+                    highlights: 0.15,
+                    shadows: 0.0,
+                })
+            }),
+            e("Deep Blue", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.0,
+                    contrast: 1.15,
+                    saturation: 1.1,
+                    vibrance: 0.15,
+                    temperature: -0.35,
+                    tint: -0.05,
+                    exposure: 0.0,
+                    gamma: 1.0,
+                    lift: 0.0,
+                    gain: 1.0,
+                    highlights: 0.0,
+                    shadows: -0.05,
+                })
+            }),
+            e("Dreamy", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.02,
+                    contrast: 0.85,
+                    saturation: 0.8,
+                    vibrance: 0.1,
+                    temperature: 0.08,
+                    tint: 0.05,
+                    exposure: 0.12,
+                    gamma: 1.08,
+                    lift: 0.1,
+                    gain: 1.0,
+                    highlights: 0.05,
+                    shadows: 0.0,
+                })
+            }),
+            e("Fresh", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.0,
+                    contrast: 1.05,
+                    saturation: 1.25,
+                    vibrance: 0.35,
+                    temperature: -0.1,
+                    tint: -0.05,
+                    exposure: 0.12,
+                    gamma: 1.0,
+                    lift: 0.02,
+                    gain: 1.0,
+                    highlights: 0.0,
+                    shadows: 0.0,
+                })
+            }),
+            e("Indie Film", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.02,
+                    contrast: 0.95,
+                    saturation: 0.75,
+                    vibrance: 0.0,
+                    temperature: 0.15,
+                    tint: 0.0,
+                    exposure: 0.03,
+                    gamma: 1.1,
+                    lift: 0.05,
+                    gain: 1.0,
+                    highlights: 0.0,
+                    shadows: 0.0,
+                })
+            }),
+            e("Moody", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: -0.02,
+                    contrast: 1.2,
+                    saturation: 0.8,
+                    vibrance: 0.0,
+                    temperature: -0.05,
+                    tint: 0.0,
+                    exposure: -0.15,
+                    gamma: 1.0,
+                    lift: 0.0,
+                    gain: 1.0,
+                    highlights: 0.0,
+                    shadows: -0.15,
+                })
+            }),
+            e("Night Drive", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.0,
+                    contrast: 1.3,
+                    saturation: 1.1,
+                    vibrance: 0.2,
+                    temperature: -0.2,
+                    tint: 0.1,
+                    exposure: -0.2,
+                    gamma: 1.0,
+                    lift: 0.0,
+                    gain: 1.0,
+                    highlights: 0.1,
+                    shadows: -0.1,
+                })
+            }),
+            e("Rosy", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.02,
+                    contrast: 1.0,
+                    saturation: 1.2,
+                    vibrance: 0.2,
+                    temperature: 0.1,
+                    tint: 0.2,
+                    exposure: 0.08,
+                    gamma: 1.0,
+                    lift: 0.04,
+                    gain: 1.0,
+                    highlights: 0.0,
+                    shadows: 0.0,
+                })
+            }),
+            e("Super 8", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.03,
+                    contrast: 0.9,
+                    saturation: 0.85,
+                    vibrance: 0.0,
+                    temperature: 0.2,
+                    tint: 0.02,
+                    exposure: 0.05,
+                    gamma: 1.12,
+                    lift: 0.08,
+                    gain: 1.0,
+                    highlights: 0.0,
+                    shadows: 0.0,
+                })
+            }),
+            e("Tropical", Icons::palette, || {
+                v(VideoFilter::ColorGrade {
+                    brightness: 0.0,
+                    contrast: 1.1,
+                    saturation: 1.4,
+                    vibrance: 0.4,
+                    temperature: 0.1,
+                    tint: -0.05,
+                    exposure: 0.08,
+                    gamma: 1.0,
+                    lift: 0.0,
+                    gain: 1.0,
+                    highlights: 0.0,
+                    shadows: 0.0,
+                })
+            }),
             e("Invert Colors", Icons::palette, || v(VideoFilter::Invert)),
             e("Solarize", Icons::palette, || v(VideoFilter::Solarize)),
-            e("Mirror Horizontal", Icons::transform, || v(VideoFilter::MirrorHorizontal)),
-            e("Mirror Vertical", Icons::transform, || v(VideoFilter::MirrorVertical)),
-            e("Chromatic Aberration", Icons::palette, || v(VideoFilter::ChromaticAberration { offset: 6.0 })),
-            e("Swirl", Icons::filter, || v(VideoFilter::Swirl { amount: 2.0 })),
+            e("Mirror Horizontal", Icons::transform, || {
+                v(VideoFilter::MirrorHorizontal)
+            }),
+            e("Mirror Vertical", Icons::transform, || {
+                v(VideoFilter::MirrorVertical)
+            }),
+            e("Chromatic Aberration", Icons::palette, || {
+                v(VideoFilter::ChromaticAberration { offset: 6.0 })
+            }),
+            e("Swirl", Icons::filter, || {
+                v(VideoFilter::Swirl { amount: 2.0 })
+            }),
             e("Edge Detect", Icons::filter, || v(VideoFilter::EdgeDetect)),
         ],
     },
@@ -5331,37 +6272,134 @@ static EFFECTS: &[EffectCategory] = &[
         name: "Blur & Sharpen",
         icon: Icons::blur_on,
         effects: &[
-            e("Gaussian Blur", Icons::blur_on, || v(VideoFilter::Blur { radius: 6.0, kind: BlurKind::Gaussian, angle: 0.0 })),
-            e("Box Blur", Icons::blur_on, || v(VideoFilter::Blur { radius: 6.0, kind: BlurKind::Box, angle: 0.0 })),
-            e("Motion Blur", Icons::blur_on, || v(VideoFilter::Blur { radius: 6.0, kind: BlurKind::Motion, angle: 0.0 })),
-            e("Radial Blur", Icons::blur_on, || v(VideoFilter::Blur { radius: 6.0, kind: BlurKind::Radial, angle: 0.0 })),
-            e("Zoom Blur", Icons::blur_on, || v(VideoFilter::Blur { radius: 6.0, kind: BlurKind::Zoom, angle: 0.0 })),
-            e("Sharpen", Icons::blur_on, || v(VideoFilter::Sharpen { amount: 0.5 })),
-            e("Unsharp Mask", Icons::blur_on, || v(VideoFilter::Sharpen { amount: 1.0 })),
+            e("Gaussian Blur", Icons::blur_on, || {
+                v(VideoFilter::Blur {
+                    radius: 6.0,
+                    kind: BlurKind::Gaussian,
+                    angle: 0.0,
+                })
+            }),
+            e("Box Blur", Icons::blur_on, || {
+                v(VideoFilter::Blur {
+                    radius: 6.0,
+                    kind: BlurKind::Box,
+                    angle: 0.0,
+                })
+            }),
+            e("Motion Blur", Icons::blur_on, || {
+                v(VideoFilter::Blur {
+                    radius: 6.0,
+                    kind: BlurKind::Motion,
+                    angle: 0.0,
+                })
+            }),
+            e("Radial Blur", Icons::blur_on, || {
+                v(VideoFilter::Blur {
+                    radius: 6.0,
+                    kind: BlurKind::Radial,
+                    angle: 0.0,
+                })
+            }),
+            e("Zoom Blur", Icons::blur_on, || {
+                v(VideoFilter::Blur {
+                    radius: 6.0,
+                    kind: BlurKind::Zoom,
+                    angle: 0.0,
+                })
+            }),
+            e("Sharpen", Icons::blur_on, || {
+                v(VideoFilter::Sharpen { amount: 0.5 })
+            }),
+            e("Unsharp Mask", Icons::blur_on, || {
+                v(VideoFilter::Sharpen { amount: 1.0 })
+            }),
         ],
     },
     EffectCategory {
         name: "Transform",
         icon: Icons::transform,
         effects: &[
-            e("Position & Scale", Icons::transform, || v(VideoFilter::Transform { scale: 1.0, scale_y: None, translate_x: 0.0, translate_y: 0.0, rotate: 0.0 })),
-            e("Rotate", Icons::straighten, || v(VideoFilter::Rotate { degrees: 0.0 })),
-            e("Crop", Icons::crop, || v(VideoFilter::Crop { left: 0.0, top: 0.0, right: 1.0, bottom: 1.0 })),
-            e("Flip (Horizontal)", Icons::transform, || v(VideoFilter::Flip { horizontal: true, vertical: false })),
-            e("Flip (Vertical)", Icons::transform, || v(VideoFilter::Flip { horizontal: false, vertical: true })),
-            e("Reverse Video", Icons::transform, || v(VideoFilter::Reverse)),
-            e("Canvas Background", Icons::image, || v(VideoFilter::CanvasBackground { mode: Default::default(), color: "FF000000".to_string(), blur_radius: 24.0 })),
+            e("Position & Scale", Icons::transform, || {
+                v(VideoFilter::Transform {
+                    scale: 1.0,
+                    scale_y: None,
+                    translate_x: 0.0,
+                    translate_y: 0.0,
+                    rotate: 0.0,
+                })
+            }),
+            e("Rotate", Icons::straighten, || {
+                v(VideoFilter::Rotate { degrees: 0.0 })
+            }),
+            e("Crop", Icons::crop, || {
+                v(VideoFilter::Crop {
+                    left: 0.0,
+                    top: 0.0,
+                    right: 1.0,
+                    bottom: 1.0,
+                })
+            }),
+            e("Flip (Horizontal)", Icons::transform, || {
+                v(VideoFilter::Flip {
+                    horizontal: true,
+                    vertical: false,
+                })
+            }),
+            e("Flip (Vertical)", Icons::transform, || {
+                v(VideoFilter::Flip {
+                    horizontal: false,
+                    vertical: true,
+                })
+            }),
+            e("Reverse Video", Icons::transform, || {
+                v(VideoFilter::Reverse)
+            }),
+            e("Canvas Background", Icons::image, || {
+                v(VideoFilter::CanvasBackground {
+                    mode: Default::default(),
+                    color: "FF000000".to_string(),
+                    blur_radius: 24.0,
+                })
+            }),
         ],
     },
     EffectCategory {
         name: "Keying & Cutout",
         icon: Icons::layers,
         effects: &[
-            e("Chroma Key", Icons::layers, || v(VideoFilter::ChromaKey { key_color: "FF00FF00".to_string(), tolerance: 0.25, softness: 0.1, spill: 0.0, spill_suppression: 0.0, choke: 0.0 })),
-            e("Background Blur", Icons::layers, || v(VideoFilter::BackgroundBlur { key_color: "FF00FF00".to_string(), tolerance: 0.25, softness: 0.1, radius: 12.0 })),
-            e("Subject Blur (ML)", Icons::layers, || v(VideoFilter::SubjectBlur { radius: 18.0, feather: 0.35 })),
-            e("Subject Cutout (ML)", Icons::layers, || v(VideoFilter::SubjectCutout { feather: 0.35 })),
-            e("Stabilize", Icons::layers, || v(VideoFilter::Stabilize { smoothness: 0.5, offsets: Vec::new() })),
+            e("Chroma Key", Icons::layers, || {
+                v(VideoFilter::ChromaKey {
+                    key_color: "FF00FF00".to_string(),
+                    tolerance: 0.25,
+                    softness: 0.1,
+                    spill: 0.0,
+                    spill_suppression: 0.0,
+                    choke: 0.0,
+                })
+            }),
+            e("Background Blur", Icons::layers, || {
+                v(VideoFilter::BackgroundBlur {
+                    key_color: "FF00FF00".to_string(),
+                    tolerance: 0.25,
+                    softness: 0.1,
+                    radius: 12.0,
+                })
+            }),
+            e("Subject Blur (ML)", Icons::layers, || {
+                v(VideoFilter::SubjectBlur {
+                    radius: 18.0,
+                    feather: 0.35,
+                })
+            }),
+            e("Subject Cutout (ML)", Icons::layers, || {
+                v(VideoFilter::SubjectCutout { feather: 0.35 })
+            }),
+            e("Stabilize", Icons::layers, || {
+                v(VideoFilter::Stabilize {
+                    smoothness: 0.5,
+                    offsets: Vec::new(),
+                })
+            }),
         ],
     },
     EffectCategory {
@@ -5371,81 +6409,254 @@ static EFFECTS: &[EffectCategory] = &[
             e("Voice Cleanup", Icons::auto_fix, || {
                 EffectKind::AudioChain(vec![
                     AudioFilter::Denoise { amount: 0.5 },
-                    AudioFilter::Equalizer { preset: EqPreset::Voice },
+                    AudioFilter::Equalizer {
+                        preset: EqPreset::Voice,
+                    },
                     AudioFilter::Normalize,
-                    AudioFilter::Compressor { threshold: 0.5, ratio: 4.0 },
+                    AudioFilter::Compressor {
+                        threshold: 0.5,
+                        ratio: 4.0,
+                    },
                     AudioFilter::Limiter { ceiling: 0.95 },
                 ])
             }),
             e("Telephone Voice", Icons::volume_up, || {
                 EffectKind::AudioChain(vec![
-                    AudioFilter::Equalizer { preset: EqPreset::AmRadio },
+                    AudioFilter::Equalizer {
+                        preset: EqPreset::AmRadio,
+                    },
                     AudioFilter::BitCrush { bits: 6.0 },
                 ])
             }),
             e("Vinyl", Icons::volume_up, || {
                 EffectKind::AudioChain(vec![
                     AudioFilter::BitCrush { bits: 12.0 },
-                    AudioFilter::Chorus { rate_hz: 0.2, depth_ms: 4.0, mix: 0.3 },
+                    AudioFilter::Chorus {
+                        rate_hz: 0.2,
+                        depth_ms: 4.0,
+                        mix: 0.3,
+                    },
                 ])
             }),
             e("Podcast Voice", Icons::volume_up, || {
                 EffectKind::AudioChain(vec![
-                    AudioFilter::Equalizer { preset: EqPreset::Voice },
-                    AudioFilter::Compressor { threshold: 0.5, ratio: 4.0 },
+                    AudioFilter::Equalizer {
+                        preset: EqPreset::Voice,
+                    },
+                    AudioFilter::Compressor {
+                        threshold: 0.5,
+                        ratio: 4.0,
+                    },
                     AudioFilter::Limiter { ceiling: 0.95 },
                 ])
             }),
             e("Megaphone", Icons::volume_up, || {
                 EffectKind::AudioChain(vec![
                     AudioFilter::Distortion { drive: 3.0 },
-                    AudioFilter::Equalizer { preset: EqPreset::AmRadio },
+                    AudioFilter::Equalizer {
+                        preset: EqPreset::AmRadio,
+                    },
                 ])
             }),
             e("Normalize", Icons::volume_up, || a(AudioFilter::Normalize)),
-            e("Denoise", Icons::volume_up, || a(AudioFilter::Denoise { amount: 0.5 })),
-            e("Ducking", Icons::volume_up, || a(AudioFilter::Ducking { amount: 0.5, release_ms: 300 })),
-            e("Fade In", Icons::volume_up, || a(AudioFilter::FadeIn { duration_us: 1_000_000 })),
-            e("Fade Out", Icons::volume_up, || a(AudioFilter::FadeOut { duration_us: 1_000_000 })),
-            e("Pan", Icons::volume_up, || a(AudioFilter::Pan { value: 0.0 })),
-            e("Reverse Audio", Icons::volume_up, || a(AudioFilter::Reverse)),
-            e("Volume", Icons::volume_up, || a(AudioFilter::Volume { value: 1.0 })),
-            e("Chipmunk (+12 st)", Icons::volume_up, || a(AudioFilter::PitchShift { semitones: 12.0 })),
-            e("Deep Voice (-12 st)", Icons::volume_up, || a(AudioFilter::PitchShift { semitones: -12.0 })),
-            e("Robot Voice (Ring Mod)", Icons::volume_up, || a(AudioFilter::RingMod { frequency_hz: 30.0 })),
-            e("Delay / Echo", Icons::volume_up, || a(AudioFilter::Delay { time_us: 250_000, feedback: 0.35, mix: 0.3 })),
-            e("Tremolo", Icons::volume_up, || a(AudioFilter::Tremolo { rate_hz: 5.0, depth: 0.5 })),
-            e("Bit Crush", Icons::volume_up, || a(AudioFilter::BitCrush { bits: 8.0 })),
-            e("Flanger", Icons::volume_up, || a(AudioFilter::Flanger { rate_hz: 0.25, depth_ms: 3.0 })),
-            e("Chorus", Icons::volume_up, || a(AudioFilter::Chorus { rate_hz: 0.3, depth_ms: 8.0, mix: 0.5 })),
-            e("Distortion", Icons::volume_up, || a(AudioFilter::Distortion { drive: 4.0 })),
-            e("Noise Gate", Icons::volume_up, || a(AudioFilter::Gate { threshold: 0.05, release_ms: 100 })),
-            e("Compressor", Icons::volume_up, || a(AudioFilter::Compressor { threshold: 0.5, ratio: 4.0 })),
-            e("Limiter", Icons::volume_up, || a(AudioFilter::Limiter { ceiling: 0.95 })),
-            e("Voice Isolation (ML)", Icons::record_voice_over, || a(AudioFilter::VoiceIsolate)),
-            e("Left Channel Only", Icons::volume_up, || a(AudioFilter::Channel { index: 0 })),
-            e("Right Channel Only", Icons::volume_up, || a(AudioFilter::Channel { index: 1 })),
-            e("EQ Natural", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::Natural })),
-            e("EQ Voice", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::Voice })),
-            e("EQ Bass Booster", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::BassBooster })),
-            e("EQ Treble Booster", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::TrebleBooster })),
-            e("EQ Rock", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::Rock })),
-            e("EQ Pop", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::Pop })),
-            e("EQ Jazz", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::Jazz })),
-            e("EQ Hip-Hop", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::HipHop })),
-            e("EQ RnB", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::RnB })),
-            e("EQ Am Radio", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::AmRadio })),
-            e("EQ BGM", Icons::equalizer, || a(AudioFilter::Equalizer { preset: EqPreset::BgmMode })),
-            e("Reverb Studio", Icons::music_video, || a(AudioFilter::Reverb { preset: ReverbPreset::Studio })),
-            e("Reverb Bathroom", Icons::music_video, || a(AudioFilter::Reverb { preset: ReverbPreset::Bathroom })),
-            e("Reverb Cathedral", Icons::music_video, || a(AudioFilter::Reverb { preset: ReverbPreset::Cathedral })),
-            e("Reverb Cave", Icons::music_video, || a(AudioFilter::Reverb { preset: ReverbPreset::Cave })),
-            e("Reverb Arena", Icons::music_video, || a(AudioFilter::Reverb { preset: ReverbPreset::Arena })),
-            e("Reverb Church", Icons::music_video, || a(AudioFilter::Reverb { preset: ReverbPreset::Church })),
-            e("Reverb Concert Hall", Icons::music_video, || a(AudioFilter::Reverb { preset: ReverbPreset::ConcertHall })),
-            e("Reverb Echo Room", Icons::music_video, || a(AudioFilter::Reverb { preset: ReverbPreset::EchoRoom })),
-            e("Reverb Hall Delay", Icons::music_video, || a(AudioFilter::Reverb { preset: ReverbPreset::HallDelay })),
-            e("Reverb Spring", Icons::music_video, || a(AudioFilter::Reverb { preset: ReverbPreset::SpringReverb })),
+            e("Denoise", Icons::volume_up, || {
+                a(AudioFilter::Denoise { amount: 0.5 })
+            }),
+            e("Ducking", Icons::volume_up, || {
+                a(AudioFilter::Ducking {
+                    amount: 0.5,
+                    release_ms: 300,
+                })
+            }),
+            e("Fade In", Icons::volume_up, || {
+                a(AudioFilter::FadeIn {
+                    duration_us: 1_000_000,
+                })
+            }),
+            e("Fade Out", Icons::volume_up, || {
+                a(AudioFilter::FadeOut {
+                    duration_us: 1_000_000,
+                })
+            }),
+            e("Pan", Icons::volume_up, || {
+                a(AudioFilter::Pan { value: 0.0 })
+            }),
+            e("Reverse Audio", Icons::volume_up, || {
+                a(AudioFilter::Reverse)
+            }),
+            e("Volume", Icons::volume_up, || {
+                a(AudioFilter::Volume { value: 1.0 })
+            }),
+            e("Chipmunk (+12 st)", Icons::volume_up, || {
+                a(AudioFilter::PitchShift { semitones: 12.0 })
+            }),
+            e("Deep Voice (-12 st)", Icons::volume_up, || {
+                a(AudioFilter::PitchShift { semitones: -12.0 })
+            }),
+            e("Robot Voice (Ring Mod)", Icons::volume_up, || {
+                a(AudioFilter::RingMod { frequency_hz: 30.0 })
+            }),
+            e("Delay / Echo", Icons::volume_up, || {
+                a(AudioFilter::Delay {
+                    time_us: 250_000,
+                    feedback: 0.35,
+                    mix: 0.3,
+                })
+            }),
+            e("Tremolo", Icons::volume_up, || {
+                a(AudioFilter::Tremolo {
+                    rate_hz: 5.0,
+                    depth: 0.5,
+                })
+            }),
+            e("Bit Crush", Icons::volume_up, || {
+                a(AudioFilter::BitCrush { bits: 8.0 })
+            }),
+            e("Flanger", Icons::volume_up, || {
+                a(AudioFilter::Flanger {
+                    rate_hz: 0.25,
+                    depth_ms: 3.0,
+                })
+            }),
+            e("Chorus", Icons::volume_up, || {
+                a(AudioFilter::Chorus {
+                    rate_hz: 0.3,
+                    depth_ms: 8.0,
+                    mix: 0.5,
+                })
+            }),
+            e("Distortion", Icons::volume_up, || {
+                a(AudioFilter::Distortion { drive: 4.0 })
+            }),
+            e("Noise Gate", Icons::volume_up, || {
+                a(AudioFilter::Gate {
+                    threshold: 0.05,
+                    release_ms: 100,
+                })
+            }),
+            e("Compressor", Icons::volume_up, || {
+                a(AudioFilter::Compressor {
+                    threshold: 0.5,
+                    ratio: 4.0,
+                })
+            }),
+            e("Limiter", Icons::volume_up, || {
+                a(AudioFilter::Limiter { ceiling: 0.95 })
+            }),
+            e("Voice Isolation (ML)", Icons::record_voice_over, || {
+                a(AudioFilter::VoiceIsolate)
+            }),
+            e("Left Channel Only", Icons::volume_up, || {
+                a(AudioFilter::Channel { index: 0 })
+            }),
+            e("Right Channel Only", Icons::volume_up, || {
+                a(AudioFilter::Channel { index: 1 })
+            }),
+            e("EQ Natural", Icons::equalizer, || {
+                a(AudioFilter::Equalizer {
+                    preset: EqPreset::Natural,
+                })
+            }),
+            e("EQ Voice", Icons::equalizer, || {
+                a(AudioFilter::Equalizer {
+                    preset: EqPreset::Voice,
+                })
+            }),
+            e("EQ Bass Booster", Icons::equalizer, || {
+                a(AudioFilter::Equalizer {
+                    preset: EqPreset::BassBooster,
+                })
+            }),
+            e("EQ Treble Booster", Icons::equalizer, || {
+                a(AudioFilter::Equalizer {
+                    preset: EqPreset::TrebleBooster,
+                })
+            }),
+            e("EQ Rock", Icons::equalizer, || {
+                a(AudioFilter::Equalizer {
+                    preset: EqPreset::Rock,
+                })
+            }),
+            e("EQ Pop", Icons::equalizer, || {
+                a(AudioFilter::Equalizer {
+                    preset: EqPreset::Pop,
+                })
+            }),
+            e("EQ Jazz", Icons::equalizer, || {
+                a(AudioFilter::Equalizer {
+                    preset: EqPreset::Jazz,
+                })
+            }),
+            e("EQ Hip-Hop", Icons::equalizer, || {
+                a(AudioFilter::Equalizer {
+                    preset: EqPreset::HipHop,
+                })
+            }),
+            e("EQ RnB", Icons::equalizer, || {
+                a(AudioFilter::Equalizer {
+                    preset: EqPreset::RnB,
+                })
+            }),
+            e("EQ Am Radio", Icons::equalizer, || {
+                a(AudioFilter::Equalizer {
+                    preset: EqPreset::AmRadio,
+                })
+            }),
+            e("EQ BGM", Icons::equalizer, || {
+                a(AudioFilter::Equalizer {
+                    preset: EqPreset::BgmMode,
+                })
+            }),
+            e("Reverb Studio", Icons::music_video, || {
+                a(AudioFilter::Reverb {
+                    preset: ReverbPreset::Studio,
+                })
+            }),
+            e("Reverb Bathroom", Icons::music_video, || {
+                a(AudioFilter::Reverb {
+                    preset: ReverbPreset::Bathroom,
+                })
+            }),
+            e("Reverb Cathedral", Icons::music_video, || {
+                a(AudioFilter::Reverb {
+                    preset: ReverbPreset::Cathedral,
+                })
+            }),
+            e("Reverb Cave", Icons::music_video, || {
+                a(AudioFilter::Reverb {
+                    preset: ReverbPreset::Cave,
+                })
+            }),
+            e("Reverb Arena", Icons::music_video, || {
+                a(AudioFilter::Reverb {
+                    preset: ReverbPreset::Arena,
+                })
+            }),
+            e("Reverb Church", Icons::music_video, || {
+                a(AudioFilter::Reverb {
+                    preset: ReverbPreset::Church,
+                })
+            }),
+            e("Reverb Concert Hall", Icons::music_video, || {
+                a(AudioFilter::Reverb {
+                    preset: ReverbPreset::ConcertHall,
+                })
+            }),
+            e("Reverb Echo Room", Icons::music_video, || {
+                a(AudioFilter::Reverb {
+                    preset: ReverbPreset::EchoRoom,
+                })
+            }),
+            e("Reverb Hall Delay", Icons::music_video, || {
+                a(AudioFilter::Reverb {
+                    preset: ReverbPreset::HallDelay,
+                })
+            }),
+            e("Reverb Spring", Icons::music_video, || {
+                a(AudioFilter::Reverb {
+                    preset: ReverbPreset::SpringReverb,
+                })
+            }),
         ],
     },
 ];
@@ -5521,11 +6732,7 @@ fn effect_row(store: &Rc<Store>, effect: &EffectEntry, th: &repose_core::Theme) 
     ])
 }
 
-fn category_section(
-    store: &Rc<Store>,
-    category: &EffectCategory,
-    th: &repose_core::Theme,
-) -> View {
+fn category_section(store: &Rc<Store>, category: &EffectCategory, th: &repose_core::Theme) -> View {
     let mut children: Vec<View> = Vec::new();
     children.push(
         Row(Modifier::new()
@@ -5740,10 +6947,7 @@ fn audio_mixer_content(store: Rc<Store>) -> View {
                             store.state.track_solos.set(solos);
                             store.dispatch_edit_labeled(
                                 "Solo",
-                                EditCommand::SetTrackSolo {
-                                    track_id,
-                                    solo,
-                                },
+                                EditCommand::SetTrackSolo { track_id, solo },
                             );
                         }
                     }))
@@ -5827,26 +7031,29 @@ fn format_chips(store: Rc<Store>) -> View {
         let is_selected = format == selected;
         let store = store.clone();
         let label = format.label();
-        row.push(Box(Modifier::new().padding_values(repose_core::PaddingValues {
-            left: Dp(0.0),
-            right: Dp(6.0),
-            top: Dp(0.0),
-            bottom: Dp(6.0),
-        })).child(if is_selected {
-            material3::FilledTonalButton(
-                Modifier::new().height(Dp(26.0)),
-                move || select_format(&store, format),
-                Default::default(),
-                move || Text(label).size(Sp(10.0)),
-            )
-        } else {
-            material3::TextButton(
-                Modifier::new().height(Dp(26.0)),
-                move || select_format(&store, format),
-                Default::default(),
-                move || Text(label).size(Sp(10.0)).color(th.on_surface_variant),
-            )
-        }));
+        row.push(
+            Box(Modifier::new().padding_values(repose_core::PaddingValues {
+                left: Dp(0.0),
+                right: Dp(6.0),
+                top: Dp(0.0),
+                bottom: Dp(6.0),
+            }))
+            .child(if is_selected {
+                material3::FilledTonalButton(
+                    Modifier::new().height(Dp(26.0)),
+                    move || select_format(&store, format),
+                    Default::default(),
+                    move || Text(label).size(Sp(10.0)),
+                )
+            } else {
+                material3::TextButton(
+                    Modifier::new().height(Dp(26.0)),
+                    move || select_format(&store, format),
+                    Default::default(),
+                    move || Text(label).size(Sp(10.0)).color(th.on_surface_variant),
+                )
+            }),
+        );
     }
     FlowRow(
         Modifier::new().fill_max_width(),
@@ -5861,9 +7068,12 @@ fn select_format(store: &Rc<Store>, format: OutputFormat) {
     }
     store.state.export_format.set(format);
     if let Some(path) = store.state.export_output_path.get() {
-        store.state.export_output_path.set(Some(
-            snapshort_usecases::normalize_output_path(&path, format),
-        ));
+        store
+            .state
+            .export_output_path
+            .set(Some(snapshort_usecases::normalize_output_path(
+                &path, format,
+            )));
     }
 }
 
@@ -5989,13 +7199,15 @@ fn export_panel_content(store: Rc<Store>) -> View {
                 top: Dp(0.0),
                 bottom: Dp(0.0),
             }))
-            .child(Column(Modifier::new().fill_max_width()).child((
-                Text("Format")
-                    .size(th.typography.title_small)
-                    .color(th.on_surface_variant),
-                v_spacer(6.0),
-                format_chips(store.clone()),
-            ))),
+            .child(
+                Column(Modifier::new().fill_max_width()).child((
+                    Text("Format")
+                        .size(th.typography.title_small)
+                        .color(th.on_surface_variant),
+                    v_spacer(6.0),
+                    format_chips(store.clone()),
+                )),
+            ),
             v_spacer(12.0),
             Box(Modifier::new().padding_values(repose_core::PaddingValues {
                 left: Dp(12.0),

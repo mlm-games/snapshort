@@ -7,6 +7,7 @@ pub mod panels;
 pub mod timeline;
 
 use crate::state::Store;
+use miniter_domain::ExportRange;
 use miniter_usecases::EditCommand;
 use repose_core::input::Key;
 use repose_core::locals::set_theme_default;
@@ -16,7 +17,6 @@ use repose_core::{Dispose, Modifier, View, scoped_effect, shortcuts};
 use repose_material::material3::MaterialTheme;
 use repose_ui::Box;
 use repose_ui::ViewExt;
-use miniter_domain::ExportRange;
 use snapshort_usecases::{PlaybackCommand, ProjectCommand};
 use std::rc::Rc;
 
@@ -209,8 +209,16 @@ pub(crate) fn set_export_point(store: &Store, is_in: bool, clear: bool) {
             .set(if clear { None } else { Some(playhead) });
     }
     let range = ExportRange {
-        start: store.state.export_in_us.get().map(miniter_domain::Timestamp),
-        end: store.state.export_out_us.get().map(miniter_domain::Timestamp),
+        start: store
+            .state
+            .export_in_us
+            .get()
+            .map(miniter_domain::Timestamp),
+        end: store
+            .state
+            .export_out_us
+            .get()
+            .map(miniter_domain::Timestamp),
     };
     let label = match (range.start, range.end) {
         (Some(s), Some(e)) => format!(
@@ -300,7 +308,9 @@ pub fn root_view(store: Rc<Store>) -> View {
                     store_for_shortcuts.extend_edit_to_playhead(true);
                     true
                 }
-                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:select-at-playhead" => {
+                shortcuts::Action::Custom(name)
+                    if name.as_ref() == "timeline:select-at-playhead" =>
+                {
                     store_for_shortcuts.select_at_playhead();
                     true
                 }
@@ -652,7 +662,11 @@ pub fn root_view(store: Rc<Store>) -> View {
             .bind(Key::Character('W'), shift, custom("timeline:extend-next"))
             .bind(Key::Character('q'), shift, custom("timeline:extend-prev"))
             .bind(Key::Character('w'), shift, custom("timeline:extend-next"))
-            .bind(Key::Character('d'), none, custom("timeline:select-at-playhead"))
+            .bind(
+                Key::Character('d'),
+                none,
+                custom("timeline:select-at-playhead"),
+            )
             .bind(Key::ArrowDown, cmd, custom("timeline:select-next-clip"))
             .bind(Key::ArrowUp, cmd, custom("timeline:select-prev-clip"))
             .bind(Key::ArrowDown, ctrl, custom("timeline:select-next-clip"))
@@ -676,24 +690,76 @@ pub fn root_view(store: Rc<Store>) -> View {
             .bind(Key::Character('O'), shift, custom("timeline:source-out"))
             .bind(Key::Character('o'), shift, custom("timeline:source-out"))
             .bind(Key::Character(','), none, custom("timeline:insert-source"))
-            .bind(Key::Character('.'), none, custom("timeline:overwrite-source"))
+            .bind(
+                Key::Character('.'),
+                none,
+                custom("timeline:overwrite-source"),
+            )
             .bind(Key::Space, shift, custom("timeline:play-loop"))
             .bind(Key::Space, ctrl, custom("timeline:play-range-once"))
             .bind(Key::Space, cmd, custom("timeline:play-range-once"))
-            .bind(Key::Character('c'), ctrl_alt, custom("timeline:copy-attributes"))
-            .bind(Key::Character('C'), ctrl_alt, custom("timeline:copy-attributes"))
-            .bind(Key::Character('c'), cmd_alt, custom("timeline:copy-attributes"))
-            .bind(Key::Character('C'), cmd_alt, custom("timeline:copy-attributes"))
-            .bind(Key::Character('v'), ctrl_alt, custom("timeline:paste-attributes"))
-            .bind(Key::Character('V'), ctrl_alt, custom("timeline:paste-attributes"))
-            .bind(Key::Character('v'), cmd_alt, custom("timeline:paste-attributes"))
-            .bind(Key::Character('V'), cmd_alt, custom("timeline:paste-attributes"))
+            .bind(
+                Key::Character('c'),
+                ctrl_alt,
+                custom("timeline:copy-attributes"),
+            )
+            .bind(
+                Key::Character('C'),
+                ctrl_alt,
+                custom("timeline:copy-attributes"),
+            )
+            .bind(
+                Key::Character('c'),
+                cmd_alt,
+                custom("timeline:copy-attributes"),
+            )
+            .bind(
+                Key::Character('C'),
+                cmd_alt,
+                custom("timeline:copy-attributes"),
+            )
+            .bind(
+                Key::Character('v'),
+                ctrl_alt,
+                custom("timeline:paste-attributes"),
+            )
+            .bind(
+                Key::Character('V'),
+                ctrl_alt,
+                custom("timeline:paste-attributes"),
+            )
+            .bind(
+                Key::Character('v'),
+                cmd_alt,
+                custom("timeline:paste-attributes"),
+            )
+            .bind(
+                Key::Character('V'),
+                cmd_alt,
+                custom("timeline:paste-attributes"),
+            )
             .bind(Key::Character(';'), none, custom("timeline:lift-range"))
             .bind(Key::Character('\''), none, custom("timeline:extract-range"))
-            .bind(Key::Character('v'), ctrl_shift, custom("timeline:paste-insert"))
-            .bind(Key::Character('V'), ctrl_shift, custom("timeline:paste-insert"))
-            .bind(Key::Character('v'), cmd_shift, custom("timeline:paste-insert"))
-            .bind(Key::Character('V'), cmd_shift, custom("timeline:paste-insert"))
+            .bind(
+                Key::Character('v'),
+                ctrl_shift,
+                custom("timeline:paste-insert"),
+            )
+            .bind(
+                Key::Character('V'),
+                ctrl_shift,
+                custom("timeline:paste-insert"),
+            )
+            .bind(
+                Key::Character('v'),
+                cmd_shift,
+                custom("timeline:paste-insert"),
+            )
+            .bind(
+                Key::Character('V'),
+                cmd_shift,
+                custom("timeline:paste-insert"),
+            )
             .bind(Key::Character('k'), cmd, custom("timeline:add-edit"))
             .bind(Key::Character('k'), ctrl, custom("timeline:add-edit"))
             .bind(Key::Character('j'), none, custom("timeline:shuttle-back"))
@@ -701,22 +767,57 @@ pub fn root_view(store: Rc<Store>) -> View {
             .bind(Key::Character('l'), none, custom("timeline:shuttle-fwd"))
             .bind(Key::Character(']'), none, custom("timeline:volume-up"))
             .bind(Key::Character('['), none, custom("timeline:volume-down"))
-            .bind(Key::Character('}'), shift, custom("timeline:volume-up-many"))
-            .bind(Key::Character(']'), shift, custom("timeline:volume-up-many"))
-            .bind(Key::Character('{'), shift, custom("timeline:volume-down-many"))
-            .bind(Key::Character('['), shift, custom("timeline:volume-down-many"))
-            .bind(Key::Character(','), alt_shift, custom("timeline:nudge-left5"))
-            .bind(Key::Character('<'), alt_shift, custom("timeline:nudge-left5"))
-            .bind(Key::Character('.'), alt_shift, custom("timeline:nudge-right5"))
-            .bind(Key::Character('>'), alt_shift, custom("timeline:nudge-right5"))
+            .bind(
+                Key::Character('}'),
+                shift,
+                custom("timeline:volume-up-many"),
+            )
+            .bind(
+                Key::Character(']'),
+                shift,
+                custom("timeline:volume-up-many"),
+            )
+            .bind(
+                Key::Character('{'),
+                shift,
+                custom("timeline:volume-down-many"),
+            )
+            .bind(
+                Key::Character('['),
+                shift,
+                custom("timeline:volume-down-many"),
+            )
+            .bind(
+                Key::Character(','),
+                alt_shift,
+                custom("timeline:nudge-left5"),
+            )
+            .bind(
+                Key::Character('<'),
+                alt_shift,
+                custom("timeline:nudge-left5"),
+            )
+            .bind(
+                Key::Character('.'),
+                alt_shift,
+                custom("timeline:nudge-right5"),
+            )
+            .bind(
+                Key::Character('>'),
+                alt_shift,
+                custom("timeline:nudge-right5"),
+            )
             .bind(Key::Home, shift, custom("timeline:clip-start"))
             .bind(Key::End, shift, custom("timeline:clip-end"))
             .bind(Key::Character('0'), alt, custom("timeline:target-clear"));
         let delete_map = (1..=9).fold(delete_map, |map, d| {
             let ch = char::from_digit(d, 10).unwrap();
             let name = format!("timeline:target-{d}");
-            map.bind(Key::Character(ch), alt, custom(&name))
-                .bind(Key::Character(ch), cmd_alt, custom(&name))
+            map.bind(Key::Character(ch), alt, custom(&name)).bind(
+                Key::Character(ch),
+                cmd_alt,
+                custom(&name),
+            )
         });
         let map_scope = shortcuts::InstallShortcutMap(delete_map);
 

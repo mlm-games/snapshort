@@ -97,7 +97,12 @@ pub fn timeline_width(timeline: Option<&Timeline>, scale: TimelineScale) -> f32 
 /// repose (`position_in_window`, `DragOver`/`DropEvent`); `scroll_px` is the
 /// raw `ScrollStateXY` offset. Both are physical pixels and converted here;
 /// `panel_origin` and the result's space are logical points.
-pub fn window_px_to_us(window_px: f32, panel_origin: Vec2, scroll_px: f32, scale: TimelineScale) -> i64 {
+pub fn window_px_to_us(
+    window_px: f32,
+    panel_origin: Vec2,
+    scroll_px: f32,
+    scale: TimelineScale,
+) -> i64 {
     window_points_to_us(
         px_to_points(window_px),
         panel_origin,
@@ -250,7 +255,6 @@ pub fn snap_moving_clip(
     }
 }
 
-
 fn locate<'a>(timeline: &'a Timeline, clip_id: ClipId) -> Option<(usize, &'a Clip)> {
     for (idx, track) in timeline.tracks.iter().enumerate() {
         if let Some(clip) = track.clip_by_id(clip_id) {
@@ -270,7 +274,12 @@ fn followers_from<'a>(timeline: &'a Timeline, track_idx: usize, from_us: i64) ->
     out
 }
 
-fn shift_commands(timeline: &Timeline, track_idx: usize, from_us: i64, delta_us: i64) -> Vec<EditCommand> {
+fn shift_commands(
+    timeline: &Timeline,
+    track_idx: usize,
+    from_us: i64,
+    delta_us: i64,
+) -> Vec<EditCommand> {
     let track_id = timeline.tracks[track_idx].id;
     followers_from(timeline, track_idx, from_us)
         .into_iter()
@@ -1085,9 +1094,7 @@ mod tests {
             .iter()
             .filter_map(|c| match c {
                 EditCommand::MoveClip {
-                    clip_id,
-                    new_start,
-                    ..
+                    clip_id, new_start, ..
                 } => Some((*clip_id, new_start.0)),
                 _ => None,
             })
@@ -1197,9 +1204,7 @@ mod tests {
         assert_eq!(cmds.len(), 1);
         match &cmds[0] {
             EditCommand::MoveClip {
-                clip_id,
-                new_start,
-                ..
+                clip_id, new_start, ..
             } => {
                 assert_eq!(*clip_id, b);
                 assert_eq!(new_start.0, 10_000_000);

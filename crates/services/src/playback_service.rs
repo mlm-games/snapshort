@@ -1,9 +1,9 @@
+use miniter_domain::Timestamp;
 use snapshort_usecases::FrameStepper;
 use snapshort_usecases::{AppEvent, EventBus};
-use miniter_domain::Timestamp;
 use std::sync::{
-    atomic::{AtomicU64, Ordering},
     Arc,
+    atomic::{AtomicU64, Ordering},
 };
 use tokio::sync::RwLock;
 use tokio::time;
@@ -57,10 +57,7 @@ impl PlaybackService {
         *self.audio_seek.write().await = seek;
     }
 
-    pub async fn set_audio_peaks(
-        &self,
-        peaks: Option<Arc<dyn Fn() -> (f32, f32) + Send + Sync>>,
-    ) {
+    pub async fn set_audio_peaks(&self, peaks: Option<Arc<dyn Fn() -> (f32, f32) + Send + Sync>>) {
         *self.audio_peaks.write().await = peaks;
     }
 

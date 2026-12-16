@@ -595,7 +595,9 @@ impl SnapshortMcp {
 
     /// The error a live-app tool returns when the server runs headless.
     fn not_live(&self) -> CallToolResult {
-        fail("this tool drives the live app: run `snapshort-cli mcp --bridge 127.0.0.1:<port>` with the app started as `snapshort --control <port>`")
+        fail(
+            "this tool drives the live app: run `snapshort-cli mcp --bridge 127.0.0.1:<port>` with the app started as `snapshort --control <port>`",
+        )
     }
 
     async fn ui(&self, method: &str, params: Value) -> Result<CallToolResult, McpError> {
@@ -642,14 +644,13 @@ impl SnapshortMcp {
         let filter = p.filter.unwrap_or_default().to_ascii_lowercase();
         let only = p.enabled_only.unwrap_or(false);
         let this = self.clone();
-        let items = match tokio::task::spawn_blocking(move || {
-            this.command_entries_blocking(&filter, only)
-        })
-        .await
-        {
-            Ok(items) => items,
-            Err(e) => return Ok(fail(format!("internal error: {e}"))),
-        };
+        let items =
+            match tokio::task::spawn_blocking(move || this.command_entries_blocking(&filter, only))
+                .await
+            {
+                Ok(items) => items,
+                Err(e) => return Ok(fail(format!("internal error: {e}"))),
+            };
         wrap(Ok(json!({ "commands": items, "count": items.len() })))
     }
 
@@ -671,11 +672,11 @@ impl SnapshortMcp {
             return Ok(fail(format!("unknown command `{}`", p.id)));
         };
         let this = self.clone();
-        let entry = match tokio::task::spawn_blocking(move || this.command_entry_blocking(spec)).await
-        {
-            Ok(entry) => entry,
-            Err(e) => return Ok(fail(format!("internal error: {e}"))),
-        };
+        let entry =
+            match tokio::task::spawn_blocking(move || this.command_entry_blocking(spec)).await {
+                Ok(entry) => entry,
+                Err(e) => return Ok(fail(format!("internal error: {e}"))),
+            };
         wrap(Ok(entry))
     }
 
@@ -1385,9 +1386,7 @@ impl SnapshortMcp {
                             Ok(v) => v,
                             Err(e) => return Ok(fail(e)),
                         };
-                        if let Err(e) = self
-                            .run("playback.seek", json!({"seconds": seconds}))
-                            .await
+                        if let Err(e) = self.run("playback.seek", json!({"seconds": seconds})).await
                         {
                             return Ok(fail(e));
                         }
@@ -1902,7 +1901,9 @@ impl SnapshortMcp {
 impl ServerHandler for SnapshortMcp {
     fn get_info(&self) -> rmcp::model::ServerConfig {
         rmcp::model::ServerConfig::new(
-            rmcp::model::ServerCapabilities::builder().enable_tools().build(),
+            rmcp::model::ServerCapabilities::builder()
+                .enable_tools()
+                .build(),
         )
         .with_server_info(rmcp::model::Implementation::new(
             "snapshort",

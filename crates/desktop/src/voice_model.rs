@@ -11,7 +11,10 @@ const SHA256: &str = "68d0bf16428ef66e692cdff8a9ccf28f1ef3f69440d57e58605a4cc55f
 const SIZE: u64 = 316_446_953;
 
 pub fn model_path(data_dir: &Path) -> PathBuf {
-    data_dir.join("models").join("htdemucs").join("htdemucs.onnx")
+    data_dir
+        .join("models")
+        .join("htdemucs")
+        .join("htdemucs.onnx")
 }
 
 fn fetch(dest: &Path) -> Result<Vec<u8>, String> {
@@ -54,7 +57,11 @@ fn fetch(dest: &Path) -> Result<Vec<u8>, String> {
         bytes.extend_from_slice(&buf[..n]);
     }
     drop(out);
-    let sha: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    let sha: String = hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
     if sha != SHA256 || bytes.len() as u64 != SIZE {
         let _ = std::fs::remove_file(&part);
         return Err(format!(

@@ -437,7 +437,13 @@ pub fn track_lane(
             Dp(0.0),
         )
         .on_pointer_move(move |event| {
-            super::ruler::axis_hover(&store_for_axis, scale, panel_origin, &scroll_for_axis, &event);
+            super::ruler::axis_hover(
+                &store_for_axis,
+                scale,
+                panel_origin,
+                &scroll_for_axis,
+                &event,
+            );
         })
         .on_pointer_leave(move |_| {
             store_for_axis_leave.axis_leave();
@@ -449,7 +455,8 @@ pub fn track_lane(
                 // Pointer positions and the raw scroll offset are physical
                 // px; `window_px_to_us` is the one conversion point.
                 let (scroll_x, _) = scroll_state_xy.get();
-                let us = window_px_to_us(event.position_in_window().x, panel_origin, scroll_x, scale);
+                let us =
+                    window_px_to_us(event.position_in_window().x, panel_origin, scroll_x, scale);
                 store.dispatch_playback(PlaybackCommand::Seek {
                     timestamp: Timestamp(us.max(0)),
                 });
@@ -726,19 +733,15 @@ fn handle_trim(
         if delta_timeline_us != 0
             && store.state.timeline_linkage.get()
             && let Some(twin_id) = super::geometry::linked_twin(&timeline, payload.clip_id)
-            && let Some(twin) = timeline
-                .tracks
-                .iter()
-                .find_map(|t| t.clip_by_id(twin_id))
+            && let Some(twin) = timeline.tracks.iter().find_map(|t| t.clip_by_id(twin_id))
         {
             let twin_speed = twin.speed.max(0.01);
             cmds.push(EditCommand::TrimClipStart {
                 clip_id: twin_id,
                 new_start: Timestamp((twin.timeline_start.0 + delta_timeline_us).max(0)),
                 new_source_start: MediaDuration::from_micros(
-                    (twin.source_start.as_micros()
-                        + scale_us_round(delta_timeline_us, twin_speed))
-                    .max(0),
+                    (twin.source_start.as_micros() + scale_us_round(delta_timeline_us, twin_speed))
+                        .max(0),
                 ),
             });
         }
@@ -757,17 +760,13 @@ fn handle_trim(
         }
         let new_duration_us = (trim_us - clip.timeline_start.0).max(1);
         let mut cmds: Vec<EditCommand> = if store.state.timeline_magnetic.get() {
-            super::geometry::ripple_trim_end_commands(
-                &timeline,
-                payload.clip_id,
-                new_duration_us,
-            )
-            .unwrap_or_else(|| {
-                vec![EditCommand::TrimClipEnd {
-                    clip_id: payload.clip_id,
-                    new_duration: MediaDuration::from_micros(new_duration_us),
-                }]
-            })
+            super::geometry::ripple_trim_end_commands(&timeline, payload.clip_id, new_duration_us)
+                .unwrap_or_else(|| {
+                    vec![EditCommand::TrimClipEnd {
+                        clip_id: payload.clip_id,
+                        new_duration: MediaDuration::from_micros(new_duration_us),
+                    }]
+                })
         } else {
             vec![EditCommand::TrimClipEnd {
                 clip_id: payload.clip_id,
@@ -778,10 +777,7 @@ fn handle_trim(
         if delta_us != 0
             && store.state.timeline_linkage.get()
             && let Some(twin_id) = super::geometry::linked_twin(&timeline, payload.clip_id)
-            && let Some(twin) = timeline
-                .tracks
-                .iter()
-                .find_map(|t| t.clip_by_id(twin_id))
+            && let Some(twin) = timeline.tracks.iter().find_map(|t| t.clip_by_id(twin_id))
         {
             cmds.push(EditCommand::TrimClipEnd {
                 clip_id: twin_id,
@@ -845,10 +841,7 @@ fn handle_slip(
     }];
     if store.state.timeline_linkage.get()
         && let Some(twin_id) = super::geometry::linked_twin(&timeline, payload.clip_id)
-        && let Some(twin) = timeline
-            .tracks
-            .iter()
-            .find_map(|t| t.clip_by_id(twin_id))
+        && let Some(twin) = timeline.tracks.iter().find_map(|t| t.clip_by_id(twin_id))
     {
         let twin_delta = scale_us_round(delta_timeline_us, twin.speed.max(0.01));
         if twin_delta != 0 {
@@ -881,8 +874,7 @@ fn handle_roll(
         Some(mut cmds) => {
             if store.state.timeline_linkage.get()
                 && let Some(twin_left) = super::geometry::linked_twin(&timeline, payload.left_id)
-                && let Some(twin_right) =
-                    super::geometry::linked_twin(&timeline, payload.right_id)
+                && let Some(twin_right) = super::geometry::linked_twin(&timeline, payload.right_id)
                 && twin_left != twin_right
                 && let Some(twin_cmds) =
                     super::geometry::roll_commands(&timeline, twin_left, twin_right, delta_us)
@@ -976,8 +968,7 @@ fn handle_clip_move(
         store.state.timeline_magnetic.get(),
         store.state.timeline_linkage.get(),
     );
-    let label = if store.state.timeline_magnetic.get()
-        && payload.original_track == target_track_id
+    let label = if store.state.timeline_magnetic.get() && payload.original_track == target_track_id
     {
         "Magnetic move"
     } else {

@@ -10,7 +10,7 @@
 use std::collections::HashMap;
 
 use miniter_domain::{
-    AudioClip, Clip, ClipId, ClipKind, MediaDuration, Timestamp, Timeline, Track, TrackKind,
+    AudioClip, Clip, ClipId, ClipKind, MediaDuration, Timeline, Timestamp, Track, TrackKind,
     Transition, TransitionKind, VideoClip,
 };
 
@@ -82,10 +82,7 @@ pub fn export_edl(title: &str, timeline: &Timeline, rate: Rate) -> String {
                     let percent = (clip.speed * 100.0).round() as i64;
                     out.push_str(&format!("M2     {percent:03}%\n"));
                 }
-                out.push_str(&format!(
-                    "* FROM CLIP NAME: {}\n",
-                    name_of(path)
-                ));
+                out.push_str(&format!("* FROM CLIP NAME: {}\n", name_of(path)));
                 event += 1;
             }
         }
@@ -167,15 +164,15 @@ pub fn import_edl(text: &str, rate: Rate) -> Result<Timeline, InterchangeError> 
             rec_len_us
         }
         .max(1);
-        let path = pending_name
-            .take()
-            .unwrap_or(event.reel.clone());
+        let path = pending_name.take().unwrap_or(event.reel.clone());
         let mut clip = Clip {
             id: ClipId::new(),
             timeline_start: Timestamp(event.rec_in_us.max(0)),
             timeline_duration: MediaDuration::from_micros(dur_us),
             source_start: MediaDuration::from_micros(event.src_in_us.max(0)),
-            source_end: MediaDuration::from_micros((event.src_in_us + src_len_us).max(event.src_in_us + dur_us)),
+            source_end: MediaDuration::from_micros(
+                (event.src_in_us + src_len_us).max(event.src_in_us + dur_us),
+            ),
             source_total_duration: MediaDuration::from_micros(
                 (event.src_in_us + src_len_us).max(1),
             ),
@@ -213,9 +210,8 @@ pub fn import_edl(text: &str, rate: Rate) -> Result<Timeline, InterchangeError> 
             clip.source_end = MediaDuration::from_micros(
                 clip.source_start.as_micros() + (dur_us as f64 * speed).round() as i64,
             );
-            clip.source_total_duration = MediaDuration::from_micros(
-                clip.source_end.as_micros().max(1),
-            );
+            clip.source_total_duration =
+                MediaDuration::from_micros(clip.source_end.as_micros().max(1));
         }
         let clip_idx = timeline.tracks[idx].clips.len();
         timeline.tracks[idx].clips.push(clip);
@@ -227,9 +223,7 @@ pub fn import_edl(text: &str, rate: Rate) -> Result<Timeline, InterchangeError> 
         track.clips.sort_by_key(|c| c.timeline_start.0);
     }
     if timeline.tracks.is_empty() {
-        return Err(InterchangeError::Other(
-            "the EDL holds no events".into(),
-        ));
+        return Err(InterchangeError::Other("the EDL holds no events".into()));
     }
     Ok(timeline)
 }

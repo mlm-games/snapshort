@@ -307,7 +307,14 @@ impl AudioDspService {
         chain: &Chain,
         path: &Path,
     ) -> AppResult<Value> {
-        self.render_audio(timeline, track_volumes, master_volume, chain, path, write_wav)
+        self.render_audio(
+            timeline,
+            track_volumes,
+            master_volume,
+            chain,
+            path,
+            write_wav,
+        )
     }
 
     /// Mix, apply the chain and write an MP3; returns the path and the
@@ -630,8 +637,8 @@ mod tests {
     fn best_correlation(written: &[f32], decoded: &[f32]) -> f64 {
         let window = 2048usize;
         let probe = written.len() / 2;
-        let source = &written[probe.min(written.len().saturating_sub(window))
-            ..(probe + window).min(written.len())];
+        let source = &written
+            [probe.min(written.len().saturating_sub(window))..(probe + window).min(written.len())];
         let mut best = -1.0f64;
         for lag in -1400isize..=1400 {
             let start = probe as isize + lag;
@@ -659,7 +666,12 @@ mod tests {
     }
 
     fn rms(samples: &[f32]) -> f64 {
-        (samples.iter().map(|&x| (x as f64) * (x as f64)).sum::<f64>() / samples.len() as f64).sqrt()
+        (samples
+            .iter()
+            .map(|&x| (x as f64) * (x as f64))
+            .sum::<f64>()
+            / samples.len() as f64)
+            .sqrt()
     }
 
     /// The whole point of the MP3 render: the bytes come back as the mix that

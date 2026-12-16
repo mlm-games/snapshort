@@ -64,7 +64,10 @@ fn download_entry(
     let dir = sounds_dir(s);
     std::fs::create_dir_all(&dir).map_err(|e| EngineError::Other(e.to_string()))?;
     let dest = dir.join(entry.file);
-    if std::fs::metadata(&dest).map(|m| m.len() == entry.size_bytes).unwrap_or(false) {
+    if std::fs::metadata(&dest)
+        .map(|m| m.len() == entry.size_bytes)
+        .unwrap_or(false)
+    {
         return Ok(dest);
     }
     let agent = download_agent();
@@ -119,7 +122,10 @@ fn run_add<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
             .ok_or_else(|| EngineError::bad("sounds.add", format!("unknown sound `{id}`")))?;
         let path = download_entry(s, entry)?;
         let imported = s
-            .execute("asset.import", json!({"paths": [path.display().to_string()]}))
+            .execute(
+                "asset.import",
+                json!({"paths": [path.display().to_string()]}),
+            )
             .await?;
         let asset_id = imported["assets"][0]["id"]
             .as_str()

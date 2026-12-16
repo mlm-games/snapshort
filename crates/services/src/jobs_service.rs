@@ -1,6 +1,6 @@
-use snapshort_usecases::{AppEvent, AppResult, Asset, AssetId, AssetStatus, EventBus};
 use snapshort_infra_media::{MediaEngine, MediaError};
 use snapshort_infra_store::{JobStatus, JobStore};
+use snapshort_usecases::{AppEvent, AppResult, Asset, AssetId, AssetStatus, EventBus};
 
 use std::{collections::HashMap, path::PathBuf, sync::Arc};
 use tokio::{
@@ -109,12 +109,17 @@ impl JobsService {
             token.cancel();
             // A job that just reached its terminal state is not cancellable:
             // flipping its row to canceled would erase a result that exists.
-            let finished = self.job_store.get(job_id).ok().flatten().is_some_and(|row| {
-                matches!(
-                    row.status,
-                    JobStatus::Succeeded | JobStatus::Failed | JobStatus::Canceled
-                )
-            });
+            let finished = self
+                .job_store
+                .get(job_id)
+                .ok()
+                .flatten()
+                .is_some_and(|row| {
+                    matches!(
+                        row.status,
+                        JobStatus::Succeeded | JobStatus::Failed | JobStatus::Canceled
+                    )
+                });
             if !finished {
                 // The token already stopped the worker; a store-write failure
                 // here only affects the persisted job row, so debug-log it.
@@ -250,7 +255,9 @@ impl JobsService {
                         return Ok(());
                     }
                     Err(e) => {
-                        return Err(snapshort_usecases::AppError::Other(format!("Media probe failed: {e}")));
+                        return Err(snapshort_usecases::AppError::Other(format!(
+                            "Media probe failed: {e}"
+                        )));
                     }
                 };
 
@@ -287,10 +294,9 @@ impl JobsService {
             }
 
             JobSpec::GenerateProxy { asset_id } => {
-                let _permit =
-                    self.sem_proxy.acquire().await.map_err(|e| {
-                        snapshort_usecases::AppError::Other(format!("Proxy lane unavailable: {e}"))
-                    })?;
+                let _permit = self.sem_proxy.acquire().await.map_err(|e| {
+                    snapshort_usecases::AppError::Other(format!("Proxy lane unavailable: {e}"))
+                })?;
 
                 let asset = {
                     let store = self.assets.read().await;

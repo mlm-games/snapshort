@@ -146,7 +146,10 @@ fn run_asr<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
             .unwrap_or(snapshort_speech::models::DEFAULT_MODEL)
             .to_string();
         let info = snapshort_speech::models::find(&model_id).ok_or_else(|| {
-            EngineError::bad("transcript.asr", format!("unknown speech model `{model_id}`"))
+            EngineError::bad(
+                "transcript.asr",
+                format!("unknown speech model `{model_id}`"),
+            )
         })?;
         let timeline = s
             .services()

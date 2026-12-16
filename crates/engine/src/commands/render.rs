@@ -216,8 +216,14 @@ mod format_name_tests {
                 "{name} must be case-insensitive",
             );
         }
-        assert!(format_of("nonsense").is_err(), "unknown names must not guess");
-        assert!(format_of("webm-vp9").is_err(), "removed formats must not guess");
+        assert!(
+            format_of("nonsense").is_err(),
+            "unknown names must not guess"
+        );
+        assert!(
+            format_of("webm-vp9").is_err(),
+            "removed formats must not guess"
+        );
     }
 
     #[test]

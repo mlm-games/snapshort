@@ -37,10 +37,21 @@ pub fn import(text: &str) -> Result<Timeline, InterchangeError> {
         let rate = el
             .attr("frameDuration")
             .and_then(parse_fraction_secs)
-            .map(|secs_per_frame| Rate::new(secs_per_frame.1.max(1) as u32, secs_per_frame.0.max(1) as u32))
+            .map(|secs_per_frame| {
+                Rate::new(
+                    secs_per_frame.1.max(1) as u32,
+                    secs_per_frame.0.max(1) as u32,
+                )
+            })
             .unwrap_or_else(|| Rate::new(24, 1));
-        let width = el.attr("width").and_then(|v| v.parse().ok()).unwrap_or(1920);
-        let height = el.attr("height").and_then(|v| v.parse().ok()).unwrap_or(1080);
+        let width = el
+            .attr("width")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(1920);
+        let height = el
+            .attr("height")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(1080);
         formats.insert(id.to_string(), (rate, width, height));
     }
 
@@ -77,8 +88,12 @@ pub fn import(text: &str) -> Result<Timeline, InterchangeError> {
             id.to_string(),
             AssetInfo {
                 path: src,
-                has_video: el.attr("hasVideo").is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true")),
-                has_audio: el.attr("hasAudio").is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true")),
+                has_video: el
+                    .attr("hasVideo")
+                    .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true")),
+                has_audio: el
+                    .attr("hasAudio")
+                    .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true")),
                 duration_us: dur_us,
             },
         );
@@ -138,7 +153,10 @@ pub fn import(text: &str) -> Result<Timeline, InterchangeError> {
                 if dur_us <= 0 {
                     continue;
                 }
-                let lane = el.attr("lane").and_then(|l| l.parse::<i64>().ok()).unwrap_or(0);
+                let lane = el
+                    .attr("lane")
+                    .and_then(|l| l.parse::<i64>().ok())
+                    .unwrap_or(0);
                 let is_audio_only = !asset.has_video;
                 let idx = if lane == 0 && !is_audio_only {
                     track_for(
@@ -191,13 +209,7 @@ pub fn import(text: &str) -> Result<Timeline, InterchangeError> {
                 } else {
                     start_us + dur_us
                 };
-                let mut clip = base_clip(
-                    offset_us,
-                    dur_us,
-                    start_us,
-                    start_us + dur_us,
-                    total,
-                );
+                let mut clip = base_clip(offset_us, dur_us, start_us, start_us + dur_us, total);
                 clip.kind = if is_audio_only {
                     ClipKind::Audio(AudioClip {
                         source_path: asset.path.clone(),
@@ -231,7 +243,10 @@ pub fn import(text: &str) -> Result<Timeline, InterchangeError> {
                 if dur_us <= 0 {
                     continue;
                 }
-                let lane = el.attr("lane").and_then(|l| l.parse::<i64>().ok()).unwrap_or(0);
+                let lane = el
+                    .attr("lane")
+                    .and_then(|l| l.parse::<i64>().ok())
+                    .unwrap_or(0);
                 let key = format!("text:{lane}");
                 let idx = if let Some(&i) = lane_tracks.get(&lane_key(&key)) {
                     i
@@ -334,7 +349,10 @@ pub fn import(text: &str) -> Result<Timeline, InterchangeError> {
 }
 
 fn lane_key(key: &str) -> i64 {
-    key.rsplit(':').next().and_then(|s| s.parse().ok()).unwrap_or(0)
+    key.rsplit(':')
+        .next()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0)
 }
 
 fn base_clip(

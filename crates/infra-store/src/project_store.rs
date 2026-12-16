@@ -39,7 +39,11 @@ impl<S: Storage> ProjectStore<S> {
     }
 
     fn slot(&self, file_name: &str) -> SaveStore<S> {
-        SaveStore::new_with_storage(self.dir.clone(), file_name.to_string(), self.storage.clone())
+        SaveStore::new_with_storage(
+            self.dir.clone(),
+            file_name.to_string(),
+            self.storage.clone(),
+        )
     }
 
     fn file_name(id: ProjectId) -> String {

@@ -612,7 +612,10 @@ fn print_info() {
     println!("Version: {}", env!("CARGO_PKG_VERSION"));
     println!();
     println!("Commands: {}", snapshort_engine::command_specs().len());
-    println!("Formats: {}", snapshort_engine::export_format_names().join(", "));
+    println!(
+        "Formats: {}",
+        snapshort_engine::export_format_names().join(", ")
+    );
     println!("MCP: run `snapshort-cli mcp` (headless) or `--bridge 127.0.0.1:<port>` (live app)");
 }
 

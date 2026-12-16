@@ -188,7 +188,10 @@ impl AiService {
         })
     }
 
-    pub fn suggest_edits(&self, _timeline: &miniter_domain::Timeline) -> Result<Vec<EditSuggestion>, AiError> {
+    pub fn suggest_edits(
+        &self,
+        _timeline: &miniter_domain::Timeline,
+    ) -> Result<Vec<EditSuggestion>, AiError> {
         Ok(vec![])
     }
 

@@ -236,8 +236,12 @@ fn run_aaf<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
         let (timeline, _) = current(s).await?;
         let rate = rate_of(s, &timeline);
         let bytes = snapshort_interchange::export_aaf(&timeline, rate);
-        std::fs::write(&path, &bytes)
-            .map_err(|e| EngineError::bad("export.aaf", format!("cannot write {}: {e}", path.display())))?;
+        std::fs::write(&path, &bytes).map_err(|e| {
+            EngineError::bad(
+                "export.aaf",
+                format!("cannot write {}: {e}", path.display()),
+            )
+        })?;
         Ok(json!({"ok": true, "path": path.display().to_string(), "bytes": bytes.len()}))
     })
 }
@@ -248,8 +252,12 @@ fn run_omf<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
         let (timeline, _) = current(s).await?;
         let rate = rate_of(s, &timeline);
         let bytes = snapshort_interchange::export_omf(&timeline, rate);
-        std::fs::write(&path, &bytes)
-            .map_err(|e| EngineError::bad("export.omf", format!("cannot write {}: {e}", path.display())))?;
+        std::fs::write(&path, &bytes).map_err(|e| {
+            EngineError::bad(
+                "export.omf",
+                format!("cannot write {}: {e}", path.display()),
+            )
+        })?;
         Ok(json!({"ok": true, "path": path.display().to_string(), "bytes": bytes.len()}))
     })
 }
@@ -260,7 +268,10 @@ fn run_export_frame<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
         let at = params::time_at(p, "at", s.fps());
         let png = s.render_frame_png(at, 0).await?;
         std::fs::write(&path, &png).map_err(|e| {
-            EngineError::bad("export.frame", format!("cannot write {}: {e}", path.display()))
+            EngineError::bad(
+                "export.frame",
+                format!("cannot write {}: {e}", path.display()),
+            )
         })?;
         Ok(json!({"ok": true, "path": path.display().to_string(), "bytes": png.len()}))
     })
@@ -273,13 +284,20 @@ fn run_import_timeline<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
         let forced = params::str_p(p, "format").map(str::to_string);
         let ext = forced
             .clone()
-            .or_else(|| path.extension().and_then(|e| e.to_str()).map(str::to_string))
+            .or_else(|| {
+                path.extension()
+                    .and_then(|e| e.to_str())
+                    .map(str::to_string)
+            })
             .unwrap_or_default()
             .to_ascii_lowercase();
         let rate = Rate::from_f64(s.fps() as f64);
         let read_bytes = |p: &std::path::Path| -> Result<Vec<u8>, EngineError> {
             std::fs::read(p).map_err(|e| {
-                EngineError::bad("timeline.import", format!("cannot read {}: {e}", p.display()))
+                EngineError::bad(
+                    "timeline.import",
+                    format!("cannot read {}: {e}", p.display()),
+                )
             })
         };
         let imported: miniter_domain::Timeline = match ext.as_str() {
@@ -323,7 +341,9 @@ fn run_import_timeline<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
             other => {
                 return Err(EngineError::bad(
                     "timeline.import",
-                    format!("unknown timeline format `.{other}` (otio, xml/xmeml, fcpxml, edl, aaf, omf)"),
+                    format!(
+                        "unknown timeline format `.{other}` (otio, xml/xmeml, fcpxml, edl, aaf, omf)"
+                    ),
                 ));
             }
         };
@@ -337,9 +357,7 @@ fn run_import_timeline<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
                 .ok_or(EngineError::NoProject)?;
             let mut cmds: Vec<miniter_usecases::EditCommand> = Vec::new();
             for track in &existing.tracks {
-                cmds.push(miniter_usecases::EditCommand::RemoveTrack {
-                    track_id: track.id,
-                });
+                cmds.push(miniter_usecases::EditCommand::RemoveTrack { track_id: track.id });
             }
             for track in &imported.tracks {
                 cmds.push(miniter_usecases::EditCommand::AddTrack {
@@ -359,7 +377,9 @@ fn run_import_timeline<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
                 }
             }
             crate::commands::apply_batch(s, cmds, "Import Timeline").await?;
-            return Ok(json!({"ok": true, "mode": "replace", "clips": clip_total, "tracks": track_total}));
+            return Ok(
+                json!({"ok": true, "mode": "replace", "clips": clip_total, "tracks": track_total}),
+            );
         }
         merge_import(s, imported).await
     })

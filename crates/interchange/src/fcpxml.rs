@@ -210,11 +210,7 @@ fn frames_at_us(us: i64, rate: Rate) -> i64 {
 /// `24/24000s` becomes `24*1001/24000s` at 23.976 and one second stays one
 /// second.
 fn fcpxml_time(frames: i64, rate: Rate) -> String {
-    format!(
-        "{}/{}s",
-        frames.max(0) * i64::from(rate.den),
-        rate.num
-    )
+    format!("{}/{}s", frames.max(0) * i64::from(rate.den), rate.num)
 }
 
 /// The fps part of an FCP format name: `25` for 25, `2398` for 23.976.

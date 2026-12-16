@@ -67,10 +67,7 @@ pub fn render_preview_frame_substituted(
     Ok(png_bytes)
 }
 
-pub fn render_thumbnail(
-    source_path: &str,
-    time_us: i64,
-) -> Result<Vec<u8>, RenderError> {
+pub fn render_thumbnail(source_path: &str, time_us: i64) -> Result<Vec<u8>, RenderError> {
     let frame = miniter_media_native::thumbnailer::extract_thumbnail(
         Path::new(source_path),
         time_us,
@@ -79,13 +76,7 @@ pub fn render_thumbnail(
     .map_err(|e| RenderError::EncodingError(e.to_string()))?;
 
     let (thumb_w, thumb_h) = (160u32, 90u32);
-    let scaled = scale_rgba_nearest(
-        &frame.data,
-        frame.width,
-        frame.height,
-        thumb_w,
-        thumb_h,
-    );
+    let scaled = scale_rgba_nearest(&frame.data, frame.width, frame.height, thumb_w, thumb_h);
 
     let mut png_bytes = Vec::new();
     let encoder = image::codecs::png::PngEncoder::new(&mut png_bytes);
@@ -95,13 +86,7 @@ pub fn render_thumbnail(
     Ok(png_bytes)
 }
 
-fn scale_rgba_nearest(
-    src: &[u8],
-    src_w: u32,
-    src_h: u32,
-    dst_w: u32,
-    dst_h: u32,
-) -> Vec<u8> {
+fn scale_rgba_nearest(src: &[u8], src_w: u32, src_h: u32, dst_w: u32, dst_h: u32) -> Vec<u8> {
     let mut dst = vec![0u8; (dst_w * dst_h * 4) as usize];
     for y in 0..dst_h {
         for x in 0..dst_w {

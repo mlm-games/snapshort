@@ -30,8 +30,7 @@ const STEP_US: i64 = (1_000_000.0 / PLAYBACK_FPS) as i64;
 const AUTOSAVE_INTERVAL_MS: u128 = 30_000;
 const SUBJECT_MODEL_ID: &str = "u2netp";
 const SUBJECT_MODEL_FILE: &str = "u2netp.onnx";
-const SUBJECT_MODEL_URL: &str =
-    "https://huggingface.co/nfa04/u2netp-onnx/resolve/main/u2netp.onnx";
+const SUBJECT_MODEL_URL: &str = "https://huggingface.co/nfa04/u2netp-onnx/resolve/main/u2netp.onnx";
 const SUBJECT_MODEL_SHA256: &str =
     "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8";
 const SUBJECT_MODEL_SIZE: u64 = 4_574_861;
@@ -205,16 +204,25 @@ impl WasmBackend {
                     });
                 }
                 TemplateMsg::Saved(name) => {
-                    store.state.status_msg.set(format!("Template saved: {name}"));
+                    store
+                        .state
+                        .status_msg
+                        .set(format!("Template saved: {name}"));
                     self.spawn_template_list();
                 }
                 TemplateMsg::Deleted(name) => {
-                    store.state.status_msg.set(format!("Template deleted: {name}"));
+                    store
+                        .state
+                        .status_msg
+                        .set(format!("Template deleted: {name}"));
                     self.spawn_template_list();
                 }
                 TemplateMsg::Loaded(name, Some(bytes)) => {
                     self.open_json(store, name.clone(), &bytes);
-                    store.state.status_msg.set(format!("Template loaded: {name}"));
+                    store
+                        .state
+                        .status_msg
+                        .set(format!("Template loaded: {name}"));
                 }
                 TemplateMsg::Loaded(name, None) => {
                     store
@@ -283,10 +291,7 @@ impl WasmBackend {
                             .state
                             .status_msg
                             .set(format!("Added {entry_name} at the playhead")),
-                        Err(e) => store
-                            .state
-                            .status_msg
-                            .set(format!("Sound add failed: {e}")),
+                        Err(e) => store.state.status_msg.set(format!("Sound add failed: {e}")),
                     }
                     self.spawn_sounds_list();
                 }
@@ -308,8 +313,7 @@ impl WasmBackend {
                     start_us,
                 } => {
                     let ext = file.rsplit('.').next().unwrap_or("wav").to_string();
-                    let meta =
-                        miniter_audio::probe::probe_audio_bytes(&bytes, Some(&ext)).ok();
+                    let meta = miniter_audio::probe::probe_audio_bytes(&bytes, Some(&ext)).ok();
                     let duration_us = meta
                         .as_ref()
                         .and_then(|m| m.duration_us)
@@ -339,10 +343,7 @@ impl WasmBackend {
                                 (at % 1_000_000) / 100_000
                             ));
                         }
-                        Err(e) => store
-                            .state
-                            .status_msg
-                            .set(format!("Voiceover failed: {e}")),
+                        Err(e) => store.state.status_msg.set(format!("Voiceover failed: {e}")),
                     }
                 }
                 TtsMsg::Failed(message) => {
@@ -447,8 +448,7 @@ impl WasmBackend {
             }
             BackendCommand::RunJson { id, .. } if id == "clip.stabilize" => {
                 store.state.status_msg.set(
-                    "Stabilization analysis needs the desktop app (no video decoder on web)"
-                        .into(),
+                    "Stabilization analysis needs the desktop app (no video decoder on web)".into(),
                 );
             }
             BackendCommand::RunJson { id, params } if id.starts_with("sounds.") => {
@@ -489,10 +489,7 @@ impl WasmBackend {
                             });
                         }
                         Err(error) => {
-                            store.handle_event(AppEvent::PreviewFrameFailed {
-                                timestamp,
-                                error,
-                            });
+                            store.handle_event(AppEvent::PreviewFrameFailed { timestamp, error });
                         }
                     }
                 }
@@ -566,7 +563,12 @@ impl WasmBackend {
         }
     }
 
-    fn render_preview_png(&self, timestamp_us: i64, width: u32, height: u32) -> Result<Vec<u8>, String> {
+    fn render_preview_png(
+        &self,
+        timestamp_us: i64,
+        width: u32,
+        height: u32,
+    ) -> Result<Vec<u8>, String> {
         use image::ImageEncoder as _;
         let editor = self.editor.as_ref().ok_or("no project open")?;
         let media = &self.media_bytes;
@@ -952,8 +954,7 @@ impl WasmBackend {
                     bit_depth: None,
                     channels: meta.channels,
                     sample_rate: meta.sample_rate,
-                    duration_samples: (duration_us as u64 * meta.sample_rate as u64)
-                        / 1_000_000,
+                    duration_samples: (duration_us as u64 * meta.sample_rate as u64) / 1_000_000,
                 }],
                 waveform: None,
             });
@@ -1164,10 +1165,7 @@ impl WasmBackend {
                         self.emit_timeline(store);
                         self.emit_sequences_changed(store);
                         self.save_autosave_now();
-                        store
-                            .state
-                            .status_msg
-                            .set(format!("Sequence: {name}"));
+                        store.state.status_msg.set(format!("Sequence: {name}"));
                     }
                     Err(e) => self.sequence_fail(store, e),
                 }
@@ -1184,10 +1182,7 @@ impl WasmBackend {
                 Err(e) => self.sequence_fail(store, e),
             },
             "sequence.rename" => {
-                match self
-                    .sequences
-                    .rename(&name_of("name"), &name_of("newName"))
-                {
+                match self.sequences.rename(&name_of("name"), &name_of("newName")) {
                     Ok(()) => {
                         self.emit_sequences_changed(store);
                         self.save_autosave_now();
@@ -1308,10 +1303,9 @@ impl WasmBackend {
                 };
                 let playhead_us = editor.playhead.0;
                 let start_us = match params.get("start") {
-                    Some(serde_json::Value::Object(o)) => o
-                        .get("us")
-                        .and_then(|v| v.as_i64())
-                        .unwrap_or(playhead_us),
+                    Some(serde_json::Value::Object(o)) => {
+                        o.get("us").and_then(|v| v.as_i64()).unwrap_or(playhead_us)
+                    }
                     Some(serde_json::Value::Number(n)) => {
                         let f = n.as_f64().unwrap_or(0.0);
                         if f.abs() < 1e6 {
@@ -1329,8 +1323,7 @@ impl WasmBackend {
                         match crate::wasm_persist::read_sound(entry.file).await {
                             Some(b) if b.len() as u64 == entry.size_bytes => Ok(b),
                             _ => {
-                                let _ = status_tx
-                                    .send(format!("Downloading {}...", entry.name));
+                                let _ = status_tx.send(format!("Downloading {}...", entry.name));
                                 let bytes = fetch_bytes(entry.url).await?;
                                 if bytes.len() as u64 != entry.size_bytes {
                                     return Err(format!(
@@ -1356,9 +1349,8 @@ impl WasmBackend {
                             });
                         }
                         Err(e) => {
-                            let _ = sounds_tx.send(SoundsMsg::Failed(format!(
-                                "Sound download failed: {e}"
-                            )));
+                            let _ = sounds_tx
+                                .send(SoundsMsg::Failed(format!("Sound download failed: {e}")));
                         }
                     }
                 });
@@ -1366,7 +1358,6 @@ impl WasmBackend {
             _ => {}
         }
     }
-
 
     fn has_subject_blur(&self) -> bool {
         let Some(editor) = self.editor.as_ref() else {
@@ -1431,9 +1422,9 @@ impl WasmBackend {
         // wedges input. Keep the web build on the passthrough path (the
         // engine leaves audio untouched with no separator installed) until
         // the graph fits; desktop registers the same model natively.
-        let _ =
-            self.status_tx
-                .send("Voice isolation isn't available in the web build yet".to_string());
+        let _ = self
+            .status_tx
+            .send("Voice isolation isn't available in the web build yet".to_string());
     }
 
     fn install_voice_separator(&self) {
@@ -1496,11 +1487,9 @@ impl WasmBackend {
                         ))
                     }
                 }
-                Err(e) => {
-                    subject_tx.send(SubjectMsg::Failed(format!(
-                        "Subject model download failed: {e}"
-                    )))
-                }
+                Err(e) => subject_tx.send(SubjectMsg::Failed(format!(
+                    "Subject model download failed: {e}"
+                ))),
             };
         });
     }
@@ -1525,10 +1514,9 @@ impl WasmBackend {
             };
             let playhead_us = editor.playhead.0;
             let start_us = match params.get("start") {
-                Some(serde_json::Value::Object(o)) => o
-                    .get("us")
-                    .and_then(|v| v.as_i64())
-                    .unwrap_or(playhead_us),
+                Some(serde_json::Value::Object(o)) => {
+                    o.get("us").and_then(|v| v.as_i64()).unwrap_or(playhead_us)
+                }
                 Some(serde_json::Value::Number(n)) => {
                     let f = n.as_f64().unwrap_or(0.0);
                     if f.abs() < 1e6 {
@@ -1545,10 +1533,10 @@ impl WasmBackend {
         let status_tx = self.status_tx.clone();
         let tts_tx = self.tts_tx.clone();
         let voice_file = nv.file.to_string();
-        store.state.status_msg.set(format!(
-            "Synthesizing with {}...",
-            nv.info.name
-        ));
+        store
+            .state
+            .status_msg
+            .set(format!("Synthesizing with {}...", nv.info.name));
         web_workers::spawn_async_unified(move || async move {
             use snapshort_tts::Voice as _;
             let fail = |msg: String| {
@@ -1566,10 +1554,8 @@ impl WasmBackend {
                 let bytes = match have {
                     Some(b) if b.len() as u64 == f.size => b,
                     _ => {
-                        let _ = status_tx.send(format!(
-                            "Downloading natural voices: {}...",
-                            f.name
-                        ));
+                        let _ =
+                            status_tx.send(format!("Downloading natural voices: {}...", f.name));
                         let fetched = match fetch_bytes(f.url).await {
                             Ok(b) => b,
                             Err(e) => {
@@ -1587,8 +1573,7 @@ impl WasmBackend {
                             return;
                         }
                         let digest = sha2::Sha256::digest(&fetched);
-                        let hex: String =
-                            digest.iter().map(|b| format!("{b:02x}")).collect();
+                        let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
                         if hex != f.sha256 {
                             fail(format!("{} failed SHA-256 check", f.name));
                             return;
@@ -1661,7 +1646,10 @@ impl WasmBackend {
             pace: params.get("pace").and_then(|v| v.as_f64()).unwrap_or(1.0),
         };
         let fail = |store: &Store, msg: String| {
-            store.state.status_msg.set(format!("Voiceover failed: {msg}"));
+            store
+                .state
+                .status_msg
+                .set(format!("Voiceover failed: {msg}"));
         };
         if let Err(e) = tts_params.check() {
             fail(store, e.to_string());
@@ -1698,10 +1686,9 @@ impl WasmBackend {
         };
         let playhead_us = editor.playhead.0;
         let start_us = match params.get("start") {
-            Some(serde_json::Value::Object(o)) => o
-                .get("us")
-                .and_then(|v| v.as_i64())
-                .unwrap_or(playhead_us),
+            Some(serde_json::Value::Object(o)) => {
+                o.get("us").and_then(|v| v.as_i64()).unwrap_or(playhead_us)
+            }
             Some(serde_json::Value::Number(n)) => {
                 let f = n.as_f64().unwrap_or(0.0);
                 if f.abs() < 1e6 {
@@ -1745,9 +1732,10 @@ impl WasmBackend {
     fn handle_asr_command(&mut self, store: &Store, id: &str, params: &serde_json::Value) {
         if id == "transcript.captions" {
             if self.transcript_words.is_empty() {
-                store.state.status_msg.set(
-                    "No transcript yet - transcribe the timeline first".into(),
-                );
+                store
+                    .state
+                    .status_msg
+                    .set("No transcript yet - transcribe the timeline first".into());
                 return;
             }
             let cues = snapshort_usecases::words_to_cues(&self.transcript_words);
@@ -1772,21 +1760,23 @@ impl WasmBackend {
             return;
         };
         let project = editor.project.clone();
-        let mixer =
-            match miniter_audio::mix::RealtimeMixer::new_with_source_map(
-                &project,
-                miniter_audio::mix::MixConfig {
-                    sample_rate: 48_000,
-                    channels: 2,
-                },
-                Some(&self.media_bytes),
-            ) {
-                Ok(m) => m,
-                Err(e) => {
-                    store.state.status_msg.set(format!("Transcribe failed: {e}"));
-                    return;
-                }
-            };
+        let mixer = match miniter_audio::mix::RealtimeMixer::new_with_source_map(
+            &project,
+            miniter_audio::mix::MixConfig {
+                sample_rate: 48_000,
+                channels: 2,
+            },
+            Some(&self.media_bytes),
+        ) {
+            Ok(m) => m,
+            Err(e) => {
+                store
+                    .state
+                    .status_msg
+                    .set(format!("Transcribe failed: {e}"));
+                return;
+            }
+        };
         let frames = mixer.duration_frames();
         if frames == 0 {
             store
@@ -1796,11 +1786,8 @@ impl WasmBackend {
             return;
         }
         let samples = mixer.render_window(0, frames);
-        let pcm = snapshort_speech::to_mono_16k(
-            &samples,
-            mixer.channels() as usize,
-            mixer.sample_rate(),
-        );
+        let pcm =
+            snapshort_speech::to_mono_16k(&samples, mixer.channels() as usize, mixer.sample_rate());
         if pcm.is_empty() {
             store
                 .state
@@ -1824,15 +1811,8 @@ impl WasmBackend {
             .status_msg
             .set(format!("Transcribing with {model_id}..."));
         web_workers::spawn_async_unified(move || async move {
-            match transcribe_downloaded(
-                &model_id_owned,
-                info,
-                &pcm,
-                language,
-                diarize,
-                status_tx,
-            )
-            .await
+            match transcribe_downloaded(&model_id_owned, info, &pcm, language, diarize, status_tx)
+                .await
             {
                 Ok(words) => {
                     let _ = asr_tx.send(AsrMsg::Done(words));
@@ -1852,12 +1832,7 @@ impl WasmBackend {
         });
     }
 
-    fn handle_template_command(
-        &mut self,
-        store: &Store,
-        id: &str,
-        params: &serde_json::Value,
-    ) {
+    fn handle_template_command(&mut self, store: &Store, id: &str, params: &serde_json::Value) {
         let name = params
             .get("name")
             .and_then(|v| v.as_str())
@@ -1867,7 +1842,11 @@ impl WasmBackend {
         match id {
             "template.list" => self.spawn_template_list(),
             "template.save" => {
-                if name.is_empty() || name.contains('/') || name.contains("\\") || name.contains("..") {
+                if name.is_empty()
+                    || name.contains('/')
+                    || name.contains("\\")
+                    || name.contains("..")
+                {
                     store
                         .state
                         .status_msg
@@ -1901,9 +1880,8 @@ impl WasmBackend {
                             let _ = tx.send(TemplateMsg::Saved(name));
                         }
                         Err(e) => {
-                            let _ = tx.send(TemplateMsg::Failed(format!(
-                                "Template save failed: {e}"
-                            )));
+                            let _ =
+                                tx.send(TemplateMsg::Failed(format!("Template save failed: {e}")));
                         }
                     }
                 });
@@ -1927,9 +1905,8 @@ impl WasmBackend {
                             let _ = tx.send(TemplateMsg::Deleted(name));
                         }
                         Err(e) => {
-                            let _ = tx.send(TemplateMsg::Failed(format!(
-                                "Template delete failed: {e}"
-                            )));
+                            let _ = tx
+                                .send(TemplateMsg::Failed(format!("Template delete failed: {e}")));
                         }
                     }
                 });
@@ -2131,4 +2108,3 @@ fn encode_wav(audio: &snapshort_tts::Audio) -> Vec<u8> {
     wav.extend_from_slice(&pcm);
     wav
 }
-

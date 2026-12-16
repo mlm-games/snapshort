@@ -79,7 +79,8 @@ pub fn ruler_row(
                 let label = format_ruler_time(us);
                 children.push(Box(Modifier::new()
                     .absolute()
-                    .offset(Some(Dp(x)), Some(Dp(4.0)), None, None)
+                    .offset_left(Dp(x))
+                    .offset_top(Dp(4.0))
                     .width(Dp(1.0))
                     .height(Dp(6.0))
                     .background(colors::TEXT_MUTED)
@@ -87,7 +88,8 @@ pub fn ruler_row(
                 children.push(
                     Box(Modifier::new()
                         .absolute()
-                        .offset(Some(Dp(x + 4.0)), Some(Dp(10.0)), None, None)
+                        .offset_left(Dp(x + 4.0))
+                        .offset_top(Dp(10.0))
                         .z_index(2.0)
                         .hit_passthrough())
                     .child(
@@ -100,7 +102,8 @@ pub fn ruler_row(
             } else {
                 children.push(Box(Modifier::new()
                     .absolute()
-                    .offset(Some(Dp(x)), Some(Dp(4.0)), None, None)
+                    .offset_left(Dp(x))
+                    .offset_top(Dp(4.0))
                     .width(Dp(1.0))
                     .height(Dp(3.0))
                     .background(colors::TEXT_MUTED)
@@ -123,9 +126,11 @@ pub fn ruler_row(
     let store_for_scroll = store.clone();
     let scroll_for_scroll = scroll_state_xy.clone();
 
-    let ruler_content = Column(Modifier::new()
-        .width(Dp(total_w.max(1.0)))
-        .height(Dp(RULER_HEIGHT)))
+    let ruler_content = Column(
+        Modifier::new()
+            .width(Dp(total_w.max(1.0)))
+            .height(Dp(RULER_HEIGHT)),
+    )
     .child(children);
 
     let content_area = Box(Modifier::new()
@@ -172,7 +177,8 @@ pub fn ruler_row(
             .width(Dp(total_w.max(1.0)))
             .height(Dp(RULER_HEIGHT))
             .absolute()
-            .offset(Some(Dp(-scroll_dp)), Some(Dp(0.0)), None, None))
+            .offset_left(Dp(-scroll_dp))
+            .offset_top(Dp(0.0)))
         .child(ruler_content),
     );
 
@@ -270,7 +276,8 @@ fn marker_view(store: Rc<Store>, m: TimelineMarker, scale: TimelineScale) -> Vie
     Column(
         Modifier::new()
             .absolute()
-            .offset(Some(Dp(x - 4.0)), Some(Dp(0.0)), None, None)
+            .offset_left(Dp(x - 4.0))
+            .offset_top(Dp(0.0))
             .width(Dp(80.0))
             .height(Dp(RULER_HEIGHT))
             .z_index(10.0),
@@ -299,7 +306,8 @@ fn marker_view(store: Rc<Store>, m: TimelineMarker, scale: TimelineScale) -> Vie
             })),
         Box(Modifier::new()
             .absolute()
-            .offset(Some(Dp(12.0)), Some(Dp(0.0)), None, None)
+            .offset_left(Dp(12.0))
+            .offset_top(Dp(0.0))
             .hit_passthrough())
         .child(
             Text(&label)
@@ -318,7 +326,8 @@ pub fn playhead_head_view(store: Rc<Store>, scale: TimelineScale) -> View {
             .width(Dp(10.0))
             .height(Dp(RULER_HEIGHT))
             .absolute()
-            .offset(Some(Dp(x - 5.0)), Some(Dp(0.0)), None, None)
+            .offset_left(Dp(x - 5.0))
+            .offset_top(Dp(0.0))
             .z_index(100.0)
             .hit_passthrough(),
         move |scope: &mut repose_canvas::DrawScope| {

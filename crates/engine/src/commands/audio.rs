@@ -229,8 +229,8 @@ fn run_measure<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
 fn run_render<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
     Box::pin(async move {
         let path = params::require_file(p, "path", "audio.render")?;
-        let format = snapshort_infra_audio::AudioFileFormat::from_path(&path)
-            .map_err(EngineError::from)?;
+        let format =
+            snapshort_infra_audio::AudioFileFormat::from_path(&path).map_err(EngineError::from)?;
         let Some(timeline) = s.services().project.current_timeline().await else {
             return Err(EngineError::bad(
                 "audio.render",
