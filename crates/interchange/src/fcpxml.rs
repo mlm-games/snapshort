@@ -255,6 +255,10 @@ fn max_duration_ms(_timeline: &Timeline) -> i64 {
     86_400_000
 }
 
+pub fn import_fcpxml(text: &str) -> Result<Timeline, crate::InterchangeError> {
+    fcpxml_import::import(text)
+}
+
 pub fn xml_escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
@@ -392,5 +396,20 @@ mod tests {
     fn fractional_rates_reduce() {
         assert_eq!(Rate::from_f64(23.976).reduced(), Rate::new(24_000, 1001));
         assert_eq!(Rate::from_f64(30.0).reduced(), Rate::new(30, 1));
+    }
+}
+
+#[cfg(test)]
+mod more_tests {
+    use super::*;
+
+    #[test]
+    fn fcpxml_round_trip() {
+        let timeline = timeline_with_two_clips();
+        let xml = export_fcpxml("Cut", &timeline, Rate::new(24, 1), &|_| "clip.mp4".into());
+        let back = import_fcpxml(&xml).expect("fcpxml import");
+        assert_eq!(back.tracks.len(), 1);
+        assert_eq!(back.tracks[0].clips.len(), 2);
+        assert_eq!(back.tracks[0].clips[1].timeline_start.0, 1_000_000);
     }
 }

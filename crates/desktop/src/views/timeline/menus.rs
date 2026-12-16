@@ -612,6 +612,111 @@ pub fn file_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
             })
             .leading_icon(icon_view(Icons::save)),
         ),
+        DropdownMenuEntry::Divider,
+        DropdownMenuEntry::Item(
+            DropdownMenuItem::new("Export FCPXML…", {
+                let store = store.clone();
+                move || {
+                    crate::pickers::start_picker(
+                        &store,
+                        crate::pickers::ActivePicker::ExportCommand(
+                            crate::pickers::pick_export_path(),
+                            "export.fcpxml".into(),
+                        ),
+                    );
+                }
+            })
+            .leading_icon(icon_view(Icons::upload)),
+        ),
+        DropdownMenuEntry::Item(
+            DropdownMenuItem::new("Export FCP7 XML…", {
+                let store = store.clone();
+                move || {
+                    crate::pickers::start_picker(
+                        &store,
+                        crate::pickers::ActivePicker::ExportCommand(
+                            crate::pickers::pick_export_path(),
+                            "export.fcp7".into(),
+                        ),
+                    );
+                }
+            })
+            .leading_icon(icon_view(Icons::upload)),
+        ),
+        DropdownMenuEntry::Item(
+            DropdownMenuItem::new("Export OpenTimelineIO…", {
+                let store = store.clone();
+                move || {
+                    crate::pickers::start_picker(
+                        &store,
+                        crate::pickers::ActivePicker::ExportCommand(
+                            crate::pickers::pick_export_path(),
+                            "export.otio".into(),
+                        ),
+                    );
+                }
+            })
+            .leading_icon(icon_view(Icons::upload)),
+        ),
+        DropdownMenuEntry::Item(
+            DropdownMenuItem::new("Export EDL…", {
+                let store = store.clone();
+                move || {
+                    crate::pickers::start_picker(
+                        &store,
+                        crate::pickers::ActivePicker::ExportCommand(
+                            crate::pickers::pick_export_path(),
+                            "export.edl".into(),
+                        ),
+                    );
+                }
+            })
+            .leading_icon(icon_view(Icons::upload)),
+        ),
+        DropdownMenuEntry::Item(
+            DropdownMenuItem::new("Export AAF…", {
+                let store = store.clone();
+                move || {
+                    crate::pickers::start_picker(
+                        &store,
+                        crate::pickers::ActivePicker::ExportCommand(
+                            crate::pickers::pick_export_path(),
+                            "export.aaf".into(),
+                        ),
+                    );
+                }
+            })
+            .leading_icon(icon_view(Icons::upload)),
+        ),
+        DropdownMenuEntry::Item(
+            DropdownMenuItem::new("Export OMF…", {
+                let store = store.clone();
+                move || {
+                    crate::pickers::start_picker(
+                        &store,
+                        crate::pickers::ActivePicker::ExportCommand(
+                            crate::pickers::pick_export_path(),
+                            "export.omf".into(),
+                        ),
+                    );
+                }
+            })
+            .leading_icon(icon_view(Icons::upload)),
+        ),
+        DropdownMenuEntry::Item(
+            DropdownMenuItem::new("Import Timeline…", {
+                let store = store.clone();
+                move || {
+                    crate::pickers::start_picker(
+                        &store,
+                        crate::pickers::ActivePicker::ImportTimeline(
+                            crate::pickers::pick_media_files(),
+                        ),
+                    );
+                }
+            })
+            .leading_icon(icon_view(Icons::folder_open)),
+        ),
     ]
 }
 

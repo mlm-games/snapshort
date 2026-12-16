@@ -27,6 +27,7 @@ use miniter_domain::{
 };
 
 use crate::fcpxml::xml_escape;
+use crate::xml::Element;
 use crate::{InterchangeError, Rate};
 
 const MAX_DEPTH: usize = 64;
@@ -290,216 +291,6 @@ impl XmlWriter {
 }
 
 #[derive(Clone, Debug, Default)]
-struct Element {
-    name: String,
-    children: Vec<Element>,
-    text: String,
-}
-
-fn parse_xml(text: &str) -> Result<Element, InterchangeError> {
-    let chars: Vec<char> = text.chars().collect();
-    let mut pos = 0usize;
-    skip_space(&chars, &mut pos);
-    while chars.get(pos) == Some(&'<') && matches!(chars.get(pos + 1), Some(&'?') | Some(&'!')) {
-        skip_markup(&chars, &mut pos);
-        skip_space(&chars, &mut pos);
-    }
-    let root = read_element(&chars, &mut pos, 0)?;
-    Ok(root)
-}
-
-fn read_element(
-    chars: &[char],
-    pos: &mut usize,
-    depth: usize,
-) -> Result<Element, InterchangeError> {
-    if depth > MAX_DEPTH {
-        return Err(InterchangeError::Other("XML nested too deeply".into()));
-    }
-    skip_space(chars, pos);
-    if chars.get(*pos) != Some(&'<') {
-        return Err(InterchangeError::Other("expected an element".into()));
-    }
-    *pos += 1;
-    let name = read_name(chars, pos)?;
-    loop {
-        skip_space(chars, pos);
-        match chars.get(*pos) {
-            Some('/') => {
-                *pos += 1;
-                skip_space(chars, pos);
-                expect(chars, pos, '>')?;
-                return Ok(Element {
-                    name,
-                    children: Vec::new(),
-                    text: String::new(),
-                });
-            }
-            Some('>') => {
-                *pos += 1;
-                break;
-            }
-            Some(c) if is_name_start(*c) => {
-                let _key = read_name(chars, pos)?;
-                skip_space(chars, pos);
-                expect(chars, pos, '=')?;
-                skip_space(chars, pos);
-                let _value = read_quoted(chars, pos)?;
-            }
-            _ => return Err(InterchangeError::Other("malformed element tag".into())),
-        }
-    }
-    let mut children = Vec::new();
-    let mut text = String::new();
-    loop {
-        if *pos >= chars.len() {
-            return Err(InterchangeError::Other("unterminated element".into()));
-        }
-        if chars[*pos] == '<' {
-            if chars.get(*pos + 1) == Some(&'/') {
-                *pos += 2;
-                let closing = read_name(chars, pos)?;
-                skip_space(chars, pos);
-                expect(chars, pos, '>')?;
-                if closing != name {
-                    return Err(InterchangeError::Other(format!(
-                        "close tag </{closing}> does not match <{name}>"
-                    )));
-                }
-                return Ok(Element {
-                    name,
-                    children,
-                    // Character data is escaped by the writer, so it must be
-                    // unescaped here like attribute values are.
-                    text: unescape(&text),
-                });
-            }
-            if chars.get(*pos + 1) == Some(&'!') || chars.get(*pos + 1) == Some(&'?') {
-                skip_markup(chars, pos);
-                continue;
-            }
-            children.push(read_element(chars, pos, depth + 1)?);
-        } else {
-            text.push(chars[*pos]);
-            *pos += 1;
-        }
-    }
-}
-
-fn skip_space(chars: &[char], pos: &mut usize) {
-    while chars.get(*pos).is_some_and(|c| c.is_whitespace()) {
-        *pos += 1;
-    }
-}
-
-fn is_name_start(c: char) -> bool {
-    c.is_ascii_alphabetic() || c == '_' || c == ':'
-}
-
-fn is_name_char(c: char) -> bool {
-    c.is_ascii_alphanumeric() || matches!(c, '_' | ':' | '-' | '.')
-}
-
-fn read_name(chars: &[char], pos: &mut usize) -> Result<String, InterchangeError> {
-    let start = *pos;
-    while chars.get(*pos).is_some_and(|c| is_name_char(*c)) {
-        *pos += 1;
-    }
-    if start == *pos {
-        return Err(InterchangeError::Other("expected a name".into()));
-    }
-    Ok(chars[start..*pos].iter().collect())
-}
-
-fn read_quoted(chars: &[char], pos: &mut usize) -> Result<String, InterchangeError> {
-    let quote = match chars.get(*pos) {
-        Some(q @ ('"' | '\'')) => *q,
-        _ => return Err(InterchangeError::Other("expected a quoted value".into())),
-    };
-    *pos += 1;
-    let mut out = String::new();
-    loop {
-        match chars.get(*pos) {
-            Some(c) if *c == quote => {
-                *pos += 1;
-                return Ok(unescape(&out));
-            }
-            Some(c) => {
-                out.push(*c);
-                *pos += 1;
-            }
-            None => return Err(InterchangeError::Other("unterminated value".into())),
-        }
-    }
-}
-
-fn expect(chars: &[char], pos: &mut usize, want: char) -> Result<(), InterchangeError> {
-    if chars.get(*pos) == Some(&want) {
-        *pos += 1;
-        Ok(())
-    } else {
-        Err(InterchangeError::Other(format!("expected `{want}`")))
-    }
-}
-
-fn skip_markup(chars: &[char], pos: &mut usize) {
-    let mut angle = 0usize;
-    while *pos < chars.len() {
-        match chars[*pos] {
-            '<' => angle += 1,
-            '>' => {
-                angle = angle.saturating_sub(1);
-                if angle == 0 {
-                    *pos += 1;
-                    return;
-                }
-            }
-            _ => {}
-        }
-        *pos += 1;
-    }
-}
-
-fn unescape(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(index) = rest.find('&') {
-        out.push_str(&rest[..index]);
-        let after = &rest[index..];
-        let end = after.find(';').filter(|s| *s <= 10);
-        match end {
-            Some(end) => {
-                let entity = &after[1..end];
-                match entity {
-                    "amp" => out.push('&'),
-                    "lt" => out.push('<'),
-                    "gt" => out.push('>'),
-                    "quot" => out.push('"'),
-                    "apos" => out.push('\''),
-                    _ => {
-                        if let Some(digits) = entity.strip_prefix('#') {
-                            let code = digits.parse::<u32>().ok().and_then(char::from_u32);
-                            match code {
-                                Some(c) => out.push(c),
-                                None => out.push_str(&after[..end + 1]),
-                            }
-                        } else {
-                            out.push_str(&after[..end + 1]);
-                        }
-                    }
-                }
-                rest = &after[end + 1..];
-            }
-            None => {
-                out.push_str(after);
-                return out;
-            }
-        }
-    }
-    out.push_str(rest);
-    out
-}
-
 fn child<'a>(node: &'a Element, name: &str) -> Option<&'a Element> {
     node.children.iter().find(|c| c.name == name)
 }
@@ -1091,21 +882,15 @@ pub fn import(text: &str) -> Result<Timeline, InterchangeError> {
             root.name
         )));
     }
-    let mut nodes: Vec<Element> = Vec::new();
-    flatten(&root, &mut nodes);
+    let mut refs: Vec<&Element> = Vec::new();
+    crate::xml::flatten(&root, &mut refs);
+    let nodes: Vec<Element> = refs.into_iter().cloned().collect();
     let sequence = nodes
         .iter()
         .position(|n| n.name == "sequence" && child(n, "media").is_some())
         .ok_or_else(|| InterchangeError::Other("no sequence in the document".into()))?;
     let mut reader = Reader { nodes };
     reader.read_sequence(sequence)
-}
-
-fn flatten(node: &Element, out: &mut Vec<Element>) {
-    for kid in &node.children {
-        out.push(kid.clone());
-        flatten(kid, out);
-    }
 }
 
 impl Reader {
@@ -1767,4 +1552,46 @@ fn push_point(
         });
     }
     sort_keyframes(clip);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use miniter_domain::{Track, TrackKind};
+
+    #[test]
+    fn fcp7_round_trip_basic() {
+        let mut timeline = Timeline::new();
+        let mut track = Track::new(TrackKind::Video, "V1");
+        track.clips.push(Clip {
+            id: ClipId::new(),
+            timeline_start: Timestamp(0),
+            timeline_duration: MediaDuration::from_secs(2.0),
+            source_start: MediaDuration::ZERO,
+            source_end: MediaDuration::from_secs(2.0),
+            source_total_duration: MediaDuration::from_secs(10.0),
+            speed: 1.0,
+            volume: 1.0,
+            opacity: 1.0,
+            muted: false,
+            transition_in: None,
+            transition_out: None,
+            kind: ClipKind::Video(VideoClip {
+                source_path: "/tmp/a.mp4".into(),
+                width: 1920,
+                height: 1080,
+                fps: 24.0,
+                filters: Vec::new(),
+                audio_filters: Vec::new(),
+                masks: Vec::new(),
+            }),
+            keyframes: Default::default(),
+            blend_mode: Default::default(),
+        });
+        timeline.add_track(track);
+        let xml = export(&timeline, Rate::new(24, 1));
+        assert!(xml.contains("<xmeml"));
+        let back = import(&xml).expect("fcp7 import");
+        assert_eq!(back.tracks.len(), 1);
+    }
 }

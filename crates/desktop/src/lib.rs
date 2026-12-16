@@ -52,6 +52,23 @@ fn apply_picker_outcome(store: &Rc<state::Store>, outcome: pickers::CompletedPic
             store.state.export_output_path.set(Some(path));
             store.state.status_msg.set("Export output selected.".into());
         }
+        CompletedPicker::ExportCommandPath { command, path } => {
+            store.run_engine_command(
+                &command,
+                serde_json::json!({"path": path.display().to_string()}),
+            );
+            store
+                .state
+                .status_msg
+                .set(format!("Exporting via {command}…"));
+        }
+        CompletedPicker::ImportTimelinePath(path) => {
+            store.run_engine_command(
+                "timeline.import",
+                serde_json::json!({"path": path.display().to_string()}),
+            );
+            store.state.status_msg.set("Importing timeline…".into());
+        }
         CompletedPicker::SaveTextPath { path, text } => {
             #[cfg(not(target_arch = "wasm32"))]
             match std::fs::write(&path, &text) {

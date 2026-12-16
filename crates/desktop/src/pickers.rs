@@ -108,6 +108,10 @@ pub enum ActivePicker {
         markers: Vec<TimelineMarkerData>,
     },
     ExportPath(Picker<PlatformFile>),
+    /// Save-target picker that runs an engine command at the picked path.
+    ExportCommand(Picker<PlatformFile>, String),
+    /// Timeline interchange file to import (merge by default).
+    ImportTimeline(Picker<Vec<PlatformFile>>),
     /// A caption file to add as a subtitle track clip.
     ImportSubtitleFile(Picker<PlatformFile>),
     /// Save picked text content (SRT export) to a chosen destination.
@@ -142,6 +146,10 @@ pub enum CompletedPicker {
         markers: Vec<TimelineMarkerData>,
     },
     ExportPath(std::path::PathBuf),
+    /// Run `command` with the picked output path.
+    ExportCommandPath { command: String, path: std::path::PathBuf },
+    /// Import the timeline document at this path.
+    ImportTimelinePath(std::path::PathBuf),
     /// A caption file to add as a subtitle track clip.
     SubtitleFilePath(std::path::PathBuf),
     /// Write text to the picked path (SRT export, desktop/Android).
@@ -390,6 +398,50 @@ pub fn poll_active(picker: &mut ActivePicker) -> Option<CompletedPicker> {
             let file = p.poll()?;
             Some(match file {
                 Ok(Some(f)) => file_to_export(f),
+                Ok(None) => CompletedPicker::Cancelled,
+                Err(e) => CompletedPicker::Failed(e),
+            })
+        }
+        ActivePicker::ExportCommand(p, command) => {
+            let file = p.poll()?;
+            Some(match file {
+                Ok(Some(f)) => match file_path(&f) {
+                    Some(path) => CompletedPicker::ExportCommandPath {
+                        command: command.clone(),
+                        path,
+                    },
+                    None => CompletedPicker::Cancelled,
+                },
+                Ok(None) => CompletedPicker::Cancelled,
+                Err(e) => CompletedPicker::Failed(e),
+            })
+        }
+        ActivePicker::ImportTimeline(p) => {
+            let files = p.poll()?;
+            Some(match files {
+                Ok(Some(list)) => {
+                    #[cfg(target_arch = "wasm32")]
+                    {
+                        match list.first().and_then(|f| file_bytes(f)) {
+                            Some(data) => CompletedPicker::ImportBytes(vec![(
+                                list.first()
+                                    .map(|f| f.name().to_string())
+                                    .unwrap_or_default(),
+                                data,
+                            )]),
+                            None => CompletedPicker::Failed("Could not read that file".into()),
+                        }
+                    }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    {
+                        match list.first().and_then(file_path) {
+                            Some(path) => CompletedPicker::ImportTimelinePath(path),
+                            None => CompletedPicker::Failed(
+                                "Could not read that file's path".into(),
+                            ),
+                        }
+                    }
+                }
                 Ok(None) => CompletedPicker::Cancelled,
                 Err(e) => CompletedPicker::Failed(e),
             })

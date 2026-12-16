@@ -7,15 +7,22 @@
 //!
 //! Everything takes the model's own types; the engine turns them into files.
 
+pub mod aaf;
 pub mod ale;
 pub mod edl;
 pub mod fcp7;
 pub mod fcpxml;
+pub mod fcpxml_import;
+pub mod omf;
 pub mod otio;
 pub mod srt;
+pub mod xml;
 
-pub use edl::export_edl;
-pub use fcpxml::export_fcpxml;
+pub use aaf::{export_aaf, import_aaf};
+pub use edl::{export_edl, import_edl};
+pub use fcpxml::{export_fcpxml, import_fcpxml};
+pub use omf::{export_omf, import_omf};
+pub use otio::{export_otio, import_otio};
 pub use srt::{Cue, clips_from_cues, cue_to_srt, export_srt, parse_srt};
 
 #[derive(Debug, thiserror::Error)]

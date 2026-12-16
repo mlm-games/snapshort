@@ -49,6 +49,51 @@ pub fn specs() -> Vec<crate::commands::CommandSpec> {
             has_project,
             run_import_captions
         ),
+        cmd!(
+            "export.otio",
+            "Export OpenTimelineIO",
+            ["File", "Export", "OpenTimelineIO"],
+            None::<&'static str>,
+            "{\"path\": string}",
+            has_project,
+            run_otio
+        ),
+        cmd!(
+            "export.fcp7",
+            "Export FCP7 XML",
+            ["File", "Export", "FCP7 XML"],
+            None::<&'static str>,
+            "{\"path\": string}",
+            has_project,
+            run_fcp7
+        ),
+        cmd!(
+            "export.aaf",
+            "Export AAF",
+            ["File", "Export", "AAF"],
+            None::<&'static str>,
+            "{\"path\": string}",
+            has_project,
+            run_aaf
+        ),
+        cmd!(
+            "export.omf",
+            "Export OMF",
+            ["File", "Export", "OMF"],
+            None::<&'static str>,
+            "{\"path\": string}",
+            has_project,
+            run_omf
+        ),
+        cmd!(
+            "timeline.import",
+            "Import Timeline",
+            ["File", "Import", "Timeline"],
+            None::<&'static str>,
+            "{\"path\": string, \"mode\"?: \"merge\" | \"replace\", \"format\"?: string}",
+            has_project,
+            run_import_timeline
+        ),
         query!("export.formats", "Export Formats", "{}", run_formats),
     ]
 }
@@ -134,6 +179,232 @@ fn run_edl<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
         let edl = snapshort_interchange::export_edl(&name, &timeline, rate);
         write_out(&path, &edl, "export.edl")
     })
+}
+
+async fn current(s: &Session) -> Result<(miniter_domain::Timeline, String), EngineError> {
+    let timeline = s
+        .services()
+        .project
+        .current_timeline()
+        .await
+        .ok_or(EngineError::NoProject)?;
+    let name = s
+        .services()
+        .project
+        .current_project()
+        .await
+        .map(|project| project.meta.name)
+        .unwrap_or_else(|| "Snapshort".into());
+    Ok((timeline, name))
+}
+
+fn run_otio<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
+    Box::pin(async move {
+        let path = output_path(p, "export.otio")?;
+        let (timeline, name) = current(s).await?;
+        let rate = rate_of(s, &timeline);
+        let doc = snapshort_interchange::export_otio(&name, &timeline, rate, &|path: &str| {
+            source_name(path)
+        })
+        .map_err(|e| EngineError::bad("export.otio", e.to_string()))?;
+        write_out(&path, &doc, "export.otio")
+    })
+}
+
+fn run_fcp7<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
+    Box::pin(async move {
+        let path = output_path(p, "export.fcp7")?;
+        let (timeline, _) = current(s).await?;
+        let rate = rate_of(s, &timeline);
+        let xml = snapshort_interchange::fcp7::export(&timeline, rate);
+        write_out(&path, &xml, "export.fcp7")
+    })
+}
+
+fn run_aaf<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
+    Box::pin(async move {
+        let path = output_path(p, "export.aaf")?;
+        let (timeline, _) = current(s).await?;
+        let rate = rate_of(s, &timeline);
+        let bytes = snapshort_interchange::export_aaf(&timeline, rate);
+        std::fs::write(&path, &bytes)
+            .map_err(|e| EngineError::bad("export.aaf", format!("cannot write {}: {e}", path.display())))?;
+        Ok(json!({"ok": true, "path": path.display().to_string(), "bytes": bytes.len()}))
+    })
+}
+
+fn run_omf<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
+    Box::pin(async move {
+        let path = output_path(p, "export.omf")?;
+        let (timeline, _) = current(s).await?;
+        let rate = rate_of(s, &timeline);
+        let bytes = snapshort_interchange::export_omf(&timeline, rate);
+        std::fs::write(&path, &bytes)
+            .map_err(|e| EngineError::bad("export.omf", format!("cannot write {}: {e}", path.display())))?;
+        Ok(json!({"ok": true, "path": path.display().to_string(), "bytes": bytes.len()}))
+    })
+}
+
+fn run_import_timeline<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
+    Box::pin(async move {
+        let path = params::require_file(p, "path", "timeline.import")?;
+        let mode = params::str_p(p, "mode").unwrap_or("merge").to_string();
+        let forced = params::str_p(p, "format").map(str::to_string);
+        let ext = forced
+            .clone()
+            .or_else(|| path.extension().and_then(|e| e.to_str()).map(str::to_string))
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        let rate = Rate::from_f64(s.fps() as f64);
+        let read_bytes = |p: &std::path::Path| -> Result<Vec<u8>, EngineError> {
+            std::fs::read(p).map_err(|e| {
+                EngineError::bad("timeline.import", format!("cannot read {}: {e}", p.display()))
+            })
+        };
+        let imported: miniter_domain::Timeline = match ext.as_str() {
+            "otio" => {
+                let bytes = read_bytes(&path)?;
+                let text = String::from_utf8_lossy(&bytes);
+                snapshort_interchange::import_otio(&text)
+                    .map_err(|e| EngineError::bad("timeline.import", e.to_string()))?
+            }
+            "xml" | "xmeml" => {
+                let bytes = read_bytes(&path)?;
+                let text = String::from_utf8_lossy(&bytes);
+                match snapshort_interchange::fcp7::import(&text) {
+                    Ok(tl) => tl,
+                    Err(_) => snapshort_interchange::import_fcpxml(&text)
+                        .map_err(|e| EngineError::bad("timeline.import", e.to_string()))?,
+                }
+            }
+            "fcpxml" => {
+                let bytes = read_bytes(&path)?;
+                let text = String::from_utf8_lossy(&bytes);
+                snapshort_interchange::import_fcpxml(&text)
+                    .map_err(|e| EngineError::bad("timeline.import", e.to_string()))?
+            }
+            "edl" => {
+                let bytes = read_bytes(&path)?;
+                let text = String::from_utf8_lossy(&bytes);
+                snapshort_interchange::import_edl(&text, rate)
+                    .map_err(|e| EngineError::bad("timeline.import", e.to_string()))?
+            }
+            "aaf" => {
+                let bytes = read_bytes(&path)?;
+                snapshort_interchange::import_aaf(&bytes)
+                    .map_err(|e| EngineError::bad("timeline.import", e.to_string()))?
+            }
+            "omf" => {
+                let bytes = read_bytes(&path)?;
+                snapshort_interchange::import_omf(&bytes)
+                    .map_err(|e| EngineError::bad("timeline.import", e.to_string()))?
+            }
+            other => {
+                return Err(EngineError::bad(
+                    "timeline.import",
+                    format!("unknown timeline format `.{other}` (otio, xml/xmeml, fcpxml, edl, aaf, omf)"),
+                ));
+            }
+        };
+
+        if mode == "replace" {
+            let existing = s
+                .services()
+                .project
+                .current_timeline()
+                .await
+                .ok_or(EngineError::NoProject)?;
+            let mut cmds: Vec<miniter_usecases::EditCommand> = Vec::new();
+            for track in &existing.tracks {
+                cmds.push(miniter_usecases::EditCommand::RemoveTrack {
+                    track_id: track.id,
+                });
+            }
+            for track in &imported.tracks {
+                cmds.push(miniter_usecases::EditCommand::AddTrack {
+                    kind: track.kind,
+                    name: track.name.clone(),
+                    track_id: Some(track.id),
+                });
+            }
+            let clip_total: usize = imported.tracks.iter().map(|t| t.clips.len()).sum();
+            let track_total = imported.tracks.len();
+            for track in &imported.tracks {
+                for clip in &track.clips {
+                    cmds.push(miniter_usecases::EditCommand::AddClip {
+                        track_id: track.id,
+                        clip: clip.clone(),
+                    });
+                }
+            }
+            crate::commands::apply_batch(s, cmds, "Import Timeline").await?;
+            return Ok(json!({"ok": true, "mode": "replace", "clips": clip_total, "tracks": track_total}));
+        }
+        merge_import(s, imported).await
+    })
+}
+
+async fn merge_import(
+    s: &Session,
+    imported: miniter_domain::Timeline,
+) -> Result<Value, EngineError> {
+    let current = s
+        .services()
+        .project
+        .current_timeline()
+        .await
+        .ok_or(EngineError::NoProject)?;
+    let mut cmds: Vec<miniter_usecases::EditCommand> = Vec::new();
+    let offset_us = current
+        .tracks
+        .iter()
+        .flat_map(|t| &t.clips)
+        .map(|c| c.timeline_end().0)
+        .max()
+        .unwrap_or(0);
+    let mut id_map: std::collections::HashMap<miniter_domain::TrackId, miniter_domain::TrackId> =
+        std::collections::HashMap::new();
+    for track in &imported.tracks {
+        let existing = current
+            .tracks
+            .iter()
+            .find(|t| t.kind == track.kind && !t.locked)
+            .map(|t| t.id);
+        let target = match existing {
+            Some(id) => id,
+            None => {
+                cmds.push(miniter_usecases::EditCommand::AddTrack {
+                    kind: track.kind,
+                    name: track.name.clone(),
+                    track_id: Some(track.id),
+                });
+                track.id
+            }
+        };
+        id_map.insert(track.id, target);
+    }
+    let mut clip_total = 0usize;
+    for track in &imported.tracks {
+        let Some(&target) = id_map.get(&track.id) else {
+            continue;
+        };
+        for clip in &track.clips {
+            let mut shifted = clip.clone();
+            shifted.id = miniter_domain::ClipId::new();
+            shifted.timeline_start =
+                miniter_domain::Timestamp(shifted.timeline_start.0 + offset_us);
+            cmds.push(miniter_usecases::EditCommand::AddClip {
+                track_id: target,
+                clip: shifted,
+            });
+            clip_total += 1;
+        }
+    }
+    if cmds.is_empty() {
+        return Ok(json!({"ok": true, "mode": "merge", "clips": 0}));
+    }
+    crate::commands::apply_batch(s, cmds, "Import Timeline (merge)").await?;
+    Ok(json!({"ok": true, "mode": "merge", "clips": clip_total, "offsetUs": offset_us}))
 }
 
 fn run_srt<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
@@ -251,9 +522,14 @@ fn run_formats<'a>(s: &'a Session, _p: &'a Value) -> RunFuture<'a> {
         Ok(json!({
             "export": {
                 "fcpxml": {"extension": "fcpxml", "label": "Final Cut Pro XML"},
+                "fcp7": {"extension": "xml", "label": "FCP7 XML (xmeml)"},
+                "otio": {"extension": "otio", "label": "OpenTimelineIO"},
                 "edl": {"extension": "edl", "label": "CMX3600 EDL"},
+                "aaf": {"extension": "aaf", "label": "AAF (Edit Protocol)"},
+                "omf": {"extension": "omf", "label": "OMF 2.0"},
                 "srt": {"extension": "srt", "label": "SubRip captions"},
             },
+            "import": ["otio", "xml", "xmeml", "fcpxml", "edl", "aaf", "omf"],
             "frameRate": rate,
         }))
     })

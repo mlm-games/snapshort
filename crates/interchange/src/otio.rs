@@ -704,3 +704,46 @@ fn url_to_path(url: &str) -> String {
     }
     decoded
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use miniter_domain::{ClipId, Track, TrackKind};
+
+    #[test]
+    fn otio_round_trip_basic() {
+        let mut timeline = Timeline::new();
+        let mut track = Track::new(TrackKind::Video, "V1");
+        track.clips.push(Clip {
+            id: ClipId::new(),
+            timeline_start: Timestamp(0),
+            timeline_duration: MediaDuration::from_secs(2.0),
+            source_start: MediaDuration::ZERO,
+            source_end: MediaDuration::from_secs(2.0),
+            source_total_duration: MediaDuration::from_secs(10.0),
+            speed: 1.0,
+            volume: 1.0,
+            opacity: 1.0,
+            muted: false,
+            transition_in: None,
+            transition_out: None,
+            kind: ClipKind::Video(VideoClip {
+                source_path: "/tmp/a.mp4".into(),
+                width: 1920,
+                height: 1080,
+                fps: 24.0,
+                filters: Vec::new(),
+                audio_filters: Vec::new(),
+                masks: Vec::new(),
+            }),
+            keyframes: Default::default(),
+            blend_mode: Default::default(),
+        });
+        timeline.add_track(track);
+        let doc = export_otio("Cut", &timeline, Rate::new(24, 1), &|p| p.into()).expect("export");
+        let back = import_otio(&doc).expect("import");
+        assert_eq!(back.tracks.len(), 1);
+        assert_eq!(back.tracks[0].clips.len(), 1);
+        assert_eq!(back.tracks[0].clips[0].timeline_duration.as_micros(), 2_000_000);
+    }
+}
