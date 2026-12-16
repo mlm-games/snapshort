@@ -86,6 +86,15 @@ pub fn specs() -> Vec<crate::commands::CommandSpec> {
             run_omf
         ),
         cmd!(
+            "export.frame",
+            "Export Frame",
+            ["File", "Export", "Frame"],
+            None::<&'static str>,
+            "{\"path\": string, \"at\"?: time}",
+            has_project,
+            run_export_frame
+        ),
+        cmd!(
             "timeline.import",
             "Import Timeline",
             ["File", "Import", "Timeline"],
@@ -242,6 +251,18 @@ fn run_omf<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
         std::fs::write(&path, &bytes)
             .map_err(|e| EngineError::bad("export.omf", format!("cannot write {}: {e}", path.display())))?;
         Ok(json!({"ok": true, "path": path.display().to_string(), "bytes": bytes.len()}))
+    })
+}
+
+fn run_export_frame<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
+    Box::pin(async move {
+        let path = output_path(p, "export.frame")?;
+        let at = params::time_at(p, "at", s.fps());
+        let png = s.render_frame_png(at, 0).await?;
+        std::fs::write(&path, &png).map_err(|e| {
+            EngineError::bad("export.frame", format!("cannot write {}: {e}", path.display()))
+        })?;
+        Ok(json!({"ok": true, "path": path.display().to_string(), "bytes": png.len()}))
     })
 }
 
@@ -528,6 +549,7 @@ fn run_formats<'a>(s: &'a Session, _p: &'a Value) -> RunFuture<'a> {
                 "aaf": {"extension": "aaf", "label": "AAF (Edit Protocol)"},
                 "omf": {"extension": "omf", "label": "OMF 2.0"},
                 "srt": {"extension": "srt", "label": "SubRip captions"},
+                "frame": {"extension": "png", "label": "PNG frame"},
             },
             "import": ["otio", "xml", "xmeml", "fcpxml", "edl", "aaf", "omf"],
             "frameRate": rate,

@@ -620,7 +620,7 @@ pub fn file_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
                     crate::pickers::start_picker(
                         &store,
                         crate::pickers::ActivePicker::ExportCommand(
-                            crate::pickers::pick_export_path(),
+                            crate::pickers::pick_export_path_named("export.fcpxml", "fcpxml", "Export FCPXML"),
                             "export.fcpxml".into(),
                         ),
                     );
@@ -635,7 +635,7 @@ pub fn file_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
                     crate::pickers::start_picker(
                         &store,
                         crate::pickers::ActivePicker::ExportCommand(
-                            crate::pickers::pick_export_path(),
+                            crate::pickers::pick_export_path_named("export.xml", "xml", "Export FCP7 XML"),
                             "export.fcp7".into(),
                         ),
                     );
@@ -650,7 +650,7 @@ pub fn file_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
                     crate::pickers::start_picker(
                         &store,
                         crate::pickers::ActivePicker::ExportCommand(
-                            crate::pickers::pick_export_path(),
+                            crate::pickers::pick_export_path_named("export.otio", "otio", "Export OpenTimelineIO"),
                             "export.otio".into(),
                         ),
                     );
@@ -665,7 +665,7 @@ pub fn file_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
                     crate::pickers::start_picker(
                         &store,
                         crate::pickers::ActivePicker::ExportCommand(
-                            crate::pickers::pick_export_path(),
+                            crate::pickers::pick_export_path_named("export.edl", "edl", "Export EDL"),
                             "export.edl".into(),
                         ),
                     );
@@ -680,7 +680,7 @@ pub fn file_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
                     crate::pickers::start_picker(
                         &store,
                         crate::pickers::ActivePicker::ExportCommand(
-                            crate::pickers::pick_export_path(),
+                            crate::pickers::pick_export_path_named("export.aaf", "aaf", "Export AAF"),
                             "export.aaf".into(),
                         ),
                     );
@@ -695,13 +695,28 @@ pub fn file_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
                     crate::pickers::start_picker(
                         &store,
                         crate::pickers::ActivePicker::ExportCommand(
-                            crate::pickers::pick_export_path(),
+                            crate::pickers::pick_export_path_named("export.omf", "omf", "Export OMF"),
                             "export.omf".into(),
                         ),
                     );
                 }
             })
             .leading_icon(icon_view(Icons::upload)),
+        ),
+        DropdownMenuEntry::Item(
+            DropdownMenuItem::new("Export Frame…", {
+                let store = store.clone();
+                move || {
+                    crate::pickers::start_picker(
+                        &store,
+                        crate::pickers::ActivePicker::ExportCommand(
+                            crate::pickers::pick_export_path_named("frame.png", "png", "Export Frame"),
+                            "export.frame".into(),
+                        ),
+                    );
+                }
+            })
+            .leading_icon(icon_view(Icons::image)),
         ),
         DropdownMenuEntry::Item(
             DropdownMenuItem::new("Import Timeline…", {
@@ -858,6 +873,21 @@ pub fn clip_top_menu_items(store: &Store) -> Vec<DropdownMenuEntry> {
                 move || store.duplicate_selected_clip()
             })
             .leading_icon(icon_view(Icons::layers)),
+        ),
+        DropdownMenuEntry::Item(
+            DropdownMenuItem::new("Copy Attributes", {
+                let store = store.clone();
+                move || store.copy_attributes()
+            })
+            .leading_icon(icon_view(Icons::content_copy)),
+        ),
+        DropdownMenuEntry::Item(
+            DropdownMenuItem::new("Paste Attributes", {
+                let store = store.clone();
+                move || store.paste_attributes()
+            })
+            .leading_icon(icon_view(Icons::content_paste))
+            .let_enabled(store.has_attributes()),
         ),
         join_menu_item(store, clip_id),
         DropdownMenuEntry::Item(

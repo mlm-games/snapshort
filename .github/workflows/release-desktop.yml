@@ -42,7 +42,7 @@ jobs:
       prerelease: ${{ inputs.mark_prerelease }}
       include-android: true
       include-universal: true
-      android-api: "34.0"
+      android-api: "34"
       android-build-tools: "34.0.0"
       play-track: "none"
       os-matrix: '["ubuntu-latest","ubuntu-26.04-arm","macos-latest","macos-15-intel","windows-latest"]'

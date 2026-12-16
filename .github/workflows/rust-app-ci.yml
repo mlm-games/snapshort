@@ -11,7 +11,7 @@ jobs:
     with:
       app-slug: snapshort
       include-android: true
-      android-api: "34.0"
+      android-api: "34"
       android-build-tools: "34.0.0"
       run-fmt: false
       system-deps-linux: libasound2-dev libudev-dev pkg-config libx11-dev libxcb1-dev libxi-dev libxinerama-dev libxrandr-dev libxcursor-dev libfontconfig-dev libwayland-dev libxkbcommon-dev

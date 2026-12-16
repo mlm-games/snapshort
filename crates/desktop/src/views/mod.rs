@@ -119,6 +119,10 @@ pub(crate) fn nudge_selected(store: &Store, frames: i64) {
 }
 
 fn seek_to(store: &Store, us: i64) {
+    store
+        .state
+        .play_range_mode
+        .set(crate::state::PlayRangeMode::Off);
     let target = miniter_domain::Timestamp(us.max(0));
     store.state.playhead.set(target);
     store.dispatch_playback(PlaybackCommand::Seek { timestamp: target });
@@ -134,8 +138,12 @@ fn step_edit(store: &Store, forward: bool) {
         return;
     };
     let playhead = store.state.playhead.get().0;
+    let target_id = store.state.target_track_id.get();
     let mut edges: Vec<i64> = vec![0, timeline.duration_end().0];
     for track in &timeline.tracks {
+        if target_id.is_some_and(|id| id != track.id) {
+            continue;
+        }
         for clip in &track.clips {
             edges.push(clip.timeline_start.0);
             edges.push(clip.timeline_end().0);
@@ -394,7 +402,27 @@ pub fn root_view(store: Rc<Store>) -> View {
                     seek_to(&store_for_shortcuts, us);
                     true
                 }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:play-loop" => {
+                    store_for_shortcuts.toggle_play_loop();
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:play-range-once" => {
+                    store_for_shortcuts.play_range_once();
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:copy-attributes" => {
+                    store_for_shortcuts.copy_attributes();
+                    true
+                }
+                shortcuts::Action::Custom(name) if name.as_ref() == "timeline:paste-attributes" => {
+                    store_for_shortcuts.paste_attributes();
+                    true
+                }
                 shortcuts::Action::Custom(name) if name.as_ref() == "timeline:play-toggle" => {
+                    store_for_shortcuts
+                        .state
+                        .play_range_mode
+                        .set(crate::state::PlayRangeMode::Off);
                     if store_for_shortcuts.state.playback_state.get() == "Playing" {
                         store_for_shortcuts.dispatch_playback(PlaybackCommand::Pause);
                     } else {
@@ -584,6 +612,12 @@ pub fn root_view(store: Rc<Store>) -> View {
             alt: true,
             ..Default::default()
         };
+        let ctrl_alt = repose_core::input::Modifiers {
+            ctrl: true,
+            command: true,
+            alt: true,
+            ..Default::default()
+        };
         let none = repose_core::input::Modifiers::default();
         let custom = |name: &str| shortcuts::Action::Custom(name.into());
         let delete_map = shortcuts::ShortcutMap::new()
@@ -643,6 +677,17 @@ pub fn root_view(store: Rc<Store>) -> View {
             .bind(Key::Character('o'), shift, custom("timeline:source-out"))
             .bind(Key::Character(','), none, custom("timeline:insert-source"))
             .bind(Key::Character('.'), none, custom("timeline:overwrite-source"))
+            .bind(Key::Space, shift, custom("timeline:play-loop"))
+            .bind(Key::Space, ctrl, custom("timeline:play-range-once"))
+            .bind(Key::Space, cmd, custom("timeline:play-range-once"))
+            .bind(Key::Character('c'), ctrl_alt, custom("timeline:copy-attributes"))
+            .bind(Key::Character('C'), ctrl_alt, custom("timeline:copy-attributes"))
+            .bind(Key::Character('c'), cmd_alt, custom("timeline:copy-attributes"))
+            .bind(Key::Character('C'), cmd_alt, custom("timeline:copy-attributes"))
+            .bind(Key::Character('v'), ctrl_alt, custom("timeline:paste-attributes"))
+            .bind(Key::Character('V'), ctrl_alt, custom("timeline:paste-attributes"))
+            .bind(Key::Character('v'), cmd_alt, custom("timeline:paste-attributes"))
+            .bind(Key::Character('V'), cmd_alt, custom("timeline:paste-attributes"))
             .bind(Key::Character(';'), none, custom("timeline:lift-range"))
             .bind(Key::Character('\''), none, custom("timeline:extract-range"))
             .bind(Key::Character('v'), ctrl_shift, custom("timeline:paste-insert"))

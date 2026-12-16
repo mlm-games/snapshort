@@ -397,11 +397,6 @@ mod tests {
         assert_eq!(Rate::from_f64(23.976).reduced(), Rate::new(24_000, 1001));
         assert_eq!(Rate::from_f64(30.0).reduced(), Rate::new(30, 1));
     }
-}
-
-#[cfg(test)]
-mod more_tests {
-    use super::*;
 
     #[test]
     fn fcpxml_round_trip() {

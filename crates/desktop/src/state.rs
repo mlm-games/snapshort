@@ -27,6 +27,26 @@ pub struct ClipboardContent {
     pub clip: Clip,
 }
 
+#[derive(Debug, Clone)]
+pub struct ClipAttributes {
+    pub blend_mode: BlendMode,
+    pub volume: f32,
+    pub opacity: f32,
+    pub speed: f64,
+    pub video_filters: Vec<VideoEffect>,
+    pub audio_filters: Vec<AudioFilter>,
+    pub has_video_filters: bool,
+    pub has_audio_filters: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PlayRangeMode {
+    #[default]
+    Off,
+    Loop,
+    Once,
+}
+
 /// A clip waiting to be placed on an auto-created track. Set when the user
 /// quick-adds or pastes a clip but no unlocked track of the matching kind
 /// exists; flushed on the next `TimelineUpdated` once the track appears.
@@ -54,6 +74,8 @@ pub struct AppState {
     pub redo_label: repose_core::signal::Signal<Option<String>>,
     pub playback_state: repose_core::signal::Signal<String>,
     pub shuttle_rate: repose_core::signal::Signal<i32>,
+    pub play_range_mode: repose_core::signal::Signal<PlayRangeMode>,
+    pub play_range_wrapped_at: std::rc::Rc<std::cell::RefCell<Option<web_time::Instant>>>,
     pub shuttle_last: std::rc::Rc<std::cell::RefCell<Option<web_time::Instant>>>,
     pub last_error: repose_core::signal::Signal<Option<String>>,
     pub selected_asset_id: repose_core::signal::Signal<Option<AssetId>>,
@@ -247,6 +269,7 @@ pub struct Store {
     pub state: AppState,
     cmd_tx: Sender<BackendCommand>,
     clipboard: Rc<RefCell<Option<ClipboardContent>>>,
+    attributes_clipboard: Rc<RefCell<Option<ClipAttributes>>>,
     pub dock_state: Rc<RefCell<DockState>>,
     pub dock_bucket: Rc<std::cell::Cell<u8>>,
     /// The control channel's UI half: drained by the view pump.
@@ -269,6 +292,7 @@ impl Clone for Store {
             state: self.state.clone(),
             cmd_tx: self.cmd_tx.clone(),
             clipboard: self.clipboard.clone(),
+            attributes_clipboard: self.attributes_clipboard.clone(),
             dock_state: self.dock_state.clone(),
             dock_bucket: self.dock_bucket.clone(),
             ui: self.ui.clone(),
@@ -302,6 +326,8 @@ impl Store {
                 redo_label: signal(None),
                 playback_state: signal("Stopped".to_string()),
                 shuttle_rate: signal(0),
+                play_range_mode: signal(PlayRangeMode::Off),
+                play_range_wrapped_at: Rc::new(RefCell::new(None)),
                 shuttle_last: Rc::new(RefCell::new(None)),
                 last_error: signal(None),
                 selected_asset_id: signal(None),
@@ -390,6 +416,7 @@ impl Store {
             },
             cmd_tx,
             clipboard: Rc::new(RefCell::new(None)),
+            attributes_clipboard: Rc::new(RefCell::new(None)),
             dock_state: Rc::new(RefCell::new(dock_state)),
             dock_bucket: Rc::new(std::cell::Cell::new(255)),
             ui: UiChannel::new(),
@@ -1506,7 +1533,254 @@ impl Store {
             .set(format!("Volume {db:+.0} dB"));
     }
 
+    pub fn has_attributes(&self) -> bool {
+        self.attributes_clipboard.borrow().is_some()
+    }
+
+    pub fn copy_attributes(&self) {
+        let Some((clip_id, timeline)) = self.selected_clip_and_timeline() else {
+            self.state.status_msg.set("No clip selected".into());
+            return;
+        };
+        let Some(clip) = timeline.tracks.iter().find_map(|t| t.clip_by_id(clip_id)) else {
+            return;
+        };
+        let (video_filters, audio_filters, has_video, has_audio) = match &clip.kind {
+            ClipKind::Video(v) => (v.filters.clone(), v.audio_filters.clone(), true, true),
+            ClipKind::Audio(a) => (Vec::new(), a.filters.clone(), false, true),
+            ClipKind::Adjustment(adj) => (adj.filters.clone(), Vec::new(), true, false),
+            _ => (Vec::new(), Vec::new(), false, false),
+        };
+        *self.attributes_clipboard.borrow_mut() = Some(ClipAttributes {
+            blend_mode: clip.blend_mode,
+            volume: clip.volume,
+            opacity: clip.opacity,
+            speed: clip.speed,
+            video_filters,
+            audio_filters,
+            has_video_filters: has_video,
+            has_audio_filters: has_audio,
+        });
+        self.state.status_msg.set("Attributes copied".into());
+    }
+
+    pub fn paste_attributes(&self) {
+        let Some(snap) = self.attributes_clipboard.borrow().clone() else {
+            self.state.status_msg.set("No attributes copied".into());
+            return;
+        };
+        let Some((clip_id, timeline)) = self.selected_clip_and_timeline() else {
+            self.state.status_msg.set("No clip selected".into());
+            return;
+        };
+        let Some(clip) = timeline.tracks.iter().find_map(|t| t.clip_by_id(clip_id)) else {
+            return;
+        };
+        let mut cmds: Vec<EditCommand> = vec![
+            EditCommand::SetClipBlendMode {
+                clip_id,
+                blend_mode: snap.blend_mode,
+            },
+            EditCommand::SetClipVolume {
+                clip_id,
+                volume: snap.volume,
+            },
+            EditCommand::SetClipOpacity {
+                clip_id,
+                opacity: snap.opacity,
+            },
+        ];
+        let mut speed_note = "";
+        if matches!(clip.kind, ClipKind::Video(_) | ClipKind::Audio(_))
+            && (snap.speed - clip.speed).abs() > f64::EPSILON
+        {
+            let src_len = clip.source_end.as_micros() - clip.source_start.as_micros();
+            let new_dur =
+                miniter_domain::time::unscale_us_round(src_len, snap.speed.max(0.01)).max(1);
+            let new_end = clip.timeline_start.0 + new_dur;
+            let overlaps = timeline
+                .tracks
+                .iter()
+                .find(|t| t.clip_by_id(clip_id).is_some())
+                .map(|t| {
+                    t.clips.iter().any(|other| {
+                        other.id != clip_id
+                            && new_end > other.timeline_start.0
+                            && clip.timeline_start.0 < other.timeline_end().0
+                    })
+                })
+                .unwrap_or(false);
+            if overlaps {
+                speed_note = " (speed skipped: no room)";
+            } else {
+                cmds.push(EditCommand::SetClipSpeed {
+                    clip_id,
+                    speed: snap.speed,
+                });
+            }
+        }
+        match &clip.kind {
+            ClipKind::Video(v) => {
+                if snap.has_video_filters {
+                    for index in (0..v.filters.len()).rev() {
+                        cmds.push(EditCommand::RemoveVideoFilter { clip_id, index });
+                    }
+                    for (i, filter) in snap.video_filters.iter().enumerate() {
+                        cmds.push(EditCommand::AddVideoFilter {
+                            clip_id,
+                            filter: filter.clone(),
+                            index: Some(i),
+                        });
+                    }
+                }
+                if snap.has_audio_filters {
+                    for index in (0..v.audio_filters.len()).rev() {
+                        cmds.push(EditCommand::RemoveAudioFilter { clip_id, index });
+                    }
+                    for (i, filter) in snap.audio_filters.iter().enumerate() {
+                        cmds.push(EditCommand::AddAudioFilter {
+                            clip_id,
+                            filter: filter.clone(),
+                            index: Some(i),
+                        });
+                    }
+                }
+            }
+            ClipKind::Audio(a) => {
+                if snap.has_audio_filters {
+                    for index in (0..a.filters.len()).rev() {
+                        cmds.push(EditCommand::RemoveAudioFilter { clip_id, index });
+                    }
+                    for (i, filter) in snap.audio_filters.iter().enumerate() {
+                        cmds.push(EditCommand::AddAudioFilter {
+                            clip_id,
+                            filter: filter.clone(),
+                            index: Some(i),
+                        });
+                    }
+                }
+            }
+            ClipKind::Adjustment(adj) => {
+                if snap.has_video_filters {
+                    for index in (0..adj.filters.len()).rev() {
+                        cmds.push(EditCommand::RemoveVideoFilter { clip_id, index });
+                    }
+                    for (i, filter) in snap.video_filters.iter().enumerate() {
+                        cmds.push(EditCommand::AddVideoFilter {
+                            clip_id,
+                            filter: filter.clone(),
+                            index: Some(i),
+                        });
+                    }
+                }
+            }
+            _ => {}
+        }
+        crate::views::timeline::geometry::dispatch_batch(self, "Paste Attributes", cmds);
+        self.state
+            .status_msg
+            .set(format!("Attributes pasted{speed_note}"));
+    }
+
+    fn play_range(&self) -> Option<(i64, i64)> {
+        let in_us = self.state.export_in_us.get()?;
+        let out_us = self.state.export_out_us.get()?;
+        (out_us > in_us).then_some((in_us, out_us))
+    }
+
+    fn seek_quiet(&self, us: i64) {
+        let target = Timestamp(us.max(0));
+        self.state.playhead.set(target);
+        self.dispatch_playback(PlaybackCommand::Seek { timestamp: target });
+    }
+
+    pub fn toggle_play_loop(&self) {
+        if self.state.play_range_mode.get() == PlayRangeMode::Loop {
+            self.state.play_range_mode.set(PlayRangeMode::Off);
+            self.state.status_msg.set("Range loop off".into());
+            return;
+        }
+        let Some((in_us, out_us)) = self.play_range() else {
+            self.state
+                .status_msg
+                .set("Mark In and Out first (I/O)".into());
+            return;
+        };
+        if self.state.axis_burst.get() {
+            self.axis_leave();
+        }
+        self.state.play_range_mode.set(PlayRangeMode::Loop);
+        self.state.shuttle_rate.set(0);
+        *self.state.play_range_wrapped_at.borrow_mut() = None;
+        let playhead = self.state.playhead.get().0;
+        if playhead < in_us || playhead >= out_us {
+            self.seek_quiet(in_us);
+        }
+        if self.state.playback_state.get() != "Playing" {
+            self.dispatch_playback(PlaybackCommand::Play);
+        }
+        self.state.status_msg.set("Playing range loop".into());
+    }
+
+    pub fn play_range_once(&self) {
+        let Some((in_us, _)) = self.play_range() else {
+            self.state
+                .status_msg
+                .set("Mark In and Out first (I/O)".into());
+            return;
+        };
+        if self.state.axis_burst.get() {
+            self.axis_leave();
+        }
+        self.state.play_range_mode.set(PlayRangeMode::Once);
+        self.state.shuttle_rate.set(0);
+        *self.state.play_range_wrapped_at.borrow_mut() = None;
+        self.seek_quiet(in_us);
+        self.dispatch_playback(PlaybackCommand::Play);
+        self.state.status_msg.set("Playing to Out".into());
+    }
+
+    pub fn play_range_watchdog(&self) {
+        let mode = self.state.play_range_mode.get();
+        if mode == PlayRangeMode::Off {
+            return;
+        }
+        if self.state.shuttle_rate.get() != 0 {
+            self.state.play_range_mode.set(PlayRangeMode::Off);
+            return;
+        }
+        let Some((in_us, out_us)) = self.play_range() else {
+            self.state.play_range_mode.set(PlayRangeMode::Off);
+            return;
+        };
+        if self.state.playhead.get().0 < out_us {
+            return;
+        }
+        match mode {
+            PlayRangeMode::Loop => {
+                let mut wrapped = self.state.play_range_wrapped_at.borrow_mut();
+                if let Some(at) = *wrapped
+                    && at.elapsed() < std::time::Duration::from_millis(500)
+                {
+                    return;
+                }
+                *wrapped = Some(web_time::Instant::now());
+                drop(wrapped);
+                self.seek_quiet(in_us);
+            }
+            PlayRangeMode::Once => {
+                self.state.play_range_mode.set(PlayRangeMode::Off);
+                if self.state.playback_state.get() == "Playing" {
+                    self.dispatch_playback(PlaybackCommand::Pause);
+                }
+                self.state.status_msg.set("Reached Out point".into());
+            }
+            PlayRangeMode::Off => {}
+        }
+    }
+
     pub fn shuttle_step(&self, direction: i32) {
+        self.state.play_range_mode.set(PlayRangeMode::Off);
         let cur = self.state.shuttle_rate.get();
         let next = if cur == 0 || cur.signum() != direction.signum() {
             direction
@@ -1526,6 +1800,7 @@ impl Store {
     }
 
     pub fn shuttle_stop(&self) {
+        self.state.play_range_mode.set(PlayRangeMode::Off);
         if self.state.shuttle_rate.get() != 0 {
             self.state.shuttle_rate.set(0);
             *self.state.shuttle_last.borrow_mut() = None;
@@ -1980,12 +2255,18 @@ impl Store {
                 self.state.status_msg.set("Playing".into());
             }
             AppEvent::PlaybackPaused => {
+                if self.state.play_range_mode.get() == PlayRangeMode::Once {
+                    self.state.play_range_mode.set(PlayRangeMode::Off);
+                }
                 self.state.playback_state.set("Paused".into());
                 self.state.status_msg.set("Paused".into());
                 let (l, r) = self.state.meters.get();
                 self.state.meters.set((l * 0.3, r * 0.3));
             }
             AppEvent::PlaybackStopped => {
+                if self.state.play_range_mode.get() == PlayRangeMode::Once {
+                    self.state.play_range_mode.set(PlayRangeMode::Off);
+                }
                 self.state.playback_state.set("Stopped".into());
                 self.state.status_msg.set("Stopped".into());
                 let (l, r) = self.state.meters.get();

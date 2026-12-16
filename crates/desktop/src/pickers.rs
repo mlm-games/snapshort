@@ -221,13 +221,24 @@ pub fn pick_save_project(suggested_name: &str) -> Picker<PlatformFile> {
 /// Choose an export destination (desktop paths / Android app storage).
 /// Web video export is unavailable; the export button short-circuits there.
 pub fn pick_export_path() -> Picker<PlatformFile> {
+    pick_export_path_named("export.mp4", "mp4", "Export Video")
+}
+
+pub fn pick_export_path_named(
+    suggested_name: &str,
+    extension: &str,
+    title: &str,
+) -> Picker<PlatformFile> {
+    let suggested_name = suggested_name.to_string();
+    let extension = extension.to_string();
+    let title = title.to_string();
     Picker::new(move || async move {
         let result = RlobKit::open_file_saver(SaveFileOptions {
-            suggested_name: Some("export.mp4".to_string()),
-            extension: Some("mp4".to_string()),
-            title: Some("Export Video".to_string()),
+            suggested_name: Some(suggested_name),
+            extension: Some(extension.clone()),
+            title: Some(title),
             initial_directory: None,
-            file_type: Some(custom_type(&["mp4"])),
+            file_type: Some(custom_type(&[&extension])),
             ..Default::default()
         })
         .await
