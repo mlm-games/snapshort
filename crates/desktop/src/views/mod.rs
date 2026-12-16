@@ -67,6 +67,7 @@ fn snapshort_theme() -> Theme {
         scrim: Color::from_hex("#000000"),
         shadow: Color::from_hex("#000000"),
         focus: Color::from_hex("#CDB4FF"),
+        ..Default::default()
     };
 
     let mut theme = Theme::default().with_colors(colors);

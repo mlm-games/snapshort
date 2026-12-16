@@ -21,7 +21,7 @@ pub fn PanelSurface(content: View) -> View {
         SurfaceConfig {
             modifier: Modifier::new().fill_max_size(),
             color: theme().surface_container_low,
-            content_color: theme().on_surface,
+            content_color: Some(theme().on_surface),
             shape_radius: Dp(12.0),
             border: Some((Dp(1.0), theme().outline_variant.with_alpha(140))),
             ..Default::default()
