@@ -27,7 +27,7 @@ use miniter_domain::{
 };
 
 use crate::fcpxml::xml_escape;
-use crate::xml::Element;
+use crate::xml::{Element, parse_xml};
 use crate::{InterchangeError, Rate};
 
 const MAX_DEPTH: usize = 64;
@@ -290,7 +290,6 @@ impl XmlWriter {
     }
 }
 
-#[derive(Clone, Debug, Default)]
 fn child<'a>(node: &'a Element, name: &str) -> Option<&'a Element> {
     node.children.iter().find(|c| c.name == name)
 }
@@ -875,7 +874,7 @@ struct Reader {
 }
 
 pub fn import(text: &str) -> Result<Timeline, InterchangeError> {
-    let root = parse_xml(text)?;
+    let root = parse_xml(text).map_err(InterchangeError::Other)?;
     if root.name != "xmeml" {
         return Err(InterchangeError::Other(format!(
             "root element is <{}>, expected <xmeml>",

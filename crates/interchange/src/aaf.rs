@@ -74,7 +74,7 @@ pub fn import_aaf(bytes: &[u8]) -> Result<Timeline, InterchangeError> {
             "the AAF holds no EditProtocol stream".into(),
         ));
     };
-    let text = String::from_utf8_lossy(stream);
+    let text = String::from_utf8_lossy(&stream);
     import_aaf_xml(&text)
 }
 
@@ -492,6 +492,7 @@ fn transition_name(kind: TransitionKind) -> &'static str {
         | TransitionKind::WipeFromTop
         | TransitionKind::WipeFromBottom => "wipe",
         TransitionKind::ZoomIn | TransitionKind::ZoomOut => "dissolve",
+        _ => "dissolve",
     }
 }
 
@@ -643,7 +644,7 @@ fn write_compound(streams: &[(String, [u8; 16], Vec<u8>)]) -> Vec<u8> {
         e[104..112].copy_from_slice(&(size as u64).to_le_bytes());
         dir_bytes.extend_from_slice(&e);
     };
-    push_entry(&mut dir_bytes, "Root Entry", 5, mini_start, mini_data.len() as u32 * SECTOR, 1);
+    push_entry(&mut dir_bytes, "Root Entry", 5, mini_start, (mini_data.len() as u32) * (SECTOR as u32), 1);
     for (i, (name, _, _)) in streams.iter().enumerate() {
         let (start, _, size) = stream_sectors[i];
         let sibling = if i + 1 < streams.len() { (i + 2) as u32 } else { 0xFFFF_FFFF };

@@ -256,7 +256,7 @@ fn max_duration_ms(_timeline: &Timeline) -> i64 {
 }
 
 pub fn import_fcpxml(text: &str) -> Result<Timeline, crate::InterchangeError> {
-    fcpxml_import::import(text)
+    crate::fcpxml_import::import(text)
 }
 
 pub fn xml_escape(text: &str) -> String {

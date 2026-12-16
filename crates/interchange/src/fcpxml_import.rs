@@ -288,6 +288,7 @@ pub fn import(text: &str) -> Result<Timeline, InterchangeError> {
                 let mut clip = base_clip(offset_us, dur_us, 0, dur_us, dur_us);
                 clip.kind = ClipKind::Subtitle(SubtitleClip {
                     source_path: el.attr("name").unwrap_or_default().to_string(),
+                    font_path: None,
                 });
                 timeline.tracks[idx].clips.push(clip);
             }
