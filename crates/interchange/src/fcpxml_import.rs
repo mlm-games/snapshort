@@ -105,8 +105,8 @@ pub fn import(text: &str) -> Result<Timeline, InterchangeError> {
         }
         let idx = timeline.tracks.len();
         timeline.add_track(Track::new(kind, name));
-        track_index.insert(key, idx);
         lane_tracks.insert(lane_key(&key), idx);
+        track_index.insert(key, idx);
         if kind == TrackKind::Video {
             *next_video += 1;
         } else if kind == TrackKind::Audio {
