@@ -4,8 +4,9 @@
 //!
 //! Everything the timeline lays out or computes is in **logical points**
 //! (Dp): [`TimelineScale`], [`TRACK_HEADER_WIDTH`], scroll-adjusted content
-//! offsets, `panel_origin` (repose reports it in Dp), and the control
-//! channel's `ui.click`/`ui.elements` coordinates.
+//! offsets, `panel_origin` (repose reports it in physical px; the timeline
+//! converts it to Dp once when storing), and the control channel's
+//! `ui.click`/`ui.elements` coordinates.
 //!
 //! Two inputs arrive in **physical pixels** and are converted exactly once,
 //! here: repose pointer/drag positions ([`window_px_to_us`]) and the

@@ -128,8 +128,8 @@ pub fn timeline_panel(store: Rc<Store>) -> View {
         .height(Dp(1.0))
         .on_globally_positioned(move |rect| {
             *store_for_origin.state.panel_origin.borrow_mut() = Some(Vec2 {
-                x: rect.x,
-                y: rect.y,
+                x: px_to_points(rect.x),
+                y: px_to_points(rect.y),
             });
         }));
 
@@ -214,7 +214,7 @@ pub fn timeline_panel(store: Rc<Store>) -> View {
             .fill_max_size()
             .flex_grow(1.0)
             .on_globally_positioned(move |rect| {
-                *store_for_vp.state.timeline_viewport_dp.borrow_mut() = rect.w;
+                *store_for_vp.state.timeline_viewport_dp.borrow_mut() = px_to_points(rect.w);
             }),
     )
     .child((

@@ -1,11 +1,2 @@
-[build]
-# Use mold linker on Linux for faster linking
-# rustflags = ["-C", "link-arg=-fuse-ld=mold"]
-
-# [target.x86_64-unknown-linux-gnu]
-# rustflags = ["-C", "link-arg=-fuse-ld=lld"]
-
-[alias]
-r = "run -p snapshort-desktop"
-t = "test --workspace"
-c = "check --workspace"
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "link-arg=-zstack-size=16777216"]

@@ -232,7 +232,7 @@ pub fn clip_view(
             CursorIcon::Grab
         })
         .on_globally_positioned(move |rect| {
-            *clip_rect_for_pos.borrow_mut() = Some(rect.x);
+            *clip_rect_for_pos.borrow_mut() = Some(px_to_points(rect.x));
         })
         .on_drag_start(move |event: DragStart| -> Option<DragPayload> {
             if locked {
