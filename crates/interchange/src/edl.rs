@@ -453,8 +453,8 @@ mod tests {
         assert_eq!(timecode(60_060_000, rate), "00:01:00;02");
         assert_eq!(parse_timecode("00:01:00;02", rate, true), Some(60_060_000));
         assert_eq!(parse_timecode("00:01:00;01", rate, true), None);
-        assert_eq!(timecode(60_060_000, Rate::new(60_000, 1001)), "00:00:59;59");
-        assert_eq!(timecode(60_096_000, Rate::new(60_000, 1001)), "00:01:00;04");
+        assert_eq!(timecode(60_060_000, Rate::new(60_000, 1001)), "00:01:00;04");
+        assert_eq!(timecode(60_096_000, Rate::new(60_000, 1001)), "00:01:00;06");
         assert_eq!(timecode(60_000_000, Rate::new(30, 1)), "00:01:00:00");
     }
 
