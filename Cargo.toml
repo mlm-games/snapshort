@@ -111,11 +111,11 @@ snapshort-infra-media = { path = "crates/infra-media", version = "0.1.2" }
 snapshort-infra-ai = { path = "crates/infra-ai", version = "0.1.2" }
 snapshort-audio-dsp = { path = "crates/audio-dsp", version = "0.1.2" }
 
-miniter-domain = { git = "https://github.com/mlm-games/Miniter", rev = "6b914585a9eaa0ff1632c97494e0d878a2980dce" }
-miniter-usecases = { git = "https://github.com/mlm-games/Miniter", rev = "6b914585a9eaa0ff1632c97494e0d878a2980dce" }
-miniter-render-plan = { git = "https://github.com/mlm-games/Miniter", rev = "6b914585a9eaa0ff1632c97494e0d878a2980dce" }
-miniter-media-native = { git = "https://github.com/mlm-games/Miniter", rev = "6b914585a9eaa0ff1632c97494e0d878a2980dce", default-features = false, features = ["videoson", "av1"] }
-miniter-audio = { git = "https://github.com/mlm-games/Miniter", rev = "6b914585a9eaa0ff1632c97494e0d878a2980dce", default-features = false }
+miniter-domain = { git = "https://github.com/mlm-games/Miniter", rev = "571e4824313cebad01bd468b44deefd510c5a5ce" }
+miniter-usecases = { git = "https://github.com/mlm-games/Miniter", rev = "571e4824313cebad01bd468b44deefd510c5a5ce" }
+miniter-render-plan = { git = "https://github.com/mlm-games/Miniter", rev = "571e4824313cebad01bd468b44deefd510c5a5ce" }
+miniter-media-native = { git = "https://github.com/mlm-games/Miniter", rev = "571e4824313cebad01bd468b44deefd510c5a5ce", default-features = false, features = ["videoson", "av1"] }
+miniter-audio = { git = "https://github.com/mlm-games/Miniter", rev = "571e4824313cebad01bd468b44deefd510c5a5ce", default-features = false }
 web-time = "1"
 
 [patch.crates-io]

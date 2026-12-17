@@ -3808,7 +3808,7 @@ checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
 [[package]]
 name = "miniter-audio"
 version = "0.1.35"
-source = "git+https://github.com/mlm-games/Miniter?rev=6b914585a9eaa0ff1632c97494e0d878a2980dce#6b914585a9eaa0ff1632c97494e0d878a2980dce"
+source = "git+https://github.com/mlm-games/Miniter?rev=571e4824313cebad01bd468b44deefd510c5a5ce#571e4824313cebad01bd468b44deefd510c5a5ce"
 dependencies = [
  "cpal",
  "log",
@@ -3827,7 +3827,7 @@ dependencies = [
 [[package]]
 name = "miniter-domain"
 version = "0.1.35"
-source = "git+https://github.com/mlm-games/Miniter?rev=6b914585a9eaa0ff1632c97494e0d878a2980dce#6b914585a9eaa0ff1632c97494e0d878a2980dce"
+source = "git+https://github.com/mlm-games/Miniter?rev=571e4824313cebad01bd468b44deefd510c5a5ce#571e4824313cebad01bd468b44deefd510c5a5ce"
 dependencies = [
  "serde",
  "serde_json",
@@ -3839,7 +3839,7 @@ dependencies = [
 [[package]]
 name = "miniter-media-native"
 version = "0.1.35"
-source = "git+https://github.com/mlm-games/Miniter?rev=6b914585a9eaa0ff1632c97494e0d878a2980dce#6b914585a9eaa0ff1632c97494e0d878a2980dce"
+source = "git+https://github.com/mlm-games/Miniter?rev=571e4824313cebad01bd468b44deefd510c5a5ce#571e4824313cebad01bd468b44deefd510c5a5ce"
 dependencies = [
  "av-ivf",
  "bytemuck",
@@ -3881,7 +3881,7 @@ dependencies = [
 [[package]]
 name = "miniter-render-plan"
 version = "0.1.35"
-source = "git+https://github.com/mlm-games/Miniter?rev=6b914585a9eaa0ff1632c97494e0d878a2980dce#6b914585a9eaa0ff1632c97494e0d878a2980dce"
+source = "git+https://github.com/mlm-games/Miniter?rev=571e4824313cebad01bd468b44deefd510c5a5ce#571e4824313cebad01bd468b44deefd510c5a5ce"
 dependencies = [
  "log",
  "miniter-domain",
@@ -3892,7 +3892,7 @@ dependencies = [
 [[package]]
 name = "miniter-usecases"
 version = "0.1.35"
-source = "git+https://github.com/mlm-games/Miniter?rev=6b914585a9eaa0ff1632c97494e0d878a2980dce#6b914585a9eaa0ff1632c97494e0d878a2980dce"
+source = "git+https://github.com/mlm-games/Miniter?rev=571e4824313cebad01bd468b44deefd510c5a5ce#571e4824313cebad01bd468b44deefd510c5a5ce"
 dependencies = [
  "log",
  "miniter-domain",
