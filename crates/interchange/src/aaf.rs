@@ -654,7 +654,7 @@ fn write_compound(streams: &[(String, [u8; 16], Vec<u8>)]) -> Vec<u8> {
         header[76 + i * 4..80 + i * 4].copy_from_slice(&ENDOFCHAIN.to_le_bytes());
     }
 
-    let mut body: Vec<u8> = vec![0u8; (dir_start + dir_sectors) as usize * SECTOR];
+    let mut body: Vec<u8> = vec![0u8; (fat_start + fat_count) as usize * SECTOR];
     body[..big_data.len()].copy_from_slice(&big_data);
     if !mini_data.is_empty() {
         let off = mini_start as usize * SECTOR;

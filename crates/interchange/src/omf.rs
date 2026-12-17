@@ -98,27 +98,19 @@ pub fn export_omf(timeline: &Timeline, rate: Rate) -> Vec<u8> {
     out
 }
 
-pub fn import_omf(bytes: &[u8]) -> Result<Timeline, InterchangeError> {
-    if bytes.len() < 24 || &bytes[0..4] != MAGIC {
-        return Err(InterchangeError::Other(
-            "not an OMF 2.0 file (bad OMFI header)".into(),
-        ));
-    }
-    let mut timeline = Timeline::new();
-    let mut current_track: Option<usize> = None;
-    let mut pos = 20usize;
-
-    while pos + 8 <= bytes.len() {
-        let tag = &bytes[pos..pos + 4];
+fn import_chunks(chunks: &[u8], timeline: &mut Timeline, current_track: &mut Option<usize>) {
+    let mut pos = 0usize;
+    while pos + 8 <= chunks.len() {
+        let tag = &chunks[pos..pos + 4];
         let len = u32::from_le_bytes([
-            bytes[pos + 4],
-            bytes[pos + 5],
-            bytes[pos + 6],
-            bytes[pos + 7],
+            chunks[pos + 4],
+            chunks[pos + 5],
+            chunks[pos + 6],
+            chunks[pos + 7],
         ]) as usize;
         let body_start = pos + 8;
-        let body_end = (body_start + len).min(bytes.len());
-        let body = &bytes[body_start..body_end];
+        let body_end = (body_start + len).min(chunks.len());
+        let body = &chunks[body_start..body_end];
         match tag {
             b"TRAC" => {
                 let mut p = 0usize;
@@ -139,10 +131,10 @@ pub fn import_omf(bytes: &[u8]) -> Result<Timeline, InterchangeError> {
                 track.locked = locked;
                 track.muted = muted;
                 timeline.add_track(track);
-                current_track = Some(timeline.tracks.len() - 1);
+                *current_track = Some(timeline.tracks.len() - 1);
             }
             b"CLIP" => {
-                let Some(track_idx) = current_track else {
+                let Some(track_idx) = *current_track else {
                     continue;
                 };
                 let mut p = 0usize;
@@ -199,6 +191,7 @@ pub fn import_omf(bytes: &[u8]) -> Result<Timeline, InterchangeError> {
                 };
                 timeline.tracks[track_idx].clips.push(clip);
             }
+            b"SEQN" => import_chunks(body, timeline, current_track),
             b"END " => break,
             _ => {}
         }
@@ -207,6 +200,17 @@ pub fn import_omf(bytes: &[u8]) -> Result<Timeline, InterchangeError> {
             break;
         }
     }
+}
+
+pub fn import_omf(bytes: &[u8]) -> Result<Timeline, InterchangeError> {
+    if bytes.len() < 24 || &bytes[0..4] != MAGIC {
+        return Err(InterchangeError::Other(
+            "not an OMF 2.0 file (bad OMFI header)".into(),
+        ));
+    }
+    let mut timeline = Timeline::new();
+    let mut current_track: Option<usize> = None;
+    import_chunks(&bytes[20..], &mut timeline, &mut current_track);
 
     for track in timeline.tracks.iter_mut() {
         track.clips.sort_by_key(|c| c.timeline_start.0);
