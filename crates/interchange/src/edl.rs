@@ -266,7 +266,7 @@ fn parse_event_line(line: &str, rate: Rate, drop: bool) -> Option<EventLine> {
                     } else {
                         TransitionKind::CrossFade
                     },
-                    duration: MediaDuration::from_micros(frames_us(frames, rate)),
+                    duration: MediaDuration::from_micros(rate.clock().duration_us(frames)),
                 });
                 idx += 2;
             }
