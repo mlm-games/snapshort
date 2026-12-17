@@ -956,7 +956,7 @@ impl WasmBackend {
                     sample_rate: meta.sample_rate,
                     duration_samples: (duration_us as u64 * meta.sample_rate as u64) / 1_000_000,
                 }],
-                waveform: None,
+                waveform: miniter_audio::waveform::peak_envelope_bytes(&data, Some(&ext), 20).ok(),
             });
         }
         let id = asset.id;
