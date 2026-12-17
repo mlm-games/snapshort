@@ -645,9 +645,13 @@ fn write_compound(streams: &[(String, [u8; 16], Vec<u8>)]) -> Vec<u8> {
     header[64..68].copy_from_slice(&mini_fat_count.to_le_bytes());
     header[68..72].copy_from_slice(&ENDOFCHAIN.to_le_bytes());
     header[72..76].copy_from_slice(&0u32.to_le_bytes());
-    header[76..80].copy_from_slice(&FATSECT.to_le_bytes());
-    for i in 1..109 {
-        header[76 + i * 4..80 + i * 4].copy_from_slice(&ENDOFCHAIN.to_le_bytes());
+    for i in 0..109 {
+        let entry = if (i as u32) < fat_count {
+            fat_start + i as u32
+        } else {
+            ENDOFCHAIN
+        };
+        header[76 + i * 4..80 + i * 4].copy_from_slice(&entry.to_le_bytes());
     }
 
     let mut body: Vec<u8> = vec![0u8; (fat_start + fat_count) as usize * SECTOR];
