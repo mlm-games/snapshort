@@ -590,11 +590,7 @@ fn write_compound(streams: &[(String, [u8; 16], Vec<u8>)]) -> Vec<u8> {
     let dir_start = big_sectors + mini_sectors;
     let dir_sectors = ((streams.len() as u32 + 1) * 128).div_ceil(SECTOR as u32);
     let mini_fat_start = dir_start + dir_sectors;
-    let mini_fat_count = if mini_data.is_empty() {
-        0
-    } else {
-        mini_sectors
-    };
+    let mini_fat_count = ((mini_data.len() / MINI_SECTOR) as u32).div_ceil(128);
     let fat_start = mini_fat_start + mini_fat_count;
     let fat_count = (((fat_start + 128) / 128).max(1)) as u32;
     let _ = fat_count;
@@ -645,10 +641,10 @@ fn write_compound(streams: &[(String, [u8; 16], Vec<u8>)]) -> Vec<u8> {
     header[48..52].copy_from_slice(&dir_start.to_le_bytes());
     header[52..56].copy_from_slice(&0u32.to_le_bytes());
     header[56..60].copy_from_slice(&4096u32.to_le_bytes());
-    header[60..64].copy_from_slice(&mini_start.to_le_bytes());
-    header[64..68].copy_from_slice(&mini_sectors.to_le_bytes());
-    header[68..72].copy_from_slice(&mini_fat_start.to_le_bytes());
-    header[72..76].copy_from_slice(&mini_fat_count.to_le_bytes());
+    header[60..64].copy_from_slice(&mini_fat_start.to_le_bytes());
+    header[64..68].copy_from_slice(&mini_fat_count.to_le_bytes());
+    header[68..72].copy_from_slice(&ENDOFCHAIN.to_le_bytes());
+    header[72..76].copy_from_slice(&0u32.to_le_bytes());
     header[76..80].copy_from_slice(&FATSECT.to_le_bytes());
     for i in 1..109 {
         header[76 + i * 4..80 + i * 4].copy_from_slice(&ENDOFCHAIN.to_le_bytes());
@@ -689,6 +685,9 @@ fn write_compound(streams: &[(String, [u8; 16], Vec<u8>)]) -> Vec<u8> {
         mini_data.len() as u32,
         1,
     );
+    if !streams.is_empty() {
+        dir_bytes[76..80].copy_from_slice(&1u32.to_le_bytes());
+    }
     for (i, (name, _, _)) in streams.iter().enumerate() {
         let (start, _, size) = stream_sectors[i];
         let sibling = if i + 1 < streams.len() {
@@ -754,15 +753,9 @@ impl OleFile {
                 bytes.get(off + 3).copied().unwrap_or(0),
             ])
         };
-        let num_fat = rd32(44);
         let first_dir = rd32(48);
-        let mini_cutoff = rd32(56);
-        let _ = mini_cutoff;
         let first_mini_fat = rd32(60);
         let num_mini_fat = rd32(64);
-        let _ = num_fat;
-        let first_mini = rd32(68);
-        let num_mini_sectors = rd32(72);
 
         let mut fat_secs: Vec<u32> = Vec::new();
         for i in 0..109 {
@@ -771,29 +764,26 @@ impl OleFile {
                 fat_secs.push(v);
             }
         }
-        let mut fat_chain = first_mini_fat;
+        let mut difat = rd32(68);
         let mut guard = 0;
-        while fat_chain != ENDOFCHAIN && fat_chain != FREESECT && guard < 100_000 {
-            fat_secs.push(fat_chain);
-            fat_chain = fat_chain_from(&bytes, &fat_secs, fat_chain, rd32);
-            guard += 1;
-            if guard > 1000 {
-                break;
+        while difat != ENDOFCHAIN && difat != FREESECT && guard < 1000 {
+            let base = sector_offset(difat);
+            for i in 0..127 {
+                let v = rd32(base + i * 4);
+                if v != ENDOFCHAIN && v != FREESECT {
+                    fat_secs.push(v);
+                }
             }
+            difat = rd32(base + 127 * 4);
+            guard += 1;
         }
+
         let mut fat: Vec<u32> = Vec::new();
         for sec in &fat_secs {
             let base = sector_offset(*sec);
             for i in 0..128 {
                 fat.push(rd32(base + i * 4));
             }
-        }
-        while fat_chain != ENDOFCHAIN && fat_chain != FREESECT {
-            let base = sector_offset(fat_chain);
-            for i in 0..128 {
-                fat.push(rd32(base + i * 4));
-            }
-            fat_chain = fat.get(fat_chain as usize).copied().unwrap_or(ENDOFCHAIN);
         }
 
         let mut mini_fat: Vec<u32> = Vec::new();
@@ -810,16 +800,25 @@ impl OleFile {
             }
         }
 
-        Ok(Self {
+        let mut file = Self {
             bytes: bytes.to_vec(),
             fat,
             mini_fat,
             dir_start: first_dir,
-            mini_start: first_mini,
-            mini_count: num_mini_sectors,
+            mini_start: 0,
+            mini_count: 0,
             mini_fat_start: first_mini_fat,
             mini_fat_count: num_mini_fat,
-        })
+        };
+        if let Some(root) = file
+            .directory_entries()
+            .into_iter()
+            .find(|entry| entry.name == "Root Entry")
+        {
+            file.mini_start = root.start;
+            file.mini_count = root.size.div_ceil(MINI_SECTOR) as u32;
+        }
+        Ok(file)
     }
 
     fn stream(&self, name: &str) -> Option<Vec<u8>> {
@@ -922,19 +921,6 @@ struct DirEntry {
 
 fn sector_offset(sec: u32) -> usize {
     SECTOR + sec as usize * SECTOR
-}
-
-fn fat_chain_from<F: Fn(usize) -> u32>(
-    bytes: &[u8],
-    fat_secs: &[u32],
-    mut sec: u32,
-    rd32: F,
-) -> u32 {
-    let _ = bytes;
-    let _ = fat_secs;
-    let _ = sec;
-    let _ = rd32;
-    ENDOFCHAIN
 }
 
 #[cfg(test)]
