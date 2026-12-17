@@ -201,9 +201,7 @@ fn frames_at(at: Timestamp, rate: Rate) -> i64 {
 }
 
 fn frames_at_us(us: i64, rate: Rate) -> i64 {
-    let num = rate.num as i128;
-    let den = rate.den as i128;
-    ((us.max(0) as i128 * num) / (1_000_000 * den)) as i64
+    rate.clock().frame_at(us.max(0))
 }
 
 /// A time value: the frame count over the format's frame duration, so

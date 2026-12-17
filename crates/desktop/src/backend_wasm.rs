@@ -1615,7 +1615,14 @@ impl WasmBackend {
                     if is_preview {
                         let _ = tts_tx.send(TtsMsg::PreviewDone(audio.seconds()));
                     } else {
-                        let wav = encode_wav(&audio);
+                        let wav = match miniter_audio::wav::encode_pcm16_wav(
+                            audio.sample_rate,
+                            1,
+                            &audio.samples,
+                        ) {
+                            Ok(bytes) => bytes,
+                            Err(e) => return fail(e.to_string()),
+                        };
                         let _ = tts_tx.send(TtsMsg::Done {
                             file: file_name,
                             bytes: wav,
@@ -1701,9 +1708,13 @@ impl WasmBackend {
         };
         self.narration_seq += 1;
         let name = format!("narration-{}.wav", self.narration_seq);
-        let duration_us = (audio.seconds() * 1e6) as i64;
+        let duration_us =
+            miniter_audio::mix::frames_to_micros(audio.samples.len(), audio.sample_rate);
         let sample_rate = audio.sample_rate;
-        let wav = encode_wav(&audio);
+        let wav = match miniter_audio::wav::encode_pcm16_wav(sample_rate, 1, &audio.samples) {
+            Ok(bytes) => bytes,
+            Err(e) => return fail(store, e.to_string()),
+        };
         self.ingest_media_bytes(store, name.clone(), wav);
 
         match self.add_audio_clip(
@@ -2082,29 +2093,4 @@ async fn transcribe_downloaded(
         .transcribe(pcm, &opts, &mut progress)
         .map_err(|e| e.to_string())?;
     Ok(transcript.words)
-}
-
-fn encode_wav(audio: &snapshort_tts::Audio) -> Vec<u8> {
-    let mut pcm = Vec::with_capacity(audio.samples.len() * 2);
-    for sample in &audio.samples {
-        let value = (sample.clamp(-1.0, 1.0) * 32_767.0) as i16;
-        pcm.extend_from_slice(&value.to_le_bytes());
-    }
-    let rate = audio.sample_rate;
-    let mut wav = Vec::with_capacity(44 + pcm.len());
-    wav.extend_from_slice(b"RIFF");
-    wav.extend_from_slice(&((36 + pcm.len()) as u32).to_le_bytes());
-    wav.extend_from_slice(b"WAVE");
-    wav.extend_from_slice(b"fmt ");
-    wav.extend_from_slice(&16u32.to_le_bytes());
-    wav.extend_from_slice(&1u16.to_le_bytes());
-    wav.extend_from_slice(&1u16.to_le_bytes());
-    wav.extend_from_slice(&rate.to_le_bytes());
-    wav.extend_from_slice(&(rate * 2).to_le_bytes());
-    wav.extend_from_slice(&2u16.to_le_bytes());
-    wav.extend_from_slice(&16u16.to_le_bytes());
-    wav.extend_from_slice(b"data");
-    wav.extend_from_slice(&(pcm.len() as u32).to_le_bytes());
-    wav.extend_from_slice(&pcm);
-    wav
 }

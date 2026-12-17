@@ -159,36 +159,21 @@ pub const fn available() -> bool {
 }
 
 /// Interleaved samples at any rate/channel count to mono 16 kHz f32, the
-/// recogniser input format. Linear-interpolation resampling: at speech
-/// bandwidths the aliasing cost is inaudible to the model.
+/// recogniser input format.
 pub fn to_mono_16k(samples: &[f32], channels: usize, sample_rate: u32) -> Vec<f32> {
-    let ch = channels.max(1);
-    let frames = samples.len() / ch;
-    if frames == 0 {
+    let channels = channels.max(1);
+    let rate = if sample_rate == 0 {
+        SAMPLE_RATE
+    } else {
+        sample_rate
+    };
+    let complete = samples.len() / channels * channels;
+    if complete == 0 {
         return Vec::new();
     }
-    let mut mono = Vec::with_capacity(frames);
-    for f in 0..frames {
-        let mut sum = 0.0f32;
-        for c in 0..ch {
-            sum += samples[f * ch + c];
-        }
-        mono.push(sum / ch as f32);
-    }
-    if sample_rate == SAMPLE_RATE || sample_rate == 0 {
-        return mono;
-    }
-    let out_len = (frames as f64 * SAMPLE_RATE as f64 / sample_rate as f64) as usize;
-    let mut out = Vec::with_capacity(out_len);
-    for i in 0..out_len {
-        let pos = i as f64 * sample_rate as f64 / SAMPLE_RATE as f64;
-        let j = pos.floor() as usize;
-        let frac = (pos - j as f64) as f32;
-        let a = mono[j.min(frames - 1)];
-        let b = mono[(j + 1).min(frames - 1)];
-        out.push(a + (b - a) * frac);
-    }
-    out
+    miniter_audio::playback::StreamResampler::new(rate, SAMPLE_RATE, 1)
+        .and_then(|converter| converter.process_all(&samples[..complete], channels))
+        .unwrap_or_default()
 }
 
 pub fn downmix(channels: &[Vec<f32>]) -> Vec<f32> {

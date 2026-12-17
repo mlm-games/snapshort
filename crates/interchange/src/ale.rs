@@ -294,9 +294,7 @@ pub fn parse_timecode(stamp: &str, rate: Rate) -> Result<i64, String> {
 }
 
 fn us_of(frames: i64, rate: Rate) -> i64 {
-    let num = rate.num as i128;
-    let den = rate.den as i128;
-    ((frames as i128 * 1_000_000 * den) / num) as i64
+    rate.clock().duration_us(frames)
 }
 
 fn frames_per_second(rate: Rate) -> i64 {
@@ -305,8 +303,7 @@ fn frames_per_second(rate: Rate) -> i64 {
 
 /// Microseconds at `rate` to `HH:MM:SS:FF`.
 pub fn timecode(us: i64, rate: Rate) -> String {
-    let us = us.max(0);
-    let frames = ((us as i128 * rate.num as i128) / (1_000_000 * rate.den as i128)) as i64;
+    let frames = rate.clock().frame_at(us.max(0));
     let fps = frames_per_second(rate);
     let seconds = frames / fps;
     let f = frames % fps;

@@ -34,7 +34,7 @@ repose-material.workspace = true
 # Async & Utils (portable)
 flume.workspace = true
 snapshort-infra-audio.workspace = true
-miniter-audio.workspace = true
+miniter-audio = { workspace = true, features = ["media"] }
 snapshort-infra-media.workspace = true
 snapshort-tts.workspace = true
 tracing.workspace = true

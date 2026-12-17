@@ -59,8 +59,6 @@ pollster = "0.4"
 
 # Media
 symphonia = { version = "0.5", features = ["all"] }
-rubato = "1"
-cpal = "0.17"
 web-sys = { version = "0.3", features = ["Window", "AudioContext", "AudioBuffer", "AudioBufferSourceNode", "AudioDestinationNode", "AudioNode", "Response"] }
 js-sys = "0.3"
 
@@ -113,11 +111,11 @@ snapshort-infra-media = { path = "crates/infra-media", version = "0.1.2" }
 snapshort-infra-ai = { path = "crates/infra-ai", version = "0.1.2" }
 snapshort-audio-dsp = { path = "crates/audio-dsp", version = "0.1.2" }
 
-miniter-domain = "0.1.16"
-miniter-usecases = "0.1.16"
-miniter-render-plan = "0.1.16"
-miniter-media-native = { version = "0.1.16", default-features = false, features = ["videoson", "av1"] }
-miniter-audio = "0.1.16"
+miniter-domain = { git = "https://github.com/mlm-games/Miniter", rev = "6b914585a9eaa0ff1632c97494e0d878a2980dce" }
+miniter-usecases = { git = "https://github.com/mlm-games/Miniter", rev = "6b914585a9eaa0ff1632c97494e0d878a2980dce" }
+miniter-render-plan = { git = "https://github.com/mlm-games/Miniter", rev = "6b914585a9eaa0ff1632c97494e0d878a2980dce" }
+miniter-media-native = { git = "https://github.com/mlm-games/Miniter", rev = "6b914585a9eaa0ff1632c97494e0d878a2980dce", default-features = false, features = ["videoson", "av1"] }
+miniter-audio = { git = "https://github.com/mlm-games/Miniter", rev = "6b914585a9eaa0ff1632c97494e0d878a2980dce", default-features = false }
 web-time = "1"
 
 [patch.crates-io]

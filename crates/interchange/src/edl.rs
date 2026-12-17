@@ -292,8 +292,7 @@ fn parse_event_line(line: &str, rate: Rate, drop: bool) -> Option<EventLine> {
 }
 
 pub fn parse_timecode(stamp: &str, rate: Rate, drop: bool) -> Option<i64> {
-    let sep = if stamp.contains(';') { ';' } else { ':' };
-    let fields: Vec<&str> = stamp.split(sep).collect();
+    let fields: Vec<&str> = stamp.split([':', ';']).collect();
     if fields.len() != 4 {
         return None;
     }
@@ -301,25 +300,20 @@ pub fn parse_timecode(stamp: &str, rate: Rate, drop: bool) -> Option<i64> {
     let m: i64 = fields[1].parse().ok()?;
     let s: i64 = fields[2].parse().ok()?;
     let f: i64 = fields[3].parse().ok()?;
-    let fps = ((rate.num + rate.den / 2) / rate.den).max(1) as i64;
-    let mut frames = ((h * 3600 + m * 60 + s) * fps) + f;
-    if drop && fps >= 29 {
-        let total_minutes = h * 60 + m;
-        frames -= 2 * (total_minutes - total_minutes / 10);
+    let tc = rate.timecode_rate();
+    let base = tc.timecode_base();
+    if h < 0 || !(0..60).contains(&m) || !(0..60).contains(&s) || !(0..base).contains(&f) {
+        return None;
     }
-    Some(frames_us(frames, rate))
-}
-
-fn frames_us(frames: i64, rate: Rate) -> i64 {
-    // frames * den/num seconds
-    let num = rate.num.max(1) as i128;
-    let den = rate.den.max(1) as i128;
-    ((frames as i128 * den * 1_000_000) / num) as i64
+    if drop && tc.supports_drop_frame() && m % 10 != 0 && s == 0 && f < base / 15 {
+        return None;
+    }
+    let frame = snapshort_captions::time::fields_to_frames(h, m, s, f, tc, drop);
+    Some(tc.tick_of(frame))
 }
 
 pub fn is_drop_frame(rate: Rate) -> bool {
-    let fps = rate.as_f64();
-    (fps - 29.97).abs() < 0.1 || (fps - 59.94).abs() < 0.1
+    rate.timecode_rate().supports_drop_frame()
 }
 
 /// `HH:MM:SS:FF` at the sequence rate (drop-frame `;` separator at
@@ -328,26 +322,14 @@ pub fn is_drop_frame(rate: Rate) -> bool {
 /// fast against wall time, exactly as NLEs write it.
 pub fn timecode(us: i64, rate: Rate) -> String {
     let drop = is_drop_frame(rate);
-    let fps = ((rate.num + rate.den / 2) / rate.den).max(1) as i64;
-    let mut frames = frames_at(us, rate);
-    if drop {
-        // Compensate: every minute except every tenth loses 2 (or 4 at 59.94)
-        // frame labels.
-        let per_minute = if fps >= 59 { 4i64 } else { 2i64 };
-        let total_minutes = frames / (fps * 60);
-        frames += per_minute * (total_minutes - total_minutes / 10);
-    }
-    let f = frames % fps;
-    let seconds = frames / fps;
-    let (h, m, s) = (seconds / 3600, (seconds / 60) % 60, seconds % 60);
+    let (_, h, m, s, f) =
+        snapshort_captions::time::frames_to_fields(frames_at(us, rate), rate.timecode_rate(), drop);
     let sep = if drop { ';' } else { ':' };
     format!("{h:02}:{m:02}:{s:02}{sep}{f:02}")
 }
 
 pub fn frames_at(us: i64, rate: Rate) -> i64 {
-    let num = rate.num as i128;
-    let den = rate.den as i128;
-    ((us.max(0) as i128 * num) / (1_000_000 * den)) as i64
+    rate.clock().frame_at(us.max(0))
 }
 
 /// CMX reel names are 8 characters and uppercase.
@@ -467,8 +449,13 @@ mod tests {
     fn drop_frame_timecode_skips_labels() {
         let rate = Rate::new(30000, 1001);
         assert!(is_drop_frame(rate));
-        assert_eq!(timecode(60_000_000, rate), "00:01:00;02");
-        assert_eq!(parse_timecode("00:01:00;02", rate, true), Some(60_060_060));
+        assert_eq!(timecode(60_059_999, rate), "00:00:59;29");
+        assert_eq!(timecode(60_060_000, rate), "00:01:00;02");
+        assert_eq!(parse_timecode("00:01:00;02", rate, true), Some(60_060_000));
+        assert_eq!(parse_timecode("00:01:00;01", rate, true), None);
+        assert_eq!(timecode(60_060_000, Rate::new(60_000, 1001)), "00:00:59;59");
+        assert_eq!(timecode(60_096_000, Rate::new(60_000, 1001)), "00:01:00;04");
+        assert_eq!(timecode(60_000_000, Rate::new(30, 1)), "00:01:00:00");
     }
 
     #[test]

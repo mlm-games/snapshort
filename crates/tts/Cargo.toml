@@ -8,9 +8,10 @@ license = "MIT OR Apache-2.0"
 
 [features]
 default = []
-kokoro = ["dep:candle-core", "dep:candle-nn", "dep:snapshort-tts-text"]
+kokoro = ["dep:candle-core", "dep:candle-nn", "dep:snapshort-tts-text", "dep:snapshort-audio-dsp"]
 
 [dependencies]
+snapshort-audio-dsp = { workspace = true, optional = true }
 serde.workspace = true
 thiserror.workspace = true
 candle-core = { version = "0.9", default-features = false, optional = true }

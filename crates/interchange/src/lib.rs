@@ -43,6 +43,14 @@ pub struct Rate {
 }
 
 impl Rate {
+    fn clock(self) -> miniter_domain::time::FrameRate {
+        miniter_domain::time::FrameRate::new(self.num.into(), self.den.into())
+    }
+
+    fn timecode_rate(self) -> snapshort_captions::time::FrameRate {
+        snapshort_captions::time::FrameRate::new(self.num.into(), self.den.into()).sane()
+    }
+
     pub fn new(num: u32, den: u32) -> Self {
         Self {
             num: num.max(1),

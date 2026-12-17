@@ -44,18 +44,11 @@ const BLEND_XML: &[(&str, BlendMode)] = &[
 ];
 
 fn frames_round(rate: Rate, micros: i64) -> i64 {
-    let micros = micros.max(0) as i128;
-    let num = rate.num as i128;
-    let den = rate.den as i128;
-    ((micros * num * 2 + 1_000_000 * den) / (2 * 1_000_000 * den))
-        .clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64
+    rate.clock().nearest_frame(micros.max(0))
 }
 
 fn micros_of_frames(frames: i64, rate: Rate) -> i64 {
-    let frames = frames as i128;
-    let num = rate.num as i128;
-    let den = rate.den as i128;
-    ((frames * 1_000_000 * den) / num).clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64
+    rate.clock().duration_us(frames)
 }
 
 fn timebase(rate: Rate) -> (i64, bool) {

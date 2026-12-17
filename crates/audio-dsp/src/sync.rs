@@ -143,7 +143,7 @@ fn normalise(x: &mut [f32]) {
 /// `r[L mod n] = Σ a[i + L]·b[i]` with whitened spectra. Only bins whose frequency (cycles per
 /// sample) lies in `band` contribute.
 fn gcc(a: &[f32], b: &[f32], n: usize, beta: f32, band: (f32, f32)) -> Vec<f32> {
-    let fft = Fft::new(n);
+    let mut fft = Fft::new(n);
     let mut re = vec![0.0f32; n];
     let mut im = vec![0.0f32; n];
     re[..a.len()].copy_from_slice(a);

@@ -16,6 +16,8 @@ download = ["dep:ureq", "dep:rustls", "dep:rustls-rustcrypto", "dep:sha2"]
 parallel = ["dep:rayon"]
 
 [dependencies]
+miniter-audio = { workspace = true, features = ["resample"] }
+snapshort-audio-dsp.workspace = true
 snapshort-edit = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

@@ -29,7 +29,7 @@
 //!
 //! Positions are in samples of the analysed signal (`i64`).
 
-use crate::fft::Fft;
+use crate::fft::Spectral;
 
 /// Beats of context on each side of a joint that the similarity looks at.
 pub const CONTEXT: usize = 4;
@@ -170,38 +170,14 @@ impl std::error::Error for RemixError {}
 
 // ------------------------------------------------------------------------------------- analysis
 
-fn hann(n: usize) -> Vec<f32> {
-    (0..n)
-        .map(|i| 0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / n as f64).cos() as f32)
-        .collect()
-}
-
-/// Magnitude spectra of `x` with frame `n` and `hop` (frames start at `t·hop`).
 fn stft_mag(x: &[f32], n: usize, hop: usize) -> Vec<Vec<f32>> {
-    let fft = Fft::new(n);
-    let w = hann(n);
-    let frames = if x.len() >= n {
-        (x.len() - n) / hop + 1
-    } else {
-        1
-    };
-    let mut re = vec![0f32; n];
-    let mut im = vec![0f32; n];
-    let mut out = Vec::with_capacity(frames);
-    for t in 0..frames {
-        let s = t * hop;
-        for i in 0..n {
-            re[i] = x.get(s + i).copied().unwrap_or(0.0) * w[i];
-            im[i] = 0.0;
-        }
-        fft.forward(&mut re, &mut im);
-        out.push(
-            (0..n / 2 + 1)
-                .map(|k| (re[k] * re[k] + im[k] * im[k]).sqrt())
-                .collect(),
-        );
-    }
-    out
+    let mut spec = Spectral::new(n, false);
+    (0..=x.len().saturating_sub(n) / hop)
+        .map(|t| {
+            spec.analyse(&x[t * hop..]);
+            (0..=n / 2).map(|k| spec.re[k].hypot(spec.im[k])).collect()
+        })
+        .collect()
 }
 
 /// STFT frame for the onset envelope: the power of two nearest to 46 ms (1024 at 22.05 kHz, 2048

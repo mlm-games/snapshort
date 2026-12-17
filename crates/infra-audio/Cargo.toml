@@ -9,17 +9,9 @@ snapshort-audio-dsp.workspace = true
 snapshort-infra-render.workspace = true
 snapshort-edit.workspace = true
 snapshort-usecases.workspace = true
-miniter-audio.workspace = true
+miniter-audio = { workspace = true, features = ["media", "output"] }
 miniter-domain.workspace = true
 serde_json.workspace = true
-
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-cpal.workspace = true
-
-[target.'cfg(target_arch = "wasm32")'.dependencies]
-web-sys.workspace = true
-js-sys.workspace = true
-wasm-bindgen.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

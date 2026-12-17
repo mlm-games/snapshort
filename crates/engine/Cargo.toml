@@ -4,7 +4,9 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+snapshort-audio-dsp.workspace = true
 miniter-domain.workspace = true
+miniter-audio = { workspace = true, features = ["media"] }
 miniter-usecases.workspace = true
 miniter-media-native.workspace = true
 snapshort-usecases.workspace = true

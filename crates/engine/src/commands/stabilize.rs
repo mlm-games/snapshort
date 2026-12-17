@@ -178,82 +178,22 @@ fn to_gray(rgba: &[u8], w: usize, h: usize) -> Vec<f32> {
     out
 }
 
-type C = (f64, f64);
-const TAU: f64 = std::f64::consts::TAU;
-
-fn fft(buf: &mut [C], invert: bool) {
-    let n = buf.len();
-    assert!(n.is_power_of_two());
-    let mut j = 0usize;
-    for i in 1..n {
-        let mut bit = n >> 1;
-        while j & bit != 0 {
-            j ^= bit;
-            bit >>= 1;
-        }
-        j ^= bit;
-        if i < j {
-            buf.swap(i, j);
-        }
-    }
-    let mut len = 2;
-    while len <= n {
-        let ang = TAU / len as f64 * if invert { 1.0 } else { -1.0 };
-        let (wr, wi) = (ang.cos(), ang.sin());
-        for i in (0..n).step_by(len) {
-            let (mut cwr, mut cwi) = (1.0f64, 0.0f64);
-            for k in 0..len / 2 {
-                let (ur, ui) = buf[i + k];
-                let (vr, vi) = buf[i + k + len / 2];
-                let (tr, ti) = (vr * cwr - vi * cwi, vr * cwi + vi * cwr);
-                buf[i + k] = (ur + tr, ui + ti);
-                buf[i + k + len / 2] = (ur - tr, ui - ti);
-                let nwr = cwr * wr - cwi * wi;
-                cwi = cwr * wi + cwi * wr;
-                cwr = nwr;
-            }
-        }
-        len *= 2;
-    }
-    if invert {
-        for v in buf.iter_mut() {
-            v.0 /= n as f64;
-            v.1 /= n as f64;
-        }
-    }
-}
-
-fn fft2(grid: &mut [C], w: usize, h: usize, invert: bool) {
-    let mut row = vec![(0.0, 0.0); w];
-    for y in 0..h {
-        row.copy_from_slice(&grid[y * w..(y + 1) * w]);
-        fft(&mut row, invert);
-        grid[y * w..(y + 1) * w].copy_from_slice(&row);
-    }
-    let mut col = vec![(0.0, 0.0); h];
-    for x in 0..w {
-        for y in 0..h {
-            col[y] = grid[y * w + x];
-        }
-        fft(&mut col, invert);
-        for y in 0..h {
-            grid[y * w + x] = col[y];
-        }
-    }
-}
+use snapshort_audio_dsp::fft::{fft2, hann};
 
 /// Phase-correlation shift `(dx, dy)` in px such that `b[y][x] ~= a[y-dy][x-dx]`
 /// (content displaced by (+dx, +dy) from a to b, image coords y-down).
 fn estimate_shift(a: &[f32], b: &[f32], w: usize, h: usize) -> (f64, f64) {
     let fw = w.next_power_of_two();
     let fh = h.next_power_of_two();
-    let prep = |src: &[f32]| -> Vec<C> {
+    let horizontal = hann(w);
+    let vertical = hann(h);
+    let prep = |src: &[f32]| {
         let mut g = vec![(0.0, 0.0); fw * fh];
         let mean = src.iter().sum::<f32>() / src.len().max(1) as f32;
         for y in 0..h {
-            let wy = 0.5 - 0.5 * (TAU * y as f64 / h as f64).cos();
+            let wy = vertical[y];
             for x in 0..w {
-                let wx = 0.5 - 0.5 * (TAU * x as f64 / w as f64).cos();
+                let wx = horizontal[x];
                 g[y * fw + x] = (((src[y * w + x] - mean) as f64) * wx * wy, 0.0);
             }
         }

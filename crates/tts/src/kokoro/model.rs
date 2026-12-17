@@ -997,95 +997,46 @@ fn resample_series(src: &[f32], channels: usize, scale: f64) -> Vec<f32> {
     out
 }
 
-/// STFT (n_fft=20, hop=5, hann periodic, center reflect-pad 10):
-/// returns [mag(11,T); phase(11,T)] concatenated as rows.
+const STFT_SIZE: usize = 20;
+const STFT_HOP: usize = 5;
+const STFT_BINS: usize = STFT_SIZE / 2 + 1;
+
 fn stft(x: &[f32]) -> Vec<Vec<f32>> {
-    const N_FFT: usize = 20;
-    const HOP: usize = 5;
-    let padded = reflect_pad(x, N_FFT / 2);
-    let n_frames = 1 + (padded.len() - N_FFT) / HOP;
-    let mut out = vec![vec![0f32; n_frames]; 22];
-    let window: Vec<f32> = (0..N_FFT)
-        .map(|n| 0.5 - 0.5 * (std::f32::consts::TAU * n as f32 / N_FFT as f32).cos())
-        .collect();
-    for f in 0..n_frames {
-        for k in 0..=N_FFT / 2 {
-            let (mut re, mut im) = (0f32, 0f32);
-            for n in 0..N_FFT {
-                let v = padded[f * HOP + n] * window[n];
-                let ang = -std::f32::consts::TAU * (k * n) as f32 / N_FFT as f32;
-                re += v * ang.cos();
-                im += v * ang.sin();
-            }
-            out[k][f] = (re * re + im * im).sqrt();
-            out[11 + k][f] = im.atan2(re);
+    let mut spec = snapshort_audio_dsp::fft::Spectral::new(STFT_SIZE, false);
+    let frames = 1 + x.len() / STFT_HOP;
+    let mut out = vec![vec![0f32; frames]; 2 * STFT_BINS];
+    for f in 0..frames {
+        spec.analyse_centered(x, f * STFT_HOP);
+        for k in 0..STFT_BINS {
+            out[k][f] = spec.re[k].hypot(spec.im[k]);
+            out[STFT_BINS + k][f] = spec.im[k].atan2(spec.re[k]);
         }
     }
     out
 }
 
 fn istft(mag: &[Vec<f32>], phase: &[Vec<f32>]) -> Vec<f32> {
-    const N_FFT: usize = 20;
-    const HOP: usize = 5;
-    let n_frames = mag.first().map(|r| r.len()).unwrap_or(0);
-    let total = n_frames.saturating_sub(1) * HOP + N_FFT;
-    let mut buf = vec![0f32; total];
-    let mut env = vec![0f32; total];
-    let window: Vec<f32> = (0..N_FFT)
-        .map(|n| 0.5 - 0.5 * (std::f32::consts::TAU * n as f32 / N_FFT as f32).cos())
-        .collect();
-    for f in 0..n_frames {
-        let mut frame = vec![0f32; N_FFT];
-        for n in 0..N_FFT {
-            let mut re = 0f32;
-            let mut im = 0f32;
-            for k in 0..N_FFT {
-                let (m, p) = if k <= N_FFT / 2 {
-                    (mag[k][f], phase[k][f])
-                } else {
-                    (mag[N_FFT - k][f], -phase[N_FFT - k][f])
-                };
-                let (sr, si) = (m * p.cos(), m * p.sin());
-                let ang = std::f32::consts::TAU * (k * n) as f32 / N_FFT as f32;
-                re += sr * ang.cos() - si * ang.sin();
-                im += sr * ang.sin() + si * ang.cos();
-            }
-            frame[n] = re / N_FFT as f32;
+    let frames = mag.first().map_or(0, Vec::len);
+    let len = frames.saturating_sub(1) * STFT_HOP;
+    let mut buf = vec![0f32; len + STFT_SIZE];
+    let mut env = vec![0f32; buf.len()];
+    let mut spec = snapshort_audio_dsp::fft::Spectral::new(STFT_SIZE, false);
+    for f in 0..frames {
+        for k in 0..STFT_BINS {
+            let (sin, cos) = phase[k][f].sin_cos();
+            spec.re[k] = mag[k][f] * cos;
+            spec.im[k] = mag[k][f] * sin;
         }
-        for n in 0..N_FFT {
-            let idx = f * HOP + n;
-            buf[idx] += frame[n] * window[n];
-            env[idx] += window[n] * window[n];
+        let start = f * STFT_HOP;
+        spec.synthesise_add(&mut buf[start..], 1.0 / STFT_SIZE as f32);
+        for (i, w) in spec.window.iter().enumerate() {
+            env[start + i] += w * w;
         }
     }
-    let mut out: Vec<f32> = buf
-        .iter()
-        .zip(&env)
-        .map(|(s, e)| if *e > 1e-8 { s / e } else { 0.0 })
-        .collect();
-    // Trim center padding (10 samples each side, reflect pad was 10).
-    if out.len() > 20 {
-        out.drain(..10);
-        out.truncate(out.len() - 10);
-    }
-    out
-}
-
-fn reflect_pad(x: &[f32], pad: usize) -> Vec<f32> {
-    if x.is_empty() || pad == 0 {
-        return x.to_vec();
-    }
-    let mut out = Vec::with_capacity(x.len() + 2 * pad);
-    for i in 0..pad {
-        let idx = (pad - i).min(x.len() - 1);
-        out.push(x[idx]);
-    }
-    out.extend_from_slice(x);
-    for i in 1..=pad {
-        let idx = (x.len() - 1 - i).min(x.len() - 1);
-        out.push(x[idx]);
-    }
-    out
+    let pad = STFT_SIZE / 2;
+    (pad..pad + len)
+        .map(|i| if env[i] > 1e-8 { buf[i] / env[i] } else { 0.0 })
+        .collect()
 }
 
 #[cfg(test)]

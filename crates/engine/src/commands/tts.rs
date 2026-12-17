@@ -195,7 +195,7 @@ fn run_add<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
             std::process::id(),
             NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         ));
-        write_wav(&path, &audio)
+        miniter_audio::write_pcm16_wav(&path, audio.sample_rate, 1, &audio.samples)
             .map_err(|why| EngineError::bad("tts.addToTimeline", why.to_string()))?;
 
         let imported = s
@@ -215,7 +215,7 @@ fn run_add<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
                     "asset": asset_id,
                     "track": track,
                     "start": params::value_p(p, "start"),
-                    "duration": {"us": (audio.seconds() * 1e6) as i64},
+                    "duration": {"us": miniter_audio::mix::frames_to_micros(audio.samples.len(),audio.sample_rate)},
                 }),
             )
             .await?;
@@ -229,30 +229,4 @@ fn run_add<'a>(s: &'a Session, p: &'a Value) -> RunFuture<'a> {
         }
         Ok(result)
     })
-}
-
-fn write_wav(path: &std::path::Path, audio: &tts::Audio) -> std::io::Result<()> {
-    let mut bytes = Vec::new();
-    for sample in &audio.samples {
-        let clamped = sample.clamp(-1.0, 1.0);
-        let value = (clamped * 32_767.0) as i16;
-        bytes.extend_from_slice(&value.to_le_bytes());
-    }
-    let rate = audio.sample_rate;
-    let mut wav = Vec::new();
-    wav.extend_from_slice(b"RIFF");
-    wav.extend_from_slice(&((36 + bytes.len()) as u32).to_le_bytes());
-    wav.extend_from_slice(b"WAVE");
-    wav.extend_from_slice(b"fmt ");
-    wav.extend_from_slice(&16u32.to_le_bytes());
-    wav.extend_from_slice(&1u16.to_le_bytes());
-    wav.extend_from_slice(&1u16.to_le_bytes());
-    wav.extend_from_slice(&rate.to_le_bytes());
-    wav.extend_from_slice(&(rate * 2).to_le_bytes());
-    wav.extend_from_slice(&2u16.to_le_bytes());
-    wav.extend_from_slice(&16u16.to_le_bytes());
-    wav.extend_from_slice(b"data");
-    wav.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
-    wav.extend_from_slice(&bytes);
-    std::fs::write(path, wav)
 }
