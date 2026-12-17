@@ -677,8 +677,8 @@ fn write_compound(streams: &[(String, [u8; 16], Vec<u8>)]) -> Vec<u8> {
             e[116..120].copy_from_slice(&sibling.to_le_bytes());
             e[120..124].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
             e[124..128].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
-            e[96..100].copy_from_slice(&start.to_le_bytes());
-            e[104..112].copy_from_slice(&(size as u64).to_le_bytes());
+            e[116..120].copy_from_slice(&start.to_le_bytes());
+            e[120..128].copy_from_slice(&(size as u64).to_le_bytes());
             dir_bytes.extend_from_slice(&e);
         };
     push_entry(
@@ -686,7 +686,7 @@ fn write_compound(streams: &[(String, [u8; 16], Vec<u8>)]) -> Vec<u8> {
         "Root Entry",
         5,
         mini_start,
-        (mini_data.len() as u32) * (SECTOR as u32),
+        mini_data.len() as u32,
         1,
     );
     for (i, (name, _, _)) in streams.iter().enumerate() {
@@ -880,11 +880,14 @@ impl OleFile {
                         .map(|j| u16::from_le_bytes([e[j * 2], e[j * 2 + 1]]))
                         .collect();
                     let name = String::from_utf16_lossy(&units[..units.len().saturating_sub(1)]);
+                    let size = u64::from_le_bytes([
+                        e[120], e[121], e[122], e[123], e[124], e[125], e[126], e[127],
+                    ]);
                     out.push(DirEntry {
                         name,
                         typ: e[66] as u32,
-                        start: u32::from_le_bytes([e[96], e[97], e[98], e[99]]),
-                        size: u32::from_le_bytes([e[112], e[113], e[114], e[115]]) as usize,
+                        start: u32::from_le_bytes([e[116], e[117], e[118], e[119]]),
+                        size: usize::try_from(size).unwrap_or(usize::MAX),
                     });
                 }
             }
