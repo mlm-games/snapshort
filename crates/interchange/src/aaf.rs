@@ -588,7 +588,8 @@ fn write_compound(streams: &[(String, [u8; 16], Vec<u8>)]) -> Vec<u8> {
     let mini_sectors = ((mini_data.len() + SECTOR - 1) / SECTOR) as u32;
     let mini_start = big_sectors;
     let dir_start = big_sectors + mini_sectors;
-    let mini_fat_start = dir_start + 1;
+    let dir_sectors = ((streams.len() as u32 + 1) * 128).div_ceil(SECTOR as u32);
+    let mini_fat_start = dir_start + dir_sectors;
     let mini_fat_count = if mini_data.is_empty() {
         0
     } else {
@@ -617,7 +618,7 @@ fn write_compound(streams: &[(String, [u8; 16], Vec<u8>)]) -> Vec<u8> {
     if !mini_data.is_empty() {
         chain(&mut fat, mini_start, mini_sectors);
     }
-    fat.insert(dir_start, ENDOFCHAIN);
+    chain(&mut fat, dir_start, dir_sectors);
     if mini_fat_count > 0 {
         chain(&mut fat, mini_fat_start, mini_fat_count);
     }
@@ -653,7 +654,7 @@ fn write_compound(streams: &[(String, [u8; 16], Vec<u8>)]) -> Vec<u8> {
         header[76 + i * 4..80 + i * 4].copy_from_slice(&ENDOFCHAIN.to_le_bytes());
     }
 
-    let mut body: Vec<u8> = vec![0u8; (dir_start as usize) * SECTOR];
+    let mut body: Vec<u8> = vec![0u8; (dir_start + dir_sectors) as usize * SECTOR];
     body[..big_data.len()].copy_from_slice(&big_data);
     if !mini_data.is_empty() {
         let off = mini_start as usize * SECTOR;
@@ -701,7 +702,7 @@ fn write_compound(streams: &[(String, [u8; 16], Vec<u8>)]) -> Vec<u8> {
         dir_bytes.push(0);
     }
     let dir_off = dir_start as usize * SECTOR;
-    body[dir_off..dir_off + SECTOR].copy_from_slice(&dir_bytes[..SECTOR]);
+    body[dir_off..dir_off + dir_bytes.len()].copy_from_slice(&dir_bytes);
 
     if mini_fat_count > 0 {
         let mut mf: Vec<u8> = Vec::with_capacity(mini_fat.len() * 4);

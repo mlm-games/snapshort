@@ -106,7 +106,7 @@ pub fn import_omf(bytes: &[u8]) -> Result<Timeline, InterchangeError> {
     }
     let mut timeline = Timeline::new();
     let mut current_track: Option<usize> = None;
-    let mut pos = 24usize;
+    let mut pos = 20usize;
 
     while pos + 8 <= bytes.len() {
         let tag = &bytes[pos..pos + 4];

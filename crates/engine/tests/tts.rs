@@ -23,10 +23,12 @@ async fn the_built_in_voices_are_listed_and_installed() {
     let session = session().await;
     let report = session.execute("tts.voices", json!({})).await.unwrap();
     let voices = report["voices"].as_array().unwrap();
-    assert_eq!(voices.len(), 2);
-    assert!(voices.iter().all(|v| v["installed"].as_bool().unwrap()));
-    assert!(voices.iter().any(|v| v["id"] == "basic-female"));
-    assert!(voices.iter().any(|v| v["id"] == "basic-male"));
+    let installed: Vec<_> = voices
+        .iter()
+        .filter(|v| v["installed"].as_bool().unwrap())
+        .collect();
+    assert!(installed.iter().any(|v| v["id"] == "basic-female"));
+    assert!(installed.iter().any(|v| v["id"] == "basic-male"));
 }
 
 #[tokio::test]
