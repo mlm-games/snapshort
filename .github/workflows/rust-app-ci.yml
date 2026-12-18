@@ -11,6 +11,7 @@ jobs:
     with:
       app-slug: snapshort
       include-android: true
+      android-rapk-args: "-p snapshort-desktop"
       android-api: "34"
       android-build-tools: "34.0.0"
       run-fmt: false
