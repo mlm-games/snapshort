@@ -216,6 +216,7 @@ pub extern "C" fn android_main(android_app: winit::platform::android::activity::
             left: insets.left,
             right: insets.right,
             ime_bottom: insets.ime_bottom,
+            corner_radius: 0.0,
         });
     }));
     if let Some(dir) = android_app.internal_data_path() {
