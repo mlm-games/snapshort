@@ -209,16 +209,16 @@ pub extern "C" fn android_main(android_app: winit::platform::android::activity::
     let _keep_jni =
         rlobkit_app_events::jni::Java_rust_rlobkit_RlobKitMainActivity_nativeOnWindowInsets
             as usize;
-    rlobkit_app_events::insets::set_on_insets(Box::new(|insets| {
+    rlobkit_app_events::insets::set_on_insets(|insets| {
         repose_core::locals::set_window_insets_default(repose_core::locals::WindowInsets {
             top: insets.top,
             bottom: insets.bottom,
             left: insets.left,
             right: insets.right,
             ime_bottom: insets.ime_bottom,
-            corner_radius: 0.0,
+            corner_radius: insets.corner_radius,
         });
-    }));
+    });
     if let Some(dir) = android_app.internal_data_path() {
         game_utils::set_android_data_dir(dir.join("files"));
     }

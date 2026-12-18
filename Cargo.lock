@@ -186,7 +186,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee2b2e91eb5db869ce567ad25f44ac14e1e3d1017d9866214b4314c108909860"
 dependencies = [
  "cfg-if",
- "getrandom 0.3.4",
  "getrandom 0.4.4",
  "once_cell",
  "serde",
@@ -2001,7 +2000,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4163,7 +4162,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5959,7 +5958,7 @@ dependencies = [
  "repose-render-wgpu",
  "repose-text",
  "repose-ui",
- "rlobkit-app-events 0.8.40",
+ "rlobkit-app-events",
  "rustc-hash 2.1.5",
  "wasm-bindgen",
  "wasm-bindgen-futures",
@@ -6103,21 +6102,6 @@ dependencies = [
 
 [[package]]
 name = "rlobkit-app-events"
-version = "0.5.13"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c42ed5f997919f2fe4e2eeaac675b9a0054a013051bcfe268ee08337bf0d519b"
-dependencies = [
- "jni",
- "jni-min-helper",
- "log",
- "paranoid-android",
- "tracing",
- "tracing-log",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "rlobkit-app-events"
 version = "0.8.40"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "82a6f8a5e1995ea31e1be2191e1b97c4f80de2d2b0144ced97b8cd9ae9423ac2"
@@ -6126,23 +6110,10 @@ dependencies = [
  "jni-min-helper",
  "log",
  "paranoid-android",
- "rlobkit-core 0.8.40",
+ "rlobkit-core",
  "tracing",
  "tracing-log",
  "tracing-subscriber",
-]
-
-[[package]]
-name = "rlobkit-core"
-version = "0.5.13"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f1c00b67d671791379f4a39d78496f1970fd2f4d1296c58b48c65ea311dfa496"
-dependencies = [
- "bytes",
- "dirs",
- "mime_guess",
- "thiserror 2.0.21",
- "tokio",
 ]
 
 [[package]]
@@ -6160,9 +6131,9 @@ dependencies = [
 
 [[package]]
 name = "rlobkit-dialogs"
-version = "0.5.13"
+version = "0.8.40"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "caeffc3ee0d785fd4b93c8cc308c81fdcefac1f58b6e46a7ac8f2ee50a5a77a2"
+checksum = "239aceceaa327b86e7ea4f8ca9d49b1197c1f7f295b3187ad3c82cbdf800d3e5"
 dependencies = [
  "bytes",
  "futures-lite",
@@ -6173,7 +6144,7 @@ dependencies = [
  "mime_guess",
  "ndk-context",
  "rfd",
- "rlobkit-core 0.5.13",
+ "rlobkit-core",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -6365,7 +6336,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -6421,7 +6392,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -6985,7 +6956,7 @@ dependencies = [
  "repose-material",
  "repose-platform",
  "repose-ui",
- "rlobkit-app-events 0.5.13",
+ "rlobkit-app-events",
  "rlobkit-dialogs",
  "ropfs",
  "rustls-rustcrypto",
@@ -7679,10 +7650,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -9146,7 +9117,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
