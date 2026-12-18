@@ -12,7 +12,7 @@ jobs:
       app-slug: snapshort
       include-android: true
       android-rapk-args: "-p snapshort-desktop"
-      android-api: "34"
-      android-build-tools: "34.0.0"
+      android-api: "37.0"
+      android-build-tools: "37.0.0"
       run-fmt: false
       system-deps-linux: libasound2-dev libudev-dev pkg-config libx11-dev libxcb1-dev libxi-dev libxinerama-dev libxrandr-dev libxcursor-dev libfontconfig-dev libwayland-dev libxkbcommon-dev
